@@ -80,7 +80,7 @@
         <q-td :props="props" class="text-center">
           <div class="column items-center q-gutter-xs">
             <q-badge :color="obtenerColorEstado(props.row.estado)" class="q-pa-xs text-weight-bold">
-              {{ props.row.estado || 'Pendiente' }}
+              {{ etiquetaEstado(props.row.estado) }}
             </q-badge>
 
             <!-- Si está Rechazado / Con Novedad -->
@@ -536,6 +536,7 @@ import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
+import { etiquetaEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -957,7 +958,7 @@ const columns = [
   {
     name: 'estado',
     label: 'Estado',
-    field: (row) => row.estado || 'Pendiente',
+    field: (row) => etiquetaEstado(row.estado),
     align: 'center',
     sortable: true,
   },

@@ -166,7 +166,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/authStore.js'
@@ -190,8 +190,32 @@ const router = useRouter()
 const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
 
+// ---- Control de inactividad (RF-03) ----
+const TIEMPO_INACTIVIDAD = 15 * 60 * 1000 // 15 minutos
+let timeoutInactividad = null
+const EVENTOS_ACTIVIDAD = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click']
+
+const registrarActividad = () => {
+  if (timeoutInactividad) clearTimeout(timeoutInactividad)
+  timeoutInactividad = setTimeout(cerrarPorInactividad, TIEMPO_INACTIVIDAD)
+}
+
+function cerrarPorInactividad() {
+  auth.logout()
+  $q.notify({ type: 'warning', message: 'Sesión cerrada por inactividad.' })
+  router.push('/login')
+}
+
 onMounted(() => {
   notifStore.cargarNotificaciones()
+  // Control de inactividad (RF-03)
+  EVENTOS_ACTIVIDAD.forEach((e) => window.addEventListener(e, registrarActividad))
+  registrarActividad()
+})
+
+onBeforeUnmount(() => {
+  if (timeoutInactividad) clearTimeout(timeoutInactividad)
+  EVENTOS_ACTIVIDAD.forEach((e) => window.removeEventListener(e, registrarActividad))
 })
 
 watch(

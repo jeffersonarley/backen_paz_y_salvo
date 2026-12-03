@@ -23,8 +23,8 @@ const validarHash = [
 // Verificar la autenticidad de una firma (público: sirve para validar un PDF impreso)
 router.get('/verificar/:hash', validarHash, firmasController.verificarFirma);
 
-// Diagrama 4: procesar aprobación/rechazo de un área
-router.post('/procesar', verificarToken, verificarRol('ResponsableArea', 'Administrador'), validarFirma, firmasController.procesarFirma);
+// Diagrama 4: procesar aprobación/rechazo de un área (solo ResponsableArea: el Administrador no firma)
+router.post('/procesar', verificarToken, verificarRol('ResponsableArea'), validarFirma, firmasController.procesarFirma);
 
 // RF-013: listar solicitudes pendientes y historial
 router.get('/pendientes', verificarToken, verificarRol('ResponsableArea', 'Administrador'), firmasController.listarPendientes);

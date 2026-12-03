@@ -87,7 +87,7 @@
                   "
                   class="text-weight-bold q-pa-xs"
                 >
-                  {{ props.row.estado || 'Pendiente' }}
+                  {{ etiquetaEstado(props.row.estado) }}
                 </q-badge>
               </q-td>
             </template>
@@ -222,7 +222,7 @@
                 "
                 class="text-weight-bold q-pa-xs"
               >
-                Estado: {{ solicitudActual.estado || 'En revisión' }}
+                Estado: {{ etiquetaEstado(solicitudActual.estado) }}
               </q-badge>
             </div>
             <q-separator class="q-mb-md" />
@@ -732,6 +732,7 @@ import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
 import api from '../services/api'
+import { etiquetaEstado } from '../utils/estados'
 
 const route = useRoute()
 const router = useRouter()

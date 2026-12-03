@@ -58,7 +58,7 @@
               class="q-px-sm"
               :color="badgeColor(props.row.estado)"
               :text-color="badgeText(props.row.estado)"
-              >{{ props.row.estado }}</q-badge
+              >{{ etiquetaEstado(props.row.estado) }}</q-badge
             >
           </q-td>
         </template>
@@ -263,6 +263,7 @@ import { useQuasar } from 'quasar'
 import api from '../services/api'
 import FirmaPdfPreview from '../components/FirmaPdfPreview.vue'
 import { useAuthStore } from '../stores/authStore'
+import { etiquetaEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -317,8 +318,7 @@ async function cargar() {
       contratista: c.nombre_contratista,
       dependencia: c.dependencia?.nombre_dependencia || '—',
       fecha: c.createdAt ? new Date(c.createdAt).toLocaleDateString('es-CO') : '—',
-      estado:
-        c.estado === 'Pendiente de Firmas' || c.estado === 'EnProceso' ? 'En revisión' : c.estado,
+      estado: c.estado,
     }))
   } catch (error) {
     $q.notify({

@@ -82,7 +82,7 @@ async function main() {
             ids[correo] = existente._id;
             await usuarios.updateOne(
                 { _id: existente._id },
-                { $set: { nombre_completo: nombre, rol, cargo, activo: true, intentos_fallidos: 0, bloqueado_hasta: null } }
+                { $set: { nombre_completo: nombre, rol, cargo, activo: true, intentos_fallidos: 0, bloqueado_hasta: null, password_changed_at: new Date() } }
             );
             // En la base local se restablece la contraseña del cuadro para permitir la prueba
             await usuarios.updateOne(
@@ -102,6 +102,7 @@ async function main() {
                 supervisor_id: null,
                 apoyo_supervision_id: null,
                 plantilla_predeterminada: 'COMPLETA',
+                password_changed_at: new Date(),
             });
             ids[correo] = resultado.insertedId;
             console.log('  usuario creado:', correo, `(${rol})`);

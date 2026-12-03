@@ -38,19 +38,12 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
             ? new Date(c.createdAt).toISOString().split('T')[0]
             : new Date().toISOString().split('T')[0]
 
-          let est = 'En revisión'
-          if (c.estado === 'Firmado' || c.estado === 'Aprobado') {
-            est = 'Firmado'
-          } else if (c.estado === 'Finalizado') {
-            est = 'Finalizado'
-          } else if (c.estado === 'Rechazado') {
-            est = 'Rechazado'
-          } else {
-            est = 'En revisión'
-          }
+          const estadoReal = c.estado || 'Borrador'
+          const est = estadoReal
 
           let docCon =
             c.documento_contratista ||
+            c.identificacion_contratista ||
             c.identificacion ||
             c.documentoContratista ||
             c.documento ||
@@ -108,15 +101,18 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
               localStorage.getItem(`novedad_${num}`) ||
               '',
             bienes: Array.isArray(c.bienes) ? c.bienes : [],
-            ciudad: c.ciudad || 'San Gil',
-            regional: c.regional || 'Santander',
-            direccion: c.direccion || dep,
+            ciudad: c.ciudad || '',
+            regional: c.regional || '',
+            direccion: c.direccion_oficina || c.direccion || dep,
+            causalTerminacion: c.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO',
+            clasificacion: c.clasificacion || 'Publica',
+            valorObligacionesPendientes: c.valor_obligaciones_pendientes || '',
             firmas: [
               {
                 dependenciaCodigo: 'DEP-01',
                 dependenciaNombre: dep,
-                firmada: est === 'Firmado' || est === 'Finalizado',
-                fechaFirma: est === 'Firmado' || est === 'Finalizado' ? fch : null,
+                firmada: estadoReal === 'Firmado' || estadoReal === 'Finalizado',
+                fechaFirma: estadoReal === 'Firmado' || estadoReal === 'Finalizado' ? fch : null,
               },
             ],
           }
@@ -232,7 +228,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     const dep = nuevaSolicitud.dependencia || 'Gestión Tecnológica'
     const sup = nuevaSolicitud.responsable || 'Supervisor Asignado'
     const fch = nuevaSolicitud.fecha || new Date().toISOString().split('T')[0]
-    const est = 'En revisión'
+    const est = 'Borrador'
 
     if (doc) {
       localStorage.setItem(`certificado_identificacion_${num}`, doc)
@@ -293,7 +289,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     solicitudes.value.unshift(solicitudAInsertar)
 
     try {
-      await api.post('/contratos', {
+      const resp = await api.post('/contratos', {
         numero: num,
         contratista: nom,
         nombre_contratista: nom,
@@ -308,6 +304,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
         bienes: Array.isArray(nuevaSolicitud.bienes) ? nuevaSolicitud.bienes : [],
       })
       cargarSolicitudes().catch((e) => console.warn('Sync Atlas:', e.message))
+      return resp.data?.contrato?._id || null
     } catch (err) {
       console.error(
         'Error al registrar contrato en Atlas:',

@@ -1457,6 +1457,16 @@ function guardarFirmaCertificado() {
     }
     localStorage.setItem('ultima_firma', dataUrl)
 
+    // Persistir la firma del contratista en el servidor (RF-11 / T9): sobrevive a recargar
+    const contratoIdFirma =
+      store.obtenerPorCodigo?.(codigo)?._id ||
+      (route.params.id && /^[a-f0-9]{24}$/i.test(String(route.params.id)) ? route.params.id : null)
+    if (contratoIdFirma) {
+      api
+        .put(`/contratos/${contratoIdFirma}/firma-contratista`, { firma_contratista: dataUrl })
+        .catch((e) => console.warn('No se pudo guardar la firma en el servidor:', e.message))
+    }
+
     if (datosSolicitud.value.estado !== 'Rechazado') {
       datosSolicitud.value.estado = 'Firmado'
       datosSolicitud.value.observacionRechazo = ''
@@ -1656,7 +1666,8 @@ function guardarDatosFormato() {
     )
   }
 
-  // 2. Sincronizar con el store de solicitudes
+  // 2. Sincronizar con el store de solicitudes y persistir en el servidor (RF-15/RF-16)
+  let contratoId = null
   if (Array.isArray(store.solicitudes)) {
     const item = store.solicitudes.find(
       (s) =>
@@ -1670,6 +1681,7 @@ function guardarDatosFormato() {
             datosSolicitud.value.contratista.toLowerCase().trim()),
     )
     if (item) {
+      contratoId = item._id
       item.contratista = datosSolicitud.value.contratista
       item.nombreContratista = datosSolicitud.value.contratista
       item.identificacion = datosSolicitud.value.identificacion
@@ -1702,6 +1714,21 @@ function guardarDatosFormato() {
         }).catch((e) => console.warn('Error al sincronizar datos desde certificado con backend:', e))
       }
     }
+  }
+
+  if (!contratoId && route.params.id && /^[a-f0-9]{24}$/i.test(String(route.params.id))) {
+    contratoId = route.params.id
+  }
+  if (contratoId) {
+    api.put(`/contratos/${contratoId}/formato`, {
+      causal_terminacion: datosSolicitud.value.causalTerminacion,
+      clasificacion: datosSolicitud.value.clasificacion,
+      ciudad: datosSolicitud.value.ciudad,
+      regional: datosSolicitud.value.regional,
+      identificacion_contratista: datosSolicitud.value.identificacion,
+      direccion_oficina: datosSolicitud.value.direccion,
+      valor_obligaciones_pendientes: datosSolicitud.value.valorObligacionesPendientes || '',
+    }).catch((e) => console.warn('No se pudo guardar el formato en el servidor:', e.message))
   }
 
   sincronizarSupervisorConFilas()
@@ -1958,6 +1985,20 @@ onMounted(async () => {
         bienesFaltantes: encontrada.bienesFaltantes || [],
         firmas: encontrada.firmas || [],
       }
+
+      // Cargar la firma del contratista guardada en el servidor (RF-11 / T9)
+      if (encontrada._id && !firmaGuardada.value) {
+        try {
+          const det = await api.get(`/contratos/${encontrada._id}`)
+          const firmaServer = det.data?.contrato?.firma_contratista
+          if (firmaServer) {
+            firmaGuardada.value = `data:image/png;base64,${firmaServer}`
+          }
+        } catch (e) {
+          console.warn('No se pudo cargar la firma del servidor:', e.message)
+        }
+      }
+
       if (numContrato) {
         const ftContrato =
           localStorage.getItem(`firmas_tabla_${numContrato}`) ||

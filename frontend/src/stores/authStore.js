@@ -367,15 +367,25 @@ export const useAuthStore = defineStore('auth', () => {
           rol: u.rol,
           cargo: u.cargo || '',
           dependencia: u.dependencia || u.dependencia_id?.nombre_dependencia || '',
+          debeCambiarPassword: !!resp.data.debe_cambiar_password,
         }
         guardarCredenciales(resp.data.token, userObj)
         return { success: true, user: userObj }
       }
+
+      // El backend respondió sin token: no caer en modo local (evita el rebote al login).
+      return { success: false, message: 'No se pudo iniciar sesión. Intente de nuevo.' }
     } catch (err) {
-      console.warn(
-        'Login backend fallo, probando usuarios locales:',
-        err.response?.data?.mensaje || err.message,
-      )
+      // Si el backend respondió con un error HTTP (401 credenciales inválidas, 403 bloqueo,
+      // 429 rate limit, etc.), NO usar cuentas locales con token de prueba: devolver el mensaje real.
+      if (err.response) {
+        return {
+          success: false,
+          message: err.response?.data?.mensaje || 'Correo o contraseña incorrectos.',
+        }
+      }
+      // Solo si el backend está inaccesible (sin respuesta) se usa el modo local/demo.
+      console.warn('Backend no disponible, usando modo local:', err.message)
     }
 
     // 2. Fallback resiliente con la lista local
@@ -437,6 +447,29 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // M-16: tras cambiar la contraseña, se guarda el token nuevo y se quita la bandera de obligatoriedad.
+  function marcarPasswordCambiada(nuevoToken) {
+    if (usuario.value) {
+      usuario.value.debeCambiarPassword = false
+      localStorage.setItem('gccon_user', JSON.stringify(usuario.value))
+      sessionStorage.setItem('gccon_user', JSON.stringify(usuario.value))
+    }
+    if (nuevoToken) {
+      localStorage.setItem('auth_token', nuevoToken)
+      localStorage.setItem('token', nuevoToken)
+      sessionStorage.setItem('auth_token', nuevoToken)
+      sessionStorage.setItem('token', nuevoToken)
+    }
+  }
+
+  // Actualiza campos del usuario local (p. ej. plantilla_predeterminada) y los persiste.
+  function actualizarUsuario(actualizaciones = {}) {
+    if (!usuario.value) return
+    usuario.value = { ...usuario.value, ...actualizaciones }
+    localStorage.setItem('gccon_user', JSON.stringify(usuario.value))
+    sessionStorage.setItem('gccon_user', JSON.stringify(usuario.value))
+  }
+
   function logout() {
     usuario.value = null
     localStorage.removeItem('gccon_user')
@@ -471,6 +504,8 @@ export const useAuthStore = defineStore('auth', () => {
     tienePermiso,
     login,
     registrarUsuarioLocal,
+    marcarPasswordCambiada,
+    actualizarUsuario,
     logout,
   }
 })

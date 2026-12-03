@@ -212,7 +212,8 @@ async function ingresar() {
   try {
     await router.push('/app/solicitudes')
   } catch {
-    window.location.hash = '#/app/solicitudes'
+    // Fallback: recarga completa a la ruta destino (modo history, no hash)
+    window.location.assign('/app/solicitudes')
   }
 
   cargando.value = false

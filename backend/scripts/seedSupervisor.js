@@ -35,7 +35,8 @@ async function crearSupervisor() {
       password_hash,
       rol: datos.rol,
       telefono: datos.telefono,
-      activo: true
+      activo: true,
+      password_changed_at: new Date()
     });
 
     await nuevo.save();

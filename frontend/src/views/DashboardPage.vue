@@ -74,7 +74,7 @@
                   dense
                   size="sm"
                 >
-                  {{ item.estado }}
+                  {{ etiquetaEstado(item.estado) }}
                 </q-chip>
               </q-item-section>
             </q-item>
@@ -90,6 +90,7 @@ import { ref, computed, onMounted } from 'vue'
 import DashboardCard from '../components/DashboardCard.vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/authStore'
+import { etiquetaEstado } from '../utils/estados'
 
 const auth = useAuthStore()
 
@@ -145,10 +146,7 @@ async function cargarMetricas() {
       ).length
 
       actividades.value = contratos.slice(0, 6).map((c) => {
-        const estadoNorm =
-          c.estado === 'Pendiente de Firmas' || c.estado === 'EnProceso'
-            ? 'En revisión'
-            : c.estado || 'En revisión'
+        const estadoNorm = c.estado || 'Borrador'
         return {
           id: c._id || c.numero_contrato,
           contratista: c.nombre_contratista || 'Contratista',

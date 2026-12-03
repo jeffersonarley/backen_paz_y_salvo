@@ -74,8 +74,9 @@ llamadas reales para API) y devuelve bundles de fallo con pasos, capturas y caus
 
 | Entorno    | Frontend                          | API base                          | Notas                                              |
 |------------|-----------------------------------|-----------------------------------|----------------------------------------------------|
+| Producción | `https://pazysalvo-vercel.vercel.app/login` | `https://pazysalvo-vercel.vercel.app/api` | Entorno objetivo para las pruebas E2E de TestSprite |
 | Local      | `http://localhost:9000` (o `5173`) | `http://localhost:3000/api`       | Requiere backend + MongoDB activos y `seedDev`     |
-| Staging    | `https://<staging-domain>`        | `https://<staging-domain>/api`    | Recomendado para TestSprite (datos desechables)    |
+| Staging    | `https://<staging-domain>`        | `https://<staging-domain>/api`    | Opcional (datos desechables)                       |
 
 ### 4.1 Puesta en marcha local
 
@@ -99,8 +100,9 @@ npm run dev                   # abre la SPA (proxy /api -> :3000)
 - **API:** `GET /health`, `GET /` y todos los endpoints de la sección 9.
 - **OpenAPI (dev):** `GET /api-docs` (Swagger interactivo).
 
-> Recomendación: apuntar TestSprite a **staging** (no a producción) para evitar ensuciar la
-> base `pazysalvo_sena`. Usar una base desechable y re-ejecutar `seedDev` antes de cada ciclo.
+> Recomendación: apuntar TestSprite a **producción** (`https://pazysalvo-vercel.vercel.app`).
+> Usar datos de prueba y marcar los registros con "PRUEBA" para no ensuciar datos reales;
+> re-ejecutar `seedDev` (o el seed correspondiente) antes de cada ciclo si se usa un entorno local.
 
 ---
 

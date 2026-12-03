@@ -249,6 +249,7 @@ import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useSupervisoresStore } from '../stores/useSupervisoresStore.js'
 import { useAuthStore } from '../stores/authStore.js'
+import api from '../services/api'
 
 const router = useRouter()
 const store = useSolicitudesStore()
@@ -360,6 +361,15 @@ onMounted(async () => {
   }
 })
 
+function leerArchivoBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo.'))
+    reader.readAsDataURL(file)
+  })
+}
+
 async function guardarSolicitud() {
   cargando.value = true
 
@@ -424,7 +434,34 @@ async function guardarSolicitud() {
   }
 
   try {
-    await store.agregarSolicitud(nuevaSolicitud)
+    const contratoId = await store.agregarSolicitud(nuevaSolicitud)
+
+    // Subir el adjunto PDF (máx. 5 MB) al contrato recién creado (RF-06 / T13)
+    if (contratoId && form.value.adjunto) {
+      try {
+        if (form.value.adjunto.size > 5 * 1024 * 1024) {
+          Notify.create({
+            type: 'warning',
+            message: 'El adjunto supera 5 MB. No se subió; la solicitud sí quedó registrada.',
+            position: 'top-right',
+          })
+        } else {
+          const base64 = await leerArchivoBase64(form.value.adjunto)
+          await api.post(`/contratos/${contratoId}/adjunto`, {
+            nombre: form.value.adjunto.name || 'adjunto.pdf',
+            archivo_base64: base64,
+          })
+        }
+      } catch (e) {
+        console.warn('No se pudo subir el adjunto:', e.message)
+        Notify.create({
+          type: 'warning',
+          message: 'La solicitud se creó, pero el adjunto no se pudo subir.',
+          position: 'top-right',
+        })
+      }
+    }
+
     Notify.create({
       type: 'positive',
       message: 'Solicitud creada exitosamente y registrada en MongoDB Atlas.',

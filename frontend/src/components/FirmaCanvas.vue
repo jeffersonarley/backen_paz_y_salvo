@@ -197,7 +197,7 @@ const fileInputRef = ref(null)
 
 const imagenOriginal = ref(null)
 const imagenProcesada = ref(null)
-const fondoTransparente = ref(false)
+const fondoTransparente = ref(true)
 const tieneTrazo = ref(false)
 
 const escala = ref(1.0)
@@ -243,8 +243,7 @@ function inicializarCanvasDibujo() {
   ctxDibujo.lineCap = 'round'
   ctxDibujo.lineJoin = 'round'
   ctxDibujo.strokeStyle = '#1d1d1d'
-  ctxDibujo.fillStyle = '#ffffff'
-  ctxDibujo.fillRect(0, 0, width, height)
+  // Fondo transparente por defecto (RF-09): no se rellena el lienzo de blanco
 }
 
 function enfocarCanvas() {
@@ -287,7 +286,7 @@ function terminarTrazo() {
 function limpiar() {
   imagenOriginal.value = null
   imagenProcesada.value = null
-  fondoTransparente.value = false
+  fondoTransparente.value = true
   tieneTrazo.value = false
   escala.value = 1.0
   rotacion.value = 0
@@ -304,16 +303,18 @@ function limpiar() {
 /* =================== CARGA Y PROCESAMIENTO DE IMÁGENES =================== */
 function cargarDataUrl(dataUrl) {
   imagenOriginal.value = dataUrl
-  fondoTransparente.value = false
+  fondoTransparente.value = true
   rotacion.value = 0
   posicion.value = { x: 0, y: 0 }
 
-  // Cargar y auto-recortar márgenes de inmediato
+  // Cargar, auto-recortar márgenes y quitar el fondo blanco de inmediato (transparente por defecto)
   const img = new Image()
   img.onload = () => {
     const recortada = autoRecortarImagen(img)
-    imagenProcesada.value = recortada
-    cargarElementoImagen(recortada)
+    hacerFondoTransparente(recortada).then((transparente) => {
+      imagenProcesada.value = transparente
+      cargarElementoImagen(transparente)
+    })
   }
   img.src = dataUrl
 }
@@ -503,9 +504,6 @@ function redibujarEditor() {
   ctx.save()
   ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.scale(DPI_X, DPI_X)
-
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, w, h)
 
   ctx.strokeStyle = '#f0f0f0'
   ctx.lineWidth = 1

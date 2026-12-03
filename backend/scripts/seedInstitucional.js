@@ -76,6 +76,7 @@ async function crearUsuarios() {
             activo: true,
             intentos_fallidos: 0,
             bloqueado_hasta: null,
+            password_changed_at: new Date(),
         });
         await usuario.save();
         creados.set(datos.correo, usuario);

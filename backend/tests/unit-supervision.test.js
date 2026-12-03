@@ -6,6 +6,8 @@ jest.mock('../src/models/DependenciaArea');
 jest.mock('../src/models/TrazabilidadFirma');
 jest.mock('../src/services/emailService', () => ({
   enviarCorreo: jest.fn().mockResolvedValue({ ok: true }),
+  plantillaHtml: jest.fn(() => '<html></html>'),
+  escaparHtml: jest.fn((s) => s),
 }));
 jest.mock('../src/services/auditoriaService', () => ({ registrar: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../src/services/plantillaService', () => ({

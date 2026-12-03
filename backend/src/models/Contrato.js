@@ -45,6 +45,51 @@ const contratoSchema = new mongoose.Schema({
         trim: true,
         default: null
     },
+    // --- Datos del formato GCCON-F-088 (RF-15, RF-16 / T9) ---
+    causal_terminacion: {
+        type: String,
+        enum: ['LIQUIDACION_MUTUO_ACUERDO', 'CESION', 'LIQUIDACION_ANTICIPADA', 'TERMINACION_UNILATERAL'],
+        default: 'LIQUIDACION_MUTUO_ACUERDO'
+    },
+    clasificacion: {
+        type: String,
+        enum: ['Publica', 'Publica Clasificada', 'Publica Reservada'],
+        default: 'Publica'
+    },
+    ciudad: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    regional: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    identificacion_contratista: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    direccion_oficina: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    valor_obligaciones_pendientes: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    // Firma del contratista (PNG en base64, máx. 512 KB) y su hash de verificación (RF-11 / T9)
+    firma_contratista: {
+        type: String,
+        default: null
+    },
+    hash_firma_contratista: {
+        type: String,
+        default: null
+    },
     usuario: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Usuario',

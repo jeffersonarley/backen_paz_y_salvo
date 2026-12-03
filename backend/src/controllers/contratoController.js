@@ -1,11 +1,15 @@
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const Contrato = require('../models/Contrato');
 const DependenciaArea = require('../models/DependenciaArea');
 const Usuario = require('../models/Usuario');
 const BienEntregado = require('../models/BienEntregado');
 const TrazabilidadFirma = require('../models/TrazabilidadFirma');
+const AdjuntoContrato = require('../models/AdjuntoContrato');
 const { getFormatoVigente } = require('../services/formatoCache');
 const { registrar } = require('../services/auditoriaService');
+const { getHashSecret } = require('../config/env');
+const { decodificarFirma } = require('../utils/firma');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 
@@ -215,6 +219,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
 exports.misSolicitudes = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario?.id;
     const contratos = await Contrato.find({ usuario: usuarioId })
+        .select('-firma_contratista')
         .populate('dependencia', 'nombre_dependencia')
         .populate('supervisor', 'nombre_completo correo_institucional')
         .sort({ createdAt: -1 });
@@ -255,6 +260,7 @@ exports.listarContratos = asyncHandler(async (req, res) => {
     }
 
     const contratos = await Contrato.find(filtro)
+        .select('-firma_contratista')
         .populate('dependencia', 'nombre_dependencia')
         .populate('supervisor', 'nombre_completo correo_institucional')
         .sort({ createdAt: -1 });
@@ -459,4 +465,194 @@ exports.obtenerObservaciones = asyncHandler(async (req, res) => {
         observaciones_supervisor: contrato.observaciones_supervisor || null,
         observaciones_areas
     });
+});
+
+// RF-15 / RF-16 (T9): guardar los datos del formato GCCON-F-088 (causal, ciudad, regional, etc.)
+exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
+    const contrato = await Contrato.findById(req.params.id);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+
+    const usuarioId = req.usuario?.id;
+    const rol = req.usuario?.rol;
+    const esDueno = String(contrato.usuario) === String(usuarioId);
+    const esSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    if (!esDueno && !esSupervisor && rol !== 'Administrador') {
+        throw new AppError('Acceso denegado.', 403);
+    }
+
+    const {
+        causal_terminacion,
+        clasificacion,
+        ciudad,
+        regional,
+        identificacion_contratista,
+        direccion_oficina,
+        valor_obligaciones_pendientes
+    } = req.body;
+
+    if (causal_terminacion !== undefined) contrato.causal_terminacion = causal_terminacion;
+    if (clasificacion !== undefined) contrato.clasificacion = clasificacion;
+    if (ciudad !== undefined) contrato.ciudad = ciudad;
+    if (regional !== undefined) contrato.regional = regional;
+    if (identificacion_contratista !== undefined) contrato.identificacion_contratista = identificacion_contratista;
+    if (direccion_oficina !== undefined) contrato.direccion_oficina = direccion_oficina;
+    if (valor_obligaciones_pendientes !== undefined) contrato.valor_obligaciones_pendientes = valor_obligaciones_pendientes;
+
+    await contrato.save();
+
+    await registrar({
+        usuario_id: usuarioId,
+        accion: 'ACTUALIZAR_DATOS_FORMATO',
+        entidad_afectada: 'contratos_gccon_f088',
+        detalles: { contrato_id: contrato._id }
+    });
+
+    return res.status(200).json({ mensaje: 'Datos del formato actualizados.', contrato });
+});
+
+// RF-11 (T9): guardar la firma del contratista (PNG base64, máx. 512 KB) y su hash de verificación.
+// La firma se conserva (retención) aunque el contrato sea rechazado: solo el contratista la gestiona.
+exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
+    const contrato = await Contrato.findById(req.params.id);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+
+    const usuarioId = req.usuario?.id;
+    if (String(contrato.usuario) !== String(usuarioId)) {
+        throw new AppError('Acceso denegado. Solo el contratista puede firmar este contrato.', 403);
+    }
+
+    const { firma_contratista } = req.body;
+
+    // Si llega vacío/null se remueve la firma guardada
+    if (!firma_contratista) {
+        contrato.firma_contratista = null;
+        contrato.hash_firma_contratista = null;
+        await contrato.save();
+        return res.status(200).json({ mensaje: 'Firma del contratista removida.', contrato });
+    }
+
+    // Valida formato PNG/JPEG y tamaño máximo 512 KB
+    const bufferFirma = decodificarFirma(firma_contratista);
+    const base64 = String(firma_contratista).replace(/^data:image\/(png|jpe?g);base64,/i, '').replace(/\s/g, '');
+
+    // Hash que ata la firma al contrato (integridad)
+    const hash = crypto.createHmac('sha256', getHashSecret())
+        .update(JSON.stringify({
+            contrato: String(contrato._id),
+            numero: contrato.numero_contrato,
+            firma_sha256: crypto.createHash('sha256').update(bufferFirma).digest('hex')
+        }))
+        .digest('hex');
+
+    contrato.firma_contratista = base64;
+    contrato.hash_firma_contratista = hash;
+    await contrato.save();
+
+    await registrar({
+        usuario_id: usuarioId,
+        accion: 'FIRMAR_CONTRATISTA',
+        entidad_afectada: 'contratos_gccon_f088',
+        detalles: { contrato_id: contrato._id, hash_firma_contratista: hash }
+    });
+
+    return res.status(200).json({ mensaje: 'Firma del contratista guardada.', contrato });
+});
+
+// RF-06 / T13: subir el adjunto PDF (máx. 5 MB)
+const MAX_ADJUNTO_BYTES = 5 * 1024 * 1024; // 5 MB
+const PDF_SIGNATURE = '%PDF-';
+
+exports.subirAdjunto = asyncHandler(async (req, res) => {
+    const contrato = await Contrato.findById(req.params.id);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+    if (String(contrato.usuario) !== String(req.usuario?.id)) {
+        throw new AppError('Acceso denegado. Solo el contratista puede adjuntar archivos.', 403);
+    }
+
+    const { nombre, archivo_base64 } = req.body;
+    if (!archivo_base64 || typeof archivo_base64 !== 'string') {
+        throw new AppError('Debe enviar el archivo en base64.', 400);
+    }
+
+    const limpio = archivo_base64.replace(/^data:application\/pdf;base64,/i, '').replace(/\s/g, '');
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(limpio)) {
+        throw new AppError('El archivo no es una cadena base64 válida.', 400);
+    }
+
+    const buffer = Buffer.from(limpio, 'base64');
+    if (buffer.length === 0 || buffer.length > MAX_ADJUNTO_BYTES) {
+        throw new AppError('El adjunto debe ser un PDF de máximo 5 MB.', 400);
+    }
+    if (!buffer.subarray(0, 5).toString('latin1').startsWith(PDF_SIGNATURE)) {
+        throw new AppError('El adjunto debe ser un archivo PDF válido.', 400);
+    }
+
+    const adjunto = await AdjuntoContrato.findOneAndUpdate(
+        { contrato_id: contrato._id },
+        { $set: { nombre: nombre || null, content_type: 'application/pdf', size: buffer.length, datos: buffer } },
+        { returnDocument: 'after', upsert: true }
+    );
+
+    await registrar({
+        usuario_id: req.usuario.id,
+        accion: 'SUBIR_ADJUNTO',
+        entidad_afectada: 'adjuntos_contrato',
+        detalles: { contrato_id: contrato._id, nombre, size: buffer.length }
+    });
+
+    return res.status(200).json({
+        mensaje: 'Adjunto guardado exitosamente.',
+        adjunto: { contrato_id: adjunto.contrato_id, nombre: adjunto.nombre, size: adjunto.size, content_type: adjunto.content_type }
+    });
+});
+
+// RF-06: descargar el adjunto PDF
+exports.descargarAdjunto = asyncHandler(async (req, res) => {
+    const contrato = await Contrato.findById(req.params.id);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+
+    const usuarioId = req.usuario?.id;
+    const rol = req.usuario?.rol;
+    const esDueno = String(contrato.usuario) === String(usuarioId);
+    const esSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    if (!esDueno && !esSupervisor && rol !== 'Administrador') {
+        throw new AppError('Acceso denegado.', 403);
+    }
+
+    const adjunto = await AdjuntoContrato.findOne({ contrato_id: contrato._id });
+    if (!adjunto || !adjunto.datos) {
+        throw new AppError('Este contrato no tiene un adjunto.', 404);
+    }
+
+    const nombreSeguro = (String(adjunto.nombre || 'adjunto').replace(/[^A-Za-z0-9._-]/g, '_')) || 'adjunto';
+    res.set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${nombreSeguro}"`,
+        'Content-Length': adjunto.datos.length
+    });
+    return res.send(adjunto.datos);
+});
+
+// RF-06: eliminar el adjunto PDF
+exports.eliminarAdjunto = asyncHandler(async (req, res) => {
+    const contrato = await Contrato.findById(req.params.id);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+    if (String(contrato.usuario) !== String(req.usuario?.id)) {
+        throw new AppError('Acceso denegado. Solo el contratista puede eliminar el adjunto.', 403);
+    }
+    const adjunto = await AdjuntoContrato.findOneAndDelete({ contrato_id: contrato._id });
+    if (!adjunto) {
+        throw new AppError('Este contrato no tiene un adjunto.', 404);
+    }
+    return res.status(200).json({ mensaje: 'Adjunto eliminado.' });
 });

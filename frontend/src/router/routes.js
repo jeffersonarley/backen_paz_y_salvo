@@ -7,7 +7,7 @@ const routes = [
       {
         path: '',
         name: 'login',
-        component: () => import('@/pages/LoginPage.vue'),
+        component: () => import('@/views/LoginPage.vue'),
         meta: { titulo: 'Iniciar Sesión', publica: true },
       },
     ],
@@ -60,7 +60,7 @@ const routes = [
       {
         path: 'dashboard',
         name: 'dashboard',
-        component: () => import('@/pages/DashboardPage.vue'),
+        component: () => import('@/views/DashboardPage.vue'),
         meta: {
           titulo: 'Dashboard',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
@@ -69,31 +69,31 @@ const routes = [
       {
         path: 'usuarios',
         name: 'usuarios',
-        component: () => import('@/pages/UsuariosPage.vue'),
+        component: () => import('@/views/UsuariosPage.vue'),
         meta: { titulo: 'Usuarios', roles: ['ADMINISTRADOR'] },
       },
       {
         path: 'supervisores',
         name: 'supervisores',
-        component: () => import('@/pages/SupervisoresPage.vue'),
+        component: () => import('@/views/SupervisoresPage.vue'),
         meta: { titulo: 'Supervisores', roles: ['ADMINISTRADOR'] },
       },
       {
         path: 'contratistas',
         name: 'contratistas',
-        component: () => import('@/pages/ContratistasPage.vue'),
+        component: () => import('@/views/ContratistasPage.vue'),
         meta: { titulo: 'Contratistas', roles: ['ADMINISTRADOR', 'SUPERVISOR'] },
       },
       {
         path: 'dependencias',
         name: 'dependencias',
-        component: () => import('@/pages/DependenciasPage.vue'),
+        component: () => import('@/views/DependenciasPage.vue'),
         meta: { titulo: 'Dependencias', roles: ['ADMINISTRADOR', 'SUPERVISOR'] },
       },
       {
         path: 'plantillas',
         name: 'plantillas',
-        component: () => import('@/pages/PlantillasPage.vue'),
+        component: () => import('@/views/PlantillasPage.vue'),
         meta: {
           titulo: 'Plantillas GCCON-F-088',
           roles: ['ADMINISTRADOR', 'SUPERVISOR'],
@@ -102,7 +102,7 @@ const routes = [
       {
         path: 'solicitudes',
         name: 'solicitudes',
-        component: () => import('@/pages/SolicitudesPage.vue'),
+        component: () => import('@/views/SolicitudesPage.vue'),
         meta: {
           titulo: 'Solicitudes GCCON-F-088',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
@@ -111,7 +111,7 @@ const routes = [
       {
         path: 'solicitudes/nueva',
         name: 'nueva-solicitud',
-        component: () => import('@/pages/NuevaSolicitudPage.vue'),
+        component: () => import('@/views/NuevaSolicitudPage.vue'),
         meta: {
           titulo: 'Nueva Solicitud GCCON-F-088',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA'],
@@ -120,7 +120,7 @@ const routes = [
       {
         path: 'solicitudes/certificado',
         name: 'certificado-pdf',
-        component: () => import('@/pages/CertificadoPdfPage.vue'),
+        component: () => import('@/views/CertificadoPdfPage.vue'),
         meta: {
           titulo: 'Certificado GCCON-F-088',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
@@ -129,7 +129,7 @@ const routes = [
       {
         path: 'firmas',
         name: 'firmas',
-        component: () => import('@/pages/FirmasPage.vue'),
+        component: () => import('@/views/FirmasPage.vue'),
         meta: {
           titulo: 'Gestionar Firmas',
           roles: ['RESPONSABLE_AREA', 'SUPERVISOR'],
@@ -138,7 +138,7 @@ const routes = [
       {
         path: 'perfil',
         name: 'perfil',
-        component: () => import('@/pages/PerfilPage.vue'),
+        component: () => import('@/views/PerfilPage.vue'),
         meta: {
           titulo: 'Perfil',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
@@ -147,7 +147,7 @@ const routes = [
       {
         path: 'reportes',
         name: 'reportes',
-        component: () => import('@/pages/ReportesPage.vue'),
+        component: () => import('@/views/ReportesPage.vue'),
         meta: {
           titulo: 'Reportes y Métricas',
           roles: ['ADMINISTRADOR', 'SUPERVISOR'],
@@ -156,7 +156,7 @@ const routes = [
       {
         path: 'notificaciones',
         name: 'notificaciones',
-        component: () => import('@/pages/NotificacionesPage.vue'),
+        component: () => import('@/views/NotificacionesPage.vue'),
         meta: {
           titulo: 'Notificaciones',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
@@ -178,7 +178,7 @@ const routes = [
   {
     path: '/recuperar',
     name: 'recuperar',
-    component: () => import('@/pages/RecuperarPage.vue'),
+    component: () => import('@/views/RecuperarPage.vue'),
     meta: { titulo: 'Recuperar Contraseña', publica: true },
   },
 
@@ -186,20 +186,28 @@ const routes = [
   {
     path: '/restablecer',
     name: 'restablecer',
-    component: () => import('@/pages/RestablecerPage.vue'),
+    component: () => import('@/views/RestablecerPage.vue'),
     meta: { titulo: 'Restablecer Contraseña', publica: true },
+  },
+
+  // Ruta de cambio de contraseña obligatorio (M-16): el primer ingreso la exige
+  {
+    path: '/cambiar-password',
+    name: 'cambiar-password',
+    component: () => import('@/views/CambiarPasswordPage.vue'),
+    meta: { titulo: 'Cambiar Contraseña', publica: true },
   },
 
   // Captura de rutas no encontradas
   {
     path: '/app/no-permisos',
     name: 'no-permisos',
-    component: () => import('@/pages/NoPermisosPage.vue'),
+    component: () => import('@/views/NoPermisosPage.vue'),
     meta: { titulo: 'Sin permisos' },
   },
   {
     path: '/:catchAll(.*)*',
-    component: () => import('@/pages/ErrorNotFound.vue'),
+    component: () => import('@/views/ErrorNotFound.vue'),
   },
 ]
 

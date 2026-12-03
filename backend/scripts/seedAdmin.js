@@ -33,7 +33,8 @@ async function crearAdministrador() {
       correo_institucional: datos.correo_institucional,
       password_hash,
       rol: datos.rol,
-      activo: true
+      activo: true,
+      password_changed_at: new Date()
     });
 
     await nuevo.save();

@@ -80,6 +80,9 @@ describe('Jerarquía de usuarios (RF-009, RF-011)', () => {
     const token = (await login(admin.correo_institucional)).body.token;
     const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Sup Nuevo', correo_institucional: 'sup.nuevo@institucion.edu.co', password: PASS, rol: 'Supervisor' });
     expect(res.status).toBe(201);
+    // Crear un Supervisor auto-genera una dependencia activa "X - Supervisión". Se desactiva para
+    // que no contamine los flujos de firma posteriores, que asumen un número conocido de áreas.
+    await DependenciaArea.updateOne({ nombre_dependencia: 'Sup Nuevo - Supervisión' }, { activo: false });
   });
 
   test('supervisor crea contratista (201)', async () => {
@@ -585,5 +588,134 @@ describe('Filtrado por rol y cadena de firmas', () => {
 
     const ajeno = await request(app).get(`/api/contratos/${idPropio}`).set('Authorization', `Bearer ${tokenAjeno}`);
     expect(ajeno.status).toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Datos del formato y firma del contratista (T9 / RF-15, RF-16, RF-11)
+// ---------------------------------------------------------------------------
+describe('Datos del formato y firma del contratista (T9)', () => {
+  let tokenC, tokenS, id;
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Formato', correo_institucional: 'cont.formato@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    const res = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({
+      numero: 'CT-FORMATO-1', telefono: '300', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Laptop', codigo_inventario: 'INV-F1' }]
+    });
+    id = res.body.contrato._id;
+  });
+
+  test('guarda los datos del formato y se devuelven al consultar (sobrevive a recargar)', async () => {
+    const res = await request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send({
+      causal_terminacion: 'CESION', ciudad: 'San Gil', regional: 'Santander',
+      identificacion_contratista: '123456789', direccion_oficina: 'Calle 1', valor_obligaciones_pendientes: '0'
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.contrato.causal_terminacion).toBe('CESION');
+
+    const det = await request(app).get(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`);
+    expect(det.body.contrato.ciudad).toBe('San Gil');
+    expect(det.body.contrato.identificacion_contratista).toBe('123456789');
+  });
+
+  test('la causal solo acepta las cuatro del formato (400 para inválida)', async () => {
+    const res = await request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send({ causal_terminacion: 'INVALIDA' });
+    expect(res.status).toBe(400);
+  });
+
+  test('guarda la firma del contratista con su hash y se devuelve al consultar', async () => {
+    const res = await request(app).put(`/api/contratos/${id}/firma-contratista`).set('Authorization', `Bearer ${tokenC}`).send({ firma_contratista: PNG_1X1 });
+    expect(res.status).toBe(200);
+    expect(res.body.contrato.hash_firma_contratista).toMatch(/^[a-f0-9]{64}$/);
+
+    const det = await request(app).get(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`);
+    expect(det.body.contrato.firma_contratista).toBeTruthy();
+  });
+
+  test('el supervisor puede editar datos del formato pero NO firmar (403)', async () => {
+    const edit = await request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenS}`).send({ ciudad: 'Bucaramanga' });
+    expect(edit.status).toBe(200);
+    const firma = await request(app).put(`/api/contratos/${id}/firma-contratista`).set('Authorization', `Bearer ${tokenS}`).send({ firma_contratista: PNG_1X1 });
+    expect(firma.status).toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Adjunto PDF (T13 / RF-06)
+// ---------------------------------------------------------------------------
+describe('Adjunto PDF (T13)', () => {
+  let tokenC, id;
+  const PDF_MIN = Buffer.from('%PDF-1.4\n%test\n').toString('base64');
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Adjunto', correo_institucional: 'cont.adjunto@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+    const res = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({
+      numero: 'CT-ADJUNTO-1', telefono: '300', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Laptop', codigo_inventario: 'INV-A1' }]
+    });
+    id = res.body.contrato._id;
+  });
+
+  test('sube un PDF válido (200)', async () => {
+    const res = await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`).send({ nombre: 'acta.pdf', archivo_base64: PDF_MIN });
+    expect(res.status).toBe(200);
+    expect(res.body.adjunto.size).toBeGreaterThan(0);
+  });
+
+  test('rechaza un archivo que no es PDF (400)', async () => {
+    const res = await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`).send({ nombre: 'x.docx', archivo_base64: Buffer.from('esto no es pdf').toString('base64') });
+    expect(res.status).toBe(400);
+  });
+
+  test('descarga el adjunto (200, application/pdf)', async () => {
+    const res = await request(app).get(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/application\/pdf/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CORS: en desarrollo/test se permite cualquier origen (no bloquear el login)
+// ---------------------------------------------------------------------------
+describe('CORS', () => {
+  test('permite un origen cruzado en modo test (corsAbierto), no responde 403', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://localhost:9000')
+      .send({ correo_institucional: 'cors.test@empresa.edu', password: 'ClaveSegura123!' });
+    expect(res.status).toBe(401); // credenciales inválidas, no bloqueo por CORS (403)
+  });
+
+  test('una petición de la misma-origen no es bloqueada', async () => {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('Origin', 'http://127.0.0.1:3000')
+      .send({ correo_institucional: 'cors.test@empresa.edu', password: 'ClaveSegura123!' });
+    expect(res.status).not.toBe(403);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cambio de contraseña obligatorio (T14 / M-16)
+// ---------------------------------------------------------------------------
+describe('Cambio de contraseña obligatorio (T14)', () => {
+  test('login exige cambio de contraseña si password_changed_at es null', async () => {
+    const u = await Usuario.create({ nombre_completo: 'Sin Cambio', correo_institucional: 'sin.cambio@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'Contratista' });
+    const res = await login(u.correo_institucional);
+    expect(res.status).toBe(200);
+    expect(res.body.debe_cambiar_password).toBe(true);
+  });
+
+  test('login NO exige cambio si la contraseña ya se cambió', async () => {
+    const u = await Usuario.create({ nombre_completo: 'Ya Cambiado', correo_institucional: 'ya.cambiado@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'Contratista', password_changed_at: new Date(Date.now() - 60000) });
+    const res = await login(u.correo_institucional);
+    expect(res.status).toBe(200);
+    expect(res.body.debe_cambiar_password).toBe(false);
   });
 });

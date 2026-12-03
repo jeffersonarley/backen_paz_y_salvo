@@ -4,7 +4,7 @@ const DependenciaArea = require('../models/DependenciaArea');
 const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const Usuario = require('../models/Usuario');
 const BienEntregado = require('../models/BienEntregado');
-const { enviarCorreo } = require('../services/emailService');
+const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const { generarPdf } = require('../services/pdfService');
 const { registrar } = require('../services/auditoriaService');
 const { decodificarFirma } = require('../utils/firma');
@@ -44,8 +44,8 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
     }
 
     const rol = req.usuario?.rol;
-    if (!['ResponsableArea', 'Administrador'].includes(rol)) {
-        throw new AppError('Acceso denegado. Se requiere rol ResponsableArea o Administrador.', 403);
+    if (rol !== 'ResponsableArea') {
+        throw new AppError('Acceso denegado. Solo el Responsable de Área puede aprobar o rechazar casilleros de firma.', 403);
     }
 
     const contrato = await Contrato.findById(contratoId);
@@ -159,7 +159,12 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         const correo = await enviarCorreo({
             to: contrato.correo_contratista,
             subject: `Paz y Salvo Rechazado - Contrato ${contrato.numero_contrato}`,
-            text: `Su trámite fue rechazado por el área. Motivo: ${observacion}`
+            text: `Su trámite fue rechazado por el área. Motivo: ${observacion}`,
+            html: plantillaHtml({
+                titulo: 'Paz y Salvo Rechazado',
+                color: '#c62828',
+                cuerpo: `Su trámite del contrato <strong>${escaparHtml(contrato.numero_contrato)}</strong> fue rechazado por el área.<br/><br/><strong>Motivo:</strong> "${escaparHtml(observacion)}"`
+            })
         });
 
         await registrar({
@@ -229,6 +234,11 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         to: finalizado.correo_contratista,
         subject: `Paz y Salvo Finalizado - Contrato ${finalizado.numero_contrato}`,
         text: 'Su paz y salvo ha finalizado. Adjunto encontrará el documento.',
+        html: plantillaHtml({
+            titulo: 'Paz y Salvo Finalizado',
+            color: '#2e7d32',
+            cuerpo: `Felicitaciones <strong>${escaparHtml(finalizado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo del contrato <strong>${escaparHtml(finalizado.numero_contrato)}</strong> ha sido <strong>finalizado exitosamente</strong>. Adjunto encontrará el documento en PDF.`
+        }),
         attachments: [{ filename: `pazysalvo_${finalizado._id}.pdf`, content: pdf, contentType: 'application/pdf' }]
     });
 

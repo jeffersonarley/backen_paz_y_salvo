@@ -312,6 +312,21 @@ describe('casos de borde de plantillaController', () => {
 });
 
 describe('casos de borde de firmasController', () => {
+  test('procesarFirma rechaza al Administrador (403): el admin no firma', async () => {
+    const error = await ejecutarEsperandoError(
+      firmasController.procesarFirma,
+      {
+        usuario: { id: 'admin-1', rol: 'Administrador' },
+        body: { contratoId: ID_CONTRATO, accion: 'Aprobar' },
+        params: {},
+        query: {},
+      }
+    );
+
+    expect(error.statusCode).toBe(403);
+    expect(error.message).toMatch(/Responsable de Área/i);
+  });
+
   test('procesarFirma avisa cuando el casillero tiene autorizados sin nombres', async () => {
 
     Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, estado: 'Pendiente de Firmas' });

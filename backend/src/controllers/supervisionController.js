@@ -2,7 +2,7 @@ const Contrato = require('../models/Contrato');
 const DependenciaArea = require('../models/DependenciaArea');
 const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const { obtenerPlantillaContrato } = require('../services/plantillaService');
-const { enviarCorreo } = require('../services/emailService');
+const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
@@ -73,7 +73,12 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         const correo = await enviarCorreo({
             to: actualizado.correo_contratista,
             subject: `Paz y Salvo Rechazado - Contrato ${actualizado.numero_contrato}`,
-            text: `Estimado(a) ${actualizado.nombre_contratista},\n\nSu paz y salvo requiere observaciones:\n"${observaciones}"`
+            text: `Estimado(a) ${actualizado.nombre_contratista},\n\nSu paz y salvo requiere observaciones:\n"${observaciones}"`,
+            html: plantillaHtml({
+                titulo: 'Paz y Salvo Rechazado',
+                color: '#c62828',
+                cuerpo: `Estimado(a) <strong>${escaparHtml(actualizado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo del contrato <strong>${escaparHtml(actualizado.numero_contrato)}</strong> requiere observaciones:<br/><br/><em>"${escaparHtml(observaciones)}"</em>`
+            })
         });
 
         await registrar({

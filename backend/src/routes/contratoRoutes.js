@@ -45,6 +45,27 @@ const validarActualizacion = [
   validarCampos
 ];
 
+// Causal de terminación del formato GCCON-F-088 (RF-15)
+const CAUSALES_TERMINACION = ['LIQUIDACION_MUTUO_ACUERDO', 'CESION', 'LIQUIDACION_ANTICIPADA', 'TERMINACION_UNILATERAL'];
+
+// Validación de los datos del formato GCCON-F-088 (RF-15/RF-16)
+const validarDatosFormato = [
+  body('causal_terminacion').optional({ nullable: true }).isIn(CAUSALES_TERMINACION).withMessage('Causal de terminación inválida.'),
+  body('clasificacion').optional({ nullable: true }).isIn(['Publica', 'Publica Clasificada', 'Publica Reservada']).withMessage('Clasificación de la información inválida.'),
+  body('ciudad').optional({ nullable: true }).isString().withMessage('La ciudad debe ser texto.').isLength({ max: 100 }).withMessage('La ciudad es demasiado larga.'),
+  body('regional').optional({ nullable: true }).isString().withMessage('La regional debe ser texto.').isLength({ max: 100 }).withMessage('La regional es demasiado larga.'),
+  body('identificacion_contratista').optional({ nullable: true }).isString().withMessage('La identificación debe ser texto.').isLength({ max: 30 }).withMessage('La identificación es demasiado larga.'),
+  body('direccion_oficina').optional({ nullable: true }).isString().withMessage('La dirección debe ser texto.').isLength({ max: 300 }).withMessage('La dirección es demasiado larga.'),
+  body('valor_obligaciones_pendientes').optional({ nullable: true }).isString().withMessage('El valor debe ser texto.').isLength({ max: 100 }).withMessage('El valor es demasiado largo.'),
+  validarCampos
+];
+
+// Validación de la firma del contratista (PNG base64, máx. 512 KB)
+const validarFirmaContratista = [
+  body('firma_contratista').optional({ nullable: true }).isString().withMessage('La firma debe enviarse como cadena base64.'),
+  validarCampos
+];
+
 // Diagrama 2: crear contrato e inventario (Contratista) - alias para compatibilidad con frontend Paula
 router.post('/', verificarToken, verificarRol('Contratista'), validarContrato, contratoController.crearContrato);
 
@@ -56,6 +77,22 @@ router.get('/mis-solicitudes', verificarToken, verificarRol('Contratista'), cont
 
 // RF-010: descargar PDF (Contratista dueño / Admin)
 router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Administrador'), reporteController.descargarPdf);
+
+// RF-15/RF-16: guardar los datos del formato GCCON-F-088
+router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), validarDatosFormato, contratoController.actualizarDatosFormato);
+
+// RF-11: guardar la firma del contratista
+router.put('/:id/firma-contratista', verificarToken, verificarRol('Contratista'), validarFirmaContratista, contratoController.guardarFirmaContratista);
+
+// RF-06: adjunto PDF (subir/descargar/eliminar)
+const validarAdjunto = [
+  body('nombre').optional({ nullable: true }).isString().withMessage('El nombre debe ser texto.').isLength({ max: 255 }).withMessage('El nombre es demasiado largo.'),
+  body('archivo_base64').isString().withMessage('El archivo debe enviarse en base64.'),
+  validarCampos
+];
+router.post('/:id/adjunto', verificarToken, verificarRol('Contratista'), validarAdjunto, contratoController.subirAdjunto);
+router.get('/:id/adjunto', verificarToken, contratoController.descargarAdjunto);
+router.delete('/:id/adjunto', verificarToken, verificarRol('Contratista'), contratoController.eliminarAdjunto);
 
 // RF-014: consultar observaciones del trámite
 router.get('/:id/observaciones', verificarToken, contratoController.obtenerObservaciones);

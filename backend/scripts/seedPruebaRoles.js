@@ -39,6 +39,7 @@ const DEPENDENCIAS = [
             rol: d.rol,
             activo: true,
             telefono: '3000000000',
+            password_changed_at: new Date(),
         });
         await u.save();
     }

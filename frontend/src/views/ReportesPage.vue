@@ -56,6 +56,7 @@
 import { ref, onMounted } from 'vue'
 import api from '../services/api'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore'
+import { etiquetaEstado } from '../utils/estados'
 
 const solicitudesStore = useSolicitudesStore()
 const rows = ref([])
@@ -99,19 +100,17 @@ async function cargar() {
     let rechazados = 0
 
     lista.forEach((c) => {
-      let est = c.estado || 'En revisión'
-      if (est === 'Finalizado' || est === 'Firmado') {
+      const estadoReal = c.estado || 'Borrador'
+      if (estadoReal === 'Finalizado' || estadoReal === 'Firmado') {
         finalizados++
-        est = 'Finalizado'
-      } else if (est === 'Rechazado') {
+      } else if (estadoReal === 'Rechazado') {
         rechazados++
-        est = 'Rechazado'
       } else {
         enProceso++
-        est = 'En revisión'
       }
 
-      conteo[est] = (conteo[est] || 0) + 1
+      const etiqueta = etiquetaEstado(estadoReal)
+      conteo[etiqueta] = (conteo[etiqueta] || 0) + 1
     })
 
     // 3. Asignar valores a las tarjetas reactivas

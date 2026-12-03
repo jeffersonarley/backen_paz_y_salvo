@@ -49,6 +49,7 @@ async function crearOSegurizar(datos, asignarArea = false) {
             password_hash: await hashPassword(datos.password),
             rol: datos.rol,
             activo: true,
+            password_changed_at: new Date(),
         });
         await usuario.save();
         console.log(`✔ Creado ${datos.rol}: ${datos.correo_institucional} (contraseña: ${datos.password})`);
@@ -60,6 +61,8 @@ async function crearOSegurizar(datos, asignarArea = false) {
     if (usuario.activo === false) usuario.activo = true;
     usuario.intentos_fallidos = 0;
     usuario.bloqueado_hasta = null;
+    // Cuenta de desarrollo: la contraseña ya está establecida, no se exige cambio en el primer ingreso
+    if (!usuario.password_changed_at) usuario.password_changed_at = new Date();
 
     // Opcional: vincular al ResponsableArea con una dependencia activa para que vea su bandeja
     if (asignarArea && !usuario.dependencia_id) {

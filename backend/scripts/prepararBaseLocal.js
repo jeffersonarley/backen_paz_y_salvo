@@ -84,6 +84,7 @@ async function main() {
             dependencia_id: null,
             supervisor_id: null,
             apoyo_supervision_id: null,
+            password_changed_at: new Date(),
         });
         ids[cuenta.correo_institucional] = resultado.insertedId;
     }

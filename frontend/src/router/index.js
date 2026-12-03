@@ -46,8 +46,13 @@ export default defineRouter(() => {
       return true
     }
 
-    if (!usuario && to.path.startsWith('/app')) {
+    if (!usuario && (to.path.startsWith('/app') || to.name === 'cambiar-password')) {
       return { name: 'login' }
+    }
+
+    // M-16: forzar el cambio de contraseña antes de usar la app
+    if (usuario?.debeCambiarPassword && to.name !== 'cambiar-password') {
+      return { name: 'cambiar-password' }
     }
 
     const rolesPermitidos = Array.isArray(to.meta?.roles) ? to.meta.roles : []

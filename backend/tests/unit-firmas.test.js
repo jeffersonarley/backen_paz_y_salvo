@@ -8,6 +8,8 @@ jest.mock('../src/models/Usuario');
 jest.mock('../src/models/BienEntregado');
 jest.mock('../src/services/emailService', () => ({
   enviarCorreo: jest.fn().mockResolvedValue({ ok: true }),
+  plantillaHtml: jest.fn(() => '<html></html>'),
+  escaparHtml: jest.fn((s) => s),
 }));
 jest.mock('../src/services/pdfService', () => ({
   generarPdf: jest.fn().mockResolvedValue(Buffer.from('PDF')),

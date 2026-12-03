@@ -328,15 +328,10 @@ async function cargarContratos() {
   try {
     const resp = await api.get('/contratos')
     const lista = Array.isArray(resp.data) ? resp.data : resp.data?.contratos || []
-    if (lista.length > 0) {
-      contratos.value = lista
-    } else {
-      // Intentar cargar solicitudes del store si contratos api está vacío
-      const respSol = await api.get('/solicitudes').catch(() => null)
-      contratos.value = Array.isArray(respSol?.data) ? respSol.data : []
-    }
+    contratos.value = lista
   } catch (err) {
     console.warn('Error al cargar contratos:', err.message)
+    contratos.value = []
   } finally {
     cargando.value = false
   }

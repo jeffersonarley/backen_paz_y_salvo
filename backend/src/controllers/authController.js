@@ -1,7 +1,7 @@
 const Usuario = require('../models/Usuario');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
-const { enviarCorreo } = require('../services/emailService');
+const { enviarCorreo, plantillaHtml, botonHtml, escaparHtml } = require('../services/emailService');
 const validarPassword = require('../utils/validarPassword');
 const { hashPassword } = require('../utils/password');
 const { HASH_FALSO, hashToken, generarJwt } = require('../utils/tokens');
@@ -72,6 +72,8 @@ exports.login = asyncHandler(async (req, res) => {
     res.status(200).json({
         mensaje: 'Inicio de sesión exitoso.',
         token: generarJwt(usuario),
+        // M-16: si el usuario nunca ha cambiado su contraseña, el frontend lo obliga a hacerlo.
+        debe_cambiar_password: !usuario.password_changed_at,
         usuario: {
             id: usuario._id,
             nombre: usuario.nombre_completo,
@@ -107,7 +109,12 @@ exports.recuperar = asyncHandler(async (req, res) => {
     await enviarCorreo({
         to: usuario.correo_institucional,
         subject: 'Recuperación de contraseña - Paz y Salvo SENA',
-        text: `Hola ${usuario.nombre_completo},\n\nPara restablecer su contraseña ingrese al siguiente enlace (válido por 15 minutos):\n${enlace}\n\nSi no solicitó este cambio, ignore este mensaje.`
+        text: `Hola ${usuario.nombre_completo},\n\nPara restablecer su contraseña ingrese al siguiente enlace (válido por 15 minutos):\n${enlace}\n\nSi no solicitó este cambio, ignore este mensaje.`,
+        html: plantillaHtml({
+            titulo: 'Recuperación de contraseña',
+            color: '#1565c0',
+            cuerpo: `Hola <strong>${escaparHtml(usuario.nombre_completo)}</strong>,<br/><br/>Para restablecer su contraseña haga clic en el siguiente botón. El enlace es válido por <strong>15 minutos</strong>.${botonHtml('Restablecer contraseña', enlace)}Si no solicitó este cambio, puede ignorar este mensaje.`
+        })
     });
 
     return res.status(200).json(respuestaGenerica);
