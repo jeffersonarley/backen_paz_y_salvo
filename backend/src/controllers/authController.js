@@ -1,7 +1,7 @@
 const Usuario = require('../models/Usuario');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
-const { enviarCorreo, plantillaHtml, botonHtml, escaparHtml } = require('../services/emailService');
+const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const validarPassword = require('../utils/validarPassword');
 const { hashPassword } = require('../utils/password');
 const { HASH_FALSO, hashToken, generarJwt } = require('../utils/tokens');
@@ -121,9 +121,17 @@ exports.recuperar = asyncHandler(async (req, res) => {
         subject: 'Recuperación de contraseña - Paz y Salvo SENA',
         text: `Hola ${usuario.nombre_completo},\n\nPara restablecer su contraseña ingrese al siguiente enlace (válido por 15 minutos):\n${enlace}\n\nSi no solicitó este cambio, ignore este mensaje.`,
         html: plantillaHtml({
-            titulo: 'Recuperación de contraseña',
+            titulo: 'Restablezca su contraseña',
+            etiqueta: 'Recuperación de contraseña',
             color: '#1565c0',
-            cuerpo: `Hola <strong>${escaparHtml(usuario.nombre_completo)}</strong>,<br/><br/>Para restablecer su contraseña haga clic en el siguiente botón. El enlace es válido por <strong>15 minutos</strong>.${botonHtml('Restablecer contraseña', enlace)}Si no solicitó este cambio, puede ignorar este mensaje.`
+            cuerpo: `Hola <strong>${escaparHtml(usuario.nombre_completo)}</strong>,<br/><br/>Recibimos una solicitud para restablecer la contraseña de su cuenta en el Sistema de Paz y Salvo Contractual. Haga clic en el botón para crear una nueva. El enlace es válido por <strong>15 minutos</strong> y solo se puede usar una vez.`,
+            boton: { texto: 'Restablecer contraseña', url: enlace, color: '#1565c0' },
+            nota: {
+                titulo: '¿No fue usted?',
+                texto: 'Si no solicitó este cambio, ignore este mensaje: su contraseña actual sigue siendo válida.',
+                color: '#1565c0',
+                fondo: '#e8f1fb'
+            }
         })
     });
 

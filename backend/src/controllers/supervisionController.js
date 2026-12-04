@@ -90,12 +90,20 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
 
         const correo = await enviarCorreo({
             to: actualizado.correo_contratista,
-            subject: `Paz y Salvo Rechazado - Contrato ${actualizado.numero_contrato}`,
-            text: `Estimado(a) ${actualizado.nombre_contratista},\n\nSu paz y salvo requiere observaciones:\n"${observaciones}"`,
+            subject: `Solicitud devuelta para corrección - Contrato ${actualizado.numero_contrato}`,
+            text: `Estimado(a) ${actualizado.nombre_contratista},\n\nSu supervisor devolvió la solicitud de paz y salvo con estas observaciones:\n"${observaciones}"\n\nCorríjala y vuelva a enviarla desde el sistema.`,
             html: plantillaHtml({
-                titulo: 'Paz y Salvo Rechazado',
-                color: '#c62828',
-                cuerpo: `Estimado(a) <strong>${escaparHtml(actualizado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo del contrato <strong>${escaparHtml(actualizado.numero_contrato)}</strong> requiere observaciones:<br/><br/><em>"${escaparHtml(observaciones)}"</em>`
+                titulo: 'Su supervisor devolvió la solicitud',
+                etiqueta: 'Solicitud devuelta para corrección',
+                color: '#e65100',
+                cuerpo: `Hola <strong>${escaparHtml(actualizado.nombre_contratista)}</strong>,<br/><br/>Su supervisor revisó la solicitud de paz y salvo y la <strong>devolvió para corrección</strong>. Revise las observaciones, haga los ajustes en el sistema y vuelva a enviarla.`,
+                nota: { titulo: 'Observaciones del supervisor', texto: observaciones, color: '#e65100', fondo: '#fff3e0' },
+                detalles: [
+                    ['Contrato', actualizado.numero_contrato],
+                    ['Supervisor', req.usuario?.nombre_completo || req.usuario?.nombre],
+                    ['Estado', 'Borrador (devuelta)']
+                ],
+                boton: { texto: 'Corregir solicitud', color: '#e65100' }
             })
         });
 

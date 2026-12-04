@@ -458,9 +458,18 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
         subject: `Solicitud de paz y salvo para revisar - Contrato ${enviado.numero_contrato}`,
         text: `${enviado.nombre_contratista} envió la solicitud del contrato ${enviado.numero_contrato} para su revisión.`,
         html: plantillaHtml({
-            titulo: 'Nueva solicitud para revisar',
-            color: '#39a900',
-            cuerpo: `<strong>${escaparHtml(enviado.nombre_contratista)}</strong> envió la solicitud de paz y salvo del contrato <strong>${escaparHtml(enviado.numero_contrato)}</strong>${estadoPrevio === 'Rechazado' ? ', corregida tras el rechazo de un área' : ''}. Ingrese al sistema para aprobarla o devolverla.`
+            titulo: 'Tiene una solicitud por revisar',
+            etiqueta: 'Solicitud enviada a revisión',
+            cuerpo: `Hola <strong>${escaparHtml(supervisor.nombre_completo)}</strong>,<br/><br/><strong>${escaparHtml(enviado.nombre_contratista)}</strong> envió su solicitud de paz y salvo para su revisión. Verifique los datos, el inventario y el certificado de Mi Inventario adjunto; luego <strong>apruébela con su firma</strong> para abrir las firmas de las dependencias, o <strong>devuélvala</strong> con sus observaciones.`,
+            nota: estadoPrevio === 'Rechazado'
+                ? { titulo: 'Solicitud corregida', texto: 'El contratista la corrigió después del rechazo de una dependencia.', color: '#1565c0', fondo: '#e8f1fb' }
+                : undefined,
+            detalles: [
+                ['Contratista', enviado.nombre_contratista],
+                ['Contrato', enviado.numero_contrato],
+                ['Estado', 'En revisión']
+            ],
+            boton: { texto: 'Revisar solicitud' }
         })
     });
 
@@ -701,9 +710,23 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
         subject: `Paz y Salvo Finalizado - Contrato ${contratoPopulado.numero_contrato}`,
         text: 'Su paz y salvo ha finalizado. Adjunto encontrará el documento.',
         html: plantillaHtml({
-            titulo: 'Paz y Salvo Finalizado',
+            titulo: 'Su paz y salvo está listo',
+            etiqueta: 'Trámite finalizado',
             color: '#2e7d32',
-            cuerpo: `Felicitaciones <strong>${escaparHtml(contratoPopulado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo del contrato <strong>${escaparHtml(contratoPopulado.numero_contrato)}</strong> ha sido <strong>finalizado exitosamente</strong>. Adjunto encontrará el documento en PDF.`
+            cuerpo: `Hola <strong>${escaparHtml(contratoPopulado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo contractual quedó <strong>finalizado</strong>: el supervisor y todas las dependencias firmaron, y usted cerró el trámite con su firma. Encontrará el formato GCCON-F-088 firmado <strong>adjunto a este correo en PDF</strong>; también puede descargarlo en el sistema.`,
+            detalles: [
+                ['Contrato', contratoPopulado.numero_contrato],
+                ['Contratista', contratoPopulado.nombre_contratista],
+                ['Supervisor', contratoPopulado.supervisor?.nombre_completo],
+                ['Fecha de cierre', new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'long', year: 'numeric' })]
+            ],
+            nota: {
+                titulo: 'Verificación',
+                texto: 'Cada firma del documento tiene un código de verificación y el PDF incluye un código QR para comprobar su autenticidad.',
+                color: '#2e7d32',
+                fondo: '#edf7ee'
+            },
+            boton: { texto: 'Ingresar al sistema' }
         }),
         attachments: [{ filename: `pazysalvo_${contratoPopulado._id}.pdf`, content: pdf, contentType: 'application/pdf' }]
     });

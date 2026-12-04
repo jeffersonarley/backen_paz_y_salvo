@@ -179,6 +179,7 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
             { $set: { estado: 'Cancelado' } }
         );
 
+        const areaRechazo = await DependenciaArea.findById(areaId);
         const correo = await enviarCorreo({
             to: contrato.correo_contratista,
             subject: `Paz y Salvo Rechazado - Contrato ${contrato.numero_contrato}`,
@@ -186,9 +187,17 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
 
 Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el sistema.`,
             html: plantillaHtml({
-                titulo: 'Paz y Salvo Rechazado',
+                titulo: 'Una dependencia rechazó su solicitud',
+                etiqueta: 'Novedad en su trámite',
                 color: '#c62828',
-                cuerpo: `Su trámite del contrato <strong>${escaparHtml(contrato.numero_contrato)}</strong> fue rechazado por el área.<br/><br/><strong>Motivo:</strong> "${escaparHtml(observacion)}"<br/><br/>Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el sistema.`
+                cuerpo: `Hola <strong>${escaparHtml(contrato.nombre_contratista)}</strong>,<br/><br/>Al revisar su paz y salvo, una dependencia encontró una novedad y <strong>rechazó la solicitud</strong>. Resuelva lo indicado, corrija la solicitud en el sistema y vuelva a enviarla a su supervisor.`,
+                nota: { titulo: 'Motivo del rechazo', texto: observacion },
+                detalles: [
+                    ['Contrato', contrato.numero_contrato],
+                    ['Dependencia', areaRechazo?.nombre_dependencia],
+                    ['Estado', 'Rechazado']
+                ],
+                boton: { texto: 'Corregir solicitud', color: '#c62828' }
             })
         });
 
