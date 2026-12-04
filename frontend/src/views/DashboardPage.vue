@@ -464,7 +464,7 @@ const siguientePaso = computed(() => {
       titulo: 'Su supervisor devolvió la solicitud',
       texto: `${c.observaciones_supervisor} — Corríjala y vuelva a enviarla.`,
       accion: { label: 'Corregir', icono: 'edit', to: { name: 'solicitudes' } },
-      envio: true,
+      envio: !!c.tiene_adjunto,
     }
   }
   if (c.estado === 'Rechazado') {
@@ -475,7 +475,7 @@ const siguientePaso = computed(() => {
       titulo: `Rechazada${motivo?.area ? ` por ${motivo.area}` : ''}`,
       texto: `${motivo?.observacion_rechazo || 'El área reportó una novedad.'} — Resuelva la novedad, corrija si es necesario y vuelva a enviarla.`,
       accion: { label: 'Corregir', icono: 'edit', to: { name: 'solicitudes' } },
-      envio: true,
+      envio: !!c.tiene_adjunto,
     }
   }
   if (c.estado === 'Pendiente de Firmas') {
@@ -519,9 +519,11 @@ const siguientePaso = computed(() => {
     clase: 'bg-blue-1 text-blue-9',
     icono: 'edit_note',
     titulo: 'Su solicitud está en borrador',
-    texto: 'Revise que los datos y el inventario estén completos y envíela a su supervisor.',
+    texto: c.tiene_adjunto
+      ? 'Revise que los datos y el inventario estén completos y envíela a su supervisor.'
+      : 'Falta adjuntar el certificado de Mi Inventario (desde Solicitudes). Después envíela a su supervisor.',
     accion: { label: 'Editar', icono: 'edit', to: { name: 'solicitudes' } },
-    envio: true,
+    envio: !!c.tiene_adjunto,
   }
 })
 

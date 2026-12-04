@@ -21,6 +21,15 @@ const { hashToken } = require('../src/utils/tokens');
 const TEST_DB = process.env.MONGODB_URI_TEST || 'mongodb://127.0.0.1:27017/pazysalvo_sena_test';
 const PASS = 'ClaveSegura123!';
 
+// Certificado de Mi Inventario (PDF mínimo) que el contratista adjunta antes de enviar
+const PDF_CERTIFICADO = Buffer.from('%PDF-1.4 certificado Mi Inventario PRUEBA').toString('base64');
+async function enviarConCertificado(id, token) {
+  await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${token}`)
+    .send({ nombre: 'certificado-miinventario.pdf', archivo_base64: PDF_CERTIFICADO });
+  return request(app).put(`/api/contratos/${id}/enviar`).set('Authorization', `Bearer ${token}`);
+}
+
+
 let admin, supervisor, contratista, responsable, area;
 
 async function login(correo, password = PASS) {
@@ -133,30 +142,30 @@ describe('Flujo contractual completo (Flujos 2-4)', () => {
   });
 
   test('el supervisor no puede aprobar un Borrador: primero el contratista lo envía (409)', async () => {
-    const res = await request(app).put(`/api/contratos/evaluar/${contratoId}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true });
+    const res = await request(app).put(`/api/contratos/evaluar/${contratoId}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(res.status).toBe(409);
     expect(res.body.mensaje).toMatch(/enviarla a revisión/i);
     expect((await Contrato.findById(contratoId)).estado).toBe('Borrador');
   });
 
   test('el contratista envía su solicitud a revisión (200, EnProceso) y ya no puede editarla', async () => {
-    const res = await request(app).put(`/api/contratos/${contratoId}/enviar`).set('Authorization', `Bearer ${tokenC}`);
+    const res = await enviarConCertificado(contratoId, tokenC);
     expect(res.status).toBe(200);
     expect(res.body.contrato.estado).toBe('EnProceso');
     const editar = await request(app).put(`/api/contratos/${contratoId}`).set('Authorization', `Bearer ${tokenC}`).send({ telefono: '3009999999' });
     expect(editar.status).toBe(409);
     const formato = await request(app).put(`/api/contratos/${contratoId}/formato`).set('Authorization', `Bearer ${tokenC}`).send({ ciudad: 'Otra' });
     expect(formato.status).toBe(409);
-    expect((await request(app).put(`/api/contratos/${contratoId}/enviar`).set('Authorization', `Bearer ${tokenC}`)).status).toBe(409);
+    expect((await enviarConCertificado(contratoId, tokenC)).status).toBe(409);
   });
 
   test('admin no puede evaluar (403)', async () => {
-    const res = await request(app).put(`/api/contratos/evaluar/${contratoId}`).set('Authorization', `Bearer ${tokenA}`).send({ aprobado: true });
+    const res = await request(app).put(`/api/contratos/evaluar/${contratoId}`).set('Authorization', `Bearer ${tokenA}`).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(res.status).toBe(403);
   });
 
   test('supervisor evalúa y abre firmas (200)', async () => {
-    const res = await request(app).put(`/api/contratos/evaluar/${contratoId}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true });
+    const res = await request(app).put(`/api/contratos/evaluar/${contratoId}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(res.status).toBe(200);
     expect(res.body.contrato.estado).toBe('Pendiente de Firmas');
   });
@@ -324,8 +333,9 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     return res.body.contrato._id;
   };
   const evaluar = (id, aprobado = true, extra = {}) =>
-    request(app).put(`/api/contratos/evaluar/${id}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado, ...extra });
-  const enviar = (id) => request(app).put(`/api/contratos/${id}/enviar`).set('Authorization', `Bearer ${tokenC}`);
+    request(app).put(`/api/contratos/evaluar/${id}`).set('Authorization', `Bearer ${tokenS}`)
+      .send({ aprobado, ...(aprobado ? { firma_supervisor: PNG_1X1 } : {}), ...extra });
+  const enviar = (id) => enviarConCertificado(id, tokenC);
   const firmar = (token, contratoId, accion, extra = {}) =>
     request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${token}`).send({ contratoId, accion, ...extra });
 
@@ -578,8 +588,8 @@ describe('Filtrado por rol y cadena de firmas', () => {
   });
 
   test('mis-solicitudes adjunta trazabilidad con área, estado, observación y fecha', async () => {
-    expect((await request(app).put(`/api/contratos/${idPropio}/enviar`).set('Authorization', `Bearer ${tokenPropio}`)).status).toBe(200);
-    const evaluar = await request(app).put(`/api/contratos/evaluar/${idPropio}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true });
+    expect((await enviarConCertificado(idPropio, tokenPropio)).status).toBe(200);
+    const evaluar = await request(app).put(`/api/contratos/evaluar/${idPropio}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(evaluar.status).toBe(200);
 
     const rechazo = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR}`)
@@ -610,8 +620,8 @@ describe('Filtrado por rol y cadena de firmas', () => {
   });
 
   test('la cadena de firmas completa se recupera con área, estado y fecha', async () => {
-    expect((await request(app).put(`/api/contratos/${idCadena}/enviar`).set('Authorization', `Bearer ${tokenPropio}`)).status).toBe(200);
-    expect((await request(app).put(`/api/contratos/evaluar/${idCadena}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true })).status).toBe(200);
+    expect((await enviarConCertificado(idCadena, tokenPropio)).status).toBe(200);
+    expect((await request(app).put(`/api/contratos/evaluar/${idCadena}`).set('Authorization', `Bearer ${tokenS}`).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
     expect((await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR}`)
       .send({ contratoId: idCadena, accion: 'Aprobar', firma_base64: PNG_1X1 })).status).toBe(200);
     const segunda = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR2}`)
@@ -834,7 +844,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
     });
     expect(res.status).toBe(201);
     id = res.body.contrato._id;
-    expect((await request(app).put(`/api/contratos/${id}/enviar`).set(auth(tokenC))).status).toBe(200);
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
   });
 
   afterAll(async () => {
@@ -853,7 +863,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
 
   test('aprobar con un área sin Responsable de Área activo da 409 indicando cuál', async () => {
     const sinResp = await DependenciaArea.create({ nombre_dependencia: 'Contabilidad Gap', activo: true });
-    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true });
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(res.status).toBe(409);
     expect(res.body.mensaje).toMatch(/Contabilidad Gap/);
     expect((await Contrato.findById(id)).estado).toBe('EnProceso');
@@ -867,7 +877,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
       filas: [{ id_fila: 14, dependencia_id: depSupervision._id.toString(), aplica: true, responsables: [supervisor._id.toString()] }]
     });
     expect(plantilla.status).toBe(200);
-    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true });
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(res.status).toBe(200);
     const areas = (await TrazabilidadFirma.find({ contrato_id: id })).map((t) => String(t.area_id));
     expect(areas).not.toContain(String(depSupervision._id));
@@ -1137,15 +1147,15 @@ describe('Trámite lineal del paz y salvo', () => {
     });
     expect(res.status).toBe(201);
     id = res.body.contrato._id;
-    expect((await request(app).put(`/api/contratos/${id}/enviar`).set(auth(tokenSinSup))).status).toBe(403);
+    expect((await enviarConCertificado(id, tokenSinSup)).status).toBe(403);
     expect((await Contrato.findById(id)).estado).toBe('Borrador');
   });
 
   test('en revisión el supervisor ajusta datos del formato; tras aprobar ya no se pueden cambiar (409)', async () => {
-    expect((await request(app).put(`/api/contratos/${id}/enviar`).set(auth(tokenC))).status).toBe(200);
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
     expect((await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Bucaramanga' })).status).toBe(200);
 
-    expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true })).status).toBe(200);
+    expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firmas');
 
     const formato = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Otra' });
@@ -1163,11 +1173,11 @@ describe('Trámite lineal del paz y salvo', () => {
     expect((await Contrato.findById(id)).estado).toBe('Rechazado');
 
     // El supervisor no aprueba ni devuelve un rechazo: está en manos del contratista
-    expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true })).status).toBe(409);
+    expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(409);
     expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: false, observaciones_supervisor: 'x' })).status).toBe(409);
 
     expect((await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenC)).send({ ciudad: 'Piedecuesta' })).status).toBe(200);
-    const reenvio = await request(app).put(`/api/contratos/${id}/enviar`).set(auth(tokenC));
+    const reenvio = await enviarConCertificado(id, tokenC);
     expect(reenvio.status).toBe(200);
     expect(reenvio.body.contrato.estado).toBe('EnProceso');
     expect(await HistorialAuditoria.countDocuments({ accion: 'ENVIAR_A_REVISION', 'detalles.contrato_id': new mongoose.Types.ObjectId(id) })).toBe(2);
@@ -1182,5 +1192,117 @@ describe('Trámite lineal del paz y salvo', () => {
     // Cancelar una solicitud que tuvo casilleros los elimina también
     expect((await request(app).delete(`/api/contratos/${id}`).set(auth(tokenC))).status).toBe(200);
     expect(await TrazabilidadFirma.countDocuments({ contrato_id: id })).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Firma del supervisor (fila 14): se estampa al aprobar
+// ---------------------------------------------------------------------------
+describe('Firma del supervisor al aprobar', () => {
+  let tokenC, tokenS, id;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Firma Sup', correo_institucional: 'cont.firmasup@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    const res = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-FSUP-1', telefono: '3000000000', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Silla', codigo_inventario: 'INV-FSUP-1' }]
+    });
+    id = res.body.contrato._id;
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
+  });
+
+  test('aprobar sin firma o con una imagen inválida no se permite (400) y no cambia el estado', async () => {
+    const sinFirma = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true });
+    expect(sinFirma.status).toBe(400);
+    expect(sinFirma.body.mensaje).toMatch(/firmar/i);
+    const invalida = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS))
+      .send({ aprobado: true, firma_supervisor: Buffer.from('no es imagen').toString('base64') });
+    expect(invalida.status).toBe(400);
+    const c = await Contrato.findById(id);
+    expect(c.estado).toBe('EnProceso');
+    expect(c.firma_supervisor).toBeNull();
+    expect(await TrazabilidadFirma.countDocuments({ contrato_id: id })).toBe(0);
+  });
+
+  test('al aprobar con firma se guarda con hash; el detalle la muestra y los listados no', async () => {
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
+    expect(res.status).toBe(200);
+    const c = await Contrato.findById(id);
+    expect(c.firma_supervisor).toBeTruthy();
+    expect(c.hash_firma_supervisor).toMatch(/^[a-f0-9]{64}$/);
+    expect(c.fecha_firma_supervisor).toBeTruthy();
+
+    const detalle = await request(app).get(`/api/contratos/${id}`).set(auth(tokenC));
+    expect(detalle.body.contrato.firma_supervisor).toBeTruthy();
+    const lista = await request(app).get('/api/contratos').set(auth(tokenS));
+    const enLista = lista.body.find((x) => String(x._id) === String(id));
+    expect(enLista.firma_supervisor).toBeUndefined();
+
+    const verif = await request(app).get(`/api/firmas/verificar/${c.hash_firma_supervisor}`);
+    expect(verif.status).toBe(200);
+    expect(verif.body.valido).toBe(true);
+    expect(verif.body.area).toMatch(/Supervisor/);
+  });
+
+  test('si el supervisor devuelve la solicitud, su firma se retira (al re-aprobar firma de nuevo)', async () => {
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: false, observaciones_supervisor: 'Corregir datos' });
+    expect(res.status).toBe(200);
+    const c = await Contrato.findById(id);
+    expect(c.estado).toBe('Borrador');
+    expect(c.firma_supervisor == null).toBe(true);
+    expect(c.hash_firma_supervisor == null).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Certificado de Mi Inventario (fila ALMACÉN E INVENTARIOS del formato)
+// ---------------------------------------------------------------------------
+describe('Certificado de Mi Inventario', () => {
+  let tokenC, tokenS, tokenR, tokenOtroResp, id;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Cert', correo_institucional: 'cont.cert@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    const areaAjena = await DependenciaArea.create({ nombre_dependencia: 'Area Ajena Cert', activo: false });
+    const otroResp = await Usuario.create({ nombre_completo: 'Resp Ajeno Cert', correo_institucional: 'resp.ajeno.cert@institucion.edu.co', password_hash: hash, rol: 'ResponsableArea', dependencia_id: areaAjena._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    tokenR = (await login(responsable.correo_institucional)).body.token;
+    tokenOtroResp = (await login(otroResp.correo_institucional)).body.token;
+    const res = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-CERT-1', telefono: '3000000000', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Proyector', codigo_inventario: 'INV-CERT-1' }]
+    });
+    id = res.body.contrato._id;
+  });
+
+  test('sin el certificado adjunto no se puede enviar a revisión (400)', async () => {
+    const res = await request(app).put(`/api/contratos/${id}/enviar`).set(auth(tokenC));
+    expect(res.status).toBe(400);
+    expect(res.body.mensaje).toMatch(/Mi Inventario/i);
+    expect((await Contrato.findById(id)).estado).toBe('Borrador');
+    const lista = await request(app).get('/api/contratos').set(auth(tokenC));
+    expect(lista.body.find((c) => String(c._id) === String(id)).tiene_adjunto).toBe(false);
+  });
+
+  test('con el certificado se envía; el listado indica que lo tiene', async () => {
+    const res = await enviarConCertificado(id, tokenC);
+    expect(res.status).toBe(200);
+    const lista = await request(app).get('/api/contratos').set(auth(tokenS));
+    expect(lista.body.find((c) => String(c._id) === String(id)).tiene_adjunto).toBe(true);
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenC))).body.contrato.tiene_adjunto).toBe(true);
+  });
+
+  test('el responsable con casillero (Almacén) descarga el certificado; uno ajeno no (403)', async () => {
+    expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
+    const propio = await request(app).get(`/api/contratos/${id}/adjunto`).set(auth(tokenR));
+    expect(propio.status).toBe(200);
+    expect(propio.headers['content-type']).toMatch(/pdf/);
+    expect((await request(app).get(`/api/contratos/${id}/adjunto`).set(auth(tokenOtroResp))).status).toBe(403);
   });
 });

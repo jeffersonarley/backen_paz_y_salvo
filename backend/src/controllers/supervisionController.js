@@ -7,6 +7,7 @@ const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailS
 const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { decodificarFirma, calcularHashFirmaSupervisor } = require('../utils/firma');
 
 const { ESTADOS_APROBABLES, ESTADOS_DEVOLVIBLES } = require('../utils/flujo');
 
@@ -19,7 +20,7 @@ const ESTADOS_RECHAZABLES = ESTADOS_DEVOLVIBLES;
 // Diagrama 3: Validación del Supervisor y apertura de firmas
 exports.evaluarContrato = asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { aprobado, observaciones_supervisor } = req.body;
+    const { aprobado, observaciones_supervisor, firma_supervisor } = req.body;
 
     const esAdministrador = req.usuario.rol === 'Administrador';
     if (!['Supervisor', 'Administrador'].includes(req.usuario.rol)) {
@@ -70,7 +71,10 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         // Transición atómica: solo si el contrato sigue en un estado rechazable
         const actualizado = await Contrato.findOneAndUpdate(
             { _id: contrato._id, estado: { $in: ESTADOS_RECHAZABLES } },
-            { $set: { estado: 'Borrador', observaciones_supervisor: observaciones } },
+            {
+                $set: { estado: 'Borrador', observaciones_supervisor: observaciones },
+                $unset: { firma_supervisor: '', hash_firma_supervisor: '', fecha_firma_supervisor: '' }
+            },
             { returnDocument: 'after' }
         );
         if (!actualizado) {
@@ -109,6 +113,12 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     }
 
     // --- APROBADO ---
+    // El supervisor firma la fila 14 del formato al aprobar: sin firma no se aprueba.
+    if (!firma_supervisor) {
+        throw new AppError('Debe firmar para aprobar la solicitud (fila 14 del formato: Supervisor del contrato).', 400);
+    }
+    const bufferFirmaSupervisor = decodificarFirma(firma_supervisor);
+
     // Las dependencias que firman son las de la plantilla aplicada por el Supervisor
     // (si el contrato no tiene plantilla guardada, se usan todas las dependencias activas).
     const plantilla = await obtenerPlantillaContrato(contrato);
@@ -195,7 +205,16 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     const actualizado = await Contrato.findOneAndUpdate(
         { _id: contrato._id, estado: { $in: ESTADOS_EVALUABLES } },
         // Al aprobar se limpian las observaciones de devoluciones anteriores (RF-13)
-        { $set: { estado: 'Pendiente de Firmas', observaciones_supervisor: null } },
+        // y se guarda la firma del supervisor con su hash de verificación
+        {
+            $set: {
+                estado: 'Pendiente de Firmas',
+                observaciones_supervisor: null,
+                firma_supervisor: bufferFirmaSupervisor.toString('base64'),
+                hash_firma_supervisor: calcularHashFirmaSupervisor(contrato, usuarioId, bufferFirmaSupervisor),
+                fecha_firma_supervisor: new Date()
+            }
+        },
         { returnDocument: 'after' }
     );
     if (!actualizado) {
@@ -216,7 +235,13 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         })));
     } catch (error) {
         // Compensación: si no se pudieron abrir las firmas, el contrato vuelve a su estado anterior
-        await Contrato.updateOne({ _id: contrato._id }, { $set: { estado: estadoPrevio } }).catch(() => {});
+        await Contrato.updateOne(
+            { _id: contrato._id },
+            {
+                $set: { estado: estadoPrevio },
+                $unset: { firma_supervisor: '', hash_firma_supervisor: '', fecha_firma_supervisor: '' }
+            }
+        ).catch(() => {});
         throw error;
     }
 

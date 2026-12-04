@@ -25,6 +25,7 @@ const { obtenerPlantillaContrato } = require('../src/services/plantillaService')
 const controlador = require('../src/controllers/supervisionController');
 const { ejecutar, ejecutarEsperandoError } = require('./helpers/mocks');
 
+const PNG_FIRMA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const ID_CONTRATO = '507f1f77bcf86cd799439033';
 const ID_AREA = '507f1f77bcf86cd799439022';
 const ID_SUPERVISOR = '507f1f77bcf86cd799439011';
@@ -72,7 +73,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
   test('exige rol Supervisor o Administrador', async () => {
     const error = await ejecutarEsperandoError(
       controlador.evaluarContrato,
-      reqDe({ id: 'resp-1', rol: 'ResponsableArea' }, { aprobado: true })
+      reqDe({ id: 'resp-1', rol: 'ResponsableArea' }, { aprobado: true, firma_supervisor: PNG_FIRMA })
     );
     expect(error.statusCode).toBe(403);
     expect(error.message).toMatch(/Se requiere rol de Supervisor o Administrador/i);
@@ -90,7 +91,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
   test('devuelve 404 si el contrato no existe', async () => {
     Contrato.findById.mockResolvedValue(null);
 
-    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error.statusCode).toBe(404);
   });
@@ -98,7 +99,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
   test('el Supervisor no puede evaluar un contrato que no supervisa', async () => {
     Contrato.findById.mockResolvedValue({ ...contratoBorrador(), supervisor: 'otro-sup' });
 
-    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error.statusCode).toBe(403);
     expect(error.message).toMatch(/No estás asignado como supervisor/i);
@@ -107,7 +108,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
   test('no permite evaluar un contrato que ya está en firma', async () => {
     Contrato.findById.mockResolvedValue({ ...contratoBorrador(), estado: 'Pendiente de Firmas' });
 
-    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error.statusCode).toBe(409);
     expect(error.message).toMatch(/no se puede evaluar en estado/i);
@@ -119,7 +120,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
 
     const { res } = await ejecutar(
       controlador.evaluarContrato,
-      reqDe({ id: 'admin-1', rol: 'Administrador' }, { aprobado: true })
+      reqDe({ id: 'admin-1', rol: 'Administrador' }, { aprobado: true, firma_supervisor: PNG_FIRMA })
     );
 
     expect(res.statusCode).toBe(200);
@@ -131,13 +132,20 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     Contrato.findById.mockResolvedValue(contratoBorrador());
     Contrato.findOneAndUpdate.mockResolvedValue({ ...contratoBorrador(), estado: 'Pendiente de Firmas' });
 
-    const { res } = await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const { res } = await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(res.statusCode).toBe(200);
     expect(res.cuerpo.mensaje).toMatch(/aprobado por el supervisor/i);
     expect(Contrato.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: ID_CONTRATO, estado: { $in: ['EnProceso'] } },
-      { $set: { estado: 'Pendiente de Firmas', observaciones_supervisor: null } },
+      {
+        $set: expect.objectContaining({
+          estado: 'Pendiente de Firmas',
+          observaciones_supervisor: null,
+          firma_supervisor: expect.any(String),
+          hash_firma_supervisor: expect.stringMatching(/^[a-f0-9]{64}$/),
+        }),
+      },
       { returnDocument: 'after' }
     );
     expect(TrazabilidadFirma.deleteMany).toHaveBeenCalledWith({ contrato_id: ID_CONTRATO });
@@ -162,7 +170,7 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     Contrato.findById.mockResolvedValue(contratoBorrador());
     Contrato.findOneAndUpdate.mockResolvedValue({ ...contratoBorrador(), estado: 'Pendiente de Firmas' });
 
-    await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(TrazabilidadFirma.insertMany).toHaveBeenCalledWith([
       expect.objectContaining({
@@ -175,7 +183,7 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     obtenerPlantillaContrato.mockResolvedValue({ tipo: 'COMPLETA', filas: [{ id_fila: 1, aplica: false, dependencia_id: null, responsables: [] }] });
     Contrato.findById.mockResolvedValue(contratoBorrador());
 
-    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error.statusCode).toBe(409);
     expect(error.message).toMatch(/no tiene dependencias aplicables/i);
@@ -185,7 +193,7 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     Contrato.findById.mockResolvedValue(contratoBorrador());
     DependenciaArea.find.mockResolvedValue([]);
 
-    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error.statusCode).toBe(409);
     expect(error.message).toMatch(/No hay dependencias activas/i);
@@ -197,12 +205,12 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     TrazabilidadFirma.insertMany.mockRejectedValue(new Error('fallo de base de datos'));
     Contrato.updateOne.mockResolvedValue({ acknowledged: true });
 
-    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error).toBeDefined();
     expect(Contrato.updateOne).toHaveBeenCalledWith(
       { _id: ID_CONTRATO },
-      { $set: { estado: 'EnProceso' } }
+      expect.objectContaining({ $set: { estado: 'EnProceso' } })
     );
   });
 });
@@ -225,7 +233,7 @@ describe('supervisionController.evaluarContrato - rechazo', () => {
     expect(res.cuerpo.mensaje).toMatch(/rechazado exitosamente/i);
     expect(Contrato.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: ID_CONTRATO, estado: { $in: ['EnProceso', 'Pendiente de Firmas'] } },
-      { $set: { estado: 'Borrador', observaciones_supervisor: 'Falta la certificación' } },
+      expect.objectContaining({ $set: { estado: 'Borrador', observaciones_supervisor: 'Falta la certificación' } }),
       { returnDocument: 'after' }
     );
     expect(TrazabilidadFirma.updateMany).toHaveBeenCalledWith(

@@ -17,7 +17,7 @@
           color="primary"
           unelevated
           no-caps
-          to="/"
+          to="/app"
           label="Ir al inicio"
           icon="home"
         />

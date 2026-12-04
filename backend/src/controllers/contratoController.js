@@ -82,6 +82,14 @@ function validarRangoFechas(inicio, fin) {
     }
 }
 
+// Contratos (de una lista) que ya tienen el certificado de Mi Inventario adjunto
+async function idsConAdjunto(contratoIds) {
+    const ids = (contratoIds || []).filter(Boolean);
+    if (ids.length === 0) return new Set();
+    const conAdjunto = await AdjuntoContrato.find({ contrato_id: { $in: ids } }).distinct('contrato_id');
+    return new Set(conAdjunto.map(String));
+}
+
 // Cadena de firmas de uno o varios contratos, agrupada por contrato y con
 // el nombre del área resuelto (populate de area_id) y la fecha de la acción.
 // Con { conImagen: true } incluye la imagen de cada firma (solo para el detalle de un contrato).
@@ -246,16 +254,17 @@ exports.crearContrato = asyncHandler(async (req, res) => {
 exports.misSolicitudes = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario?.id;
     const contratos = await Contrato.find({ usuario: usuarioId })
-        .select('-firma_contratista')
+        .select('-firma_contratista -firma_supervisor')
         .populate('dependencia', 'nombre_dependencia')
         .populate('supervisor', 'nombre_completo correo_institucional')
         .sort({ createdAt: -1 });
 
     const trazasPorContrato = await cargarTrazabilidad(contratos.map(contrato => contrato._id));
+    const conAdjunto = await idsConAdjunto(contratos.map(contrato => contrato._id));
 
     res.status(200).json(contratos.map(contrato => {
         const trazabilidad = trazasPorContrato.get(String(contrato._id)) || [];
-        return { ...contrato.toObject(), trazabilidad, firmas: trazabilidad };
+        return { ...contrato.toObject(), trazabilidad, firmas: trazabilidad, tiene_adjunto: conAdjunto.has(String(contrato._id)) };
     }));
 });
 
@@ -287,16 +296,17 @@ exports.listarContratos = asyncHandler(async (req, res) => {
     }
 
     const contratos = await Contrato.find(filtro)
-        .select('-firma_contratista')
+        .select('-firma_contratista -firma_supervisor')
         .populate('dependencia', 'nombre_dependencia')
         .populate('supervisor', 'nombre_completo correo_institucional')
         .sort({ createdAt: -1 });
 
     const trazasPorContrato = await cargarTrazabilidad(contratos.map(contrato => contrato._id));
+    const conAdjunto = await idsConAdjunto(contratos.map(contrato => contrato._id));
 
     res.status(200).json(contratos.map(contrato => {
         const trazabilidad = trazasPorContrato.get(String(contrato._id)) || [];
-        return { ...contrato.toObject(), trazabilidad, firmas: trazabilidad };
+        return { ...contrato.toObject(), trazabilidad, firmas: trazabilidad, tiene_adjunto: conAdjunto.has(String(contrato._id)) };
     }));
 });
 
@@ -349,8 +359,10 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     // con casillero en el contrato o el administrador). Todos ven el mismo formato con sus firmas.
     const trazabilidad = (await cargarTrazabilidad([contrato._id], { conImagen: true })).get(String(contrato._id)) || [];
 
+    const tieneAdjunto = !!(await AdjuntoContrato.exists({ contrato_id: contrato._id }));
+
     res.status(200).json({
-        contrato: { ...contrato.toObject(), trazabilidad, firmas: trazabilidad },
+        contrato: { ...contrato.toObject(), trazabilidad, firmas: trazabilidad, tiene_adjunto: tieneAdjunto },
         bienes,
         trazabilidad,
         firmas: trazabilidad
@@ -408,6 +420,11 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
     }
     if ((await BienEntregado.countDocuments({ contrato_id: contrato._id })) === 0) {
         throw new AppError('Debe registrar al menos un bien en el inventario antes de enviar la solicitud.', 400);
+    }
+    // Formato GCCON-F-088, fila ALMACÉN E INVENTARIOS: "Generar reporte de miinventario.sena.edu.co
+    // y anexar al formato, garantizando que no tiene elementos a su cargo".
+    if (!(await AdjuntoContrato.exists({ contrato_id: contrato._id }))) {
+        throw new AppError('Adjunte el certificado de inventario de Mi Inventario (miinventario.sena.edu.co) en PDF antes de enviar la solicitud.', 400);
     }
 
     const estadoPrevio = contrato.estado;
@@ -660,7 +677,7 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
     const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).populate('area_id', 'nombre_dependencia');
-    const contratoPopulado = await Contrato.findById(contrato._id).populate('dependencia', 'nombre_dependencia');
+    const contratoPopulado = await Contrato.findById(contrato._id).populate('dependencia', 'nombre_dependencia').populate('supervisor', 'nombre_completo');
     const pdf = await generarPdf({ contrato: contratoPopulado, bienes, firmas, firma: bufferFirma });
 
     const correo = await enviarCorreo({
@@ -751,7 +768,15 @@ exports.descargarAdjunto = asyncHandler(async (req, res) => {
     const rol = req.usuario?.rol;
     const esDueno = String(contrato.usuario) === String(usuarioId);
     const esSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
-    if (!esDueno && !esSupervisor && rol !== 'Administrador') {
+    let esResponsableDelContrato = false;
+    if (rol === 'ResponsableArea') {
+        const idsDependencias = await obtenerIdsDependenciasVinculadas(usuarioId, req.usuario?.dependencia_id);
+        esResponsableDelContrato = !!(await TrazabilidadFirma.exists({
+            contrato_id: contrato._id,
+            $or: [{ area_id: { $in: idsDependencias } }, { firmantes_autorizados: usuarioId }]
+        }));
+    }
+    if (!esDueno && !esSupervisor && !esResponsableDelContrato && rol !== 'Administrador') {
         throw new AppError('Acceso denegado.', 403);
     }
 

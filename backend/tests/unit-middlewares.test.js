@@ -32,6 +32,7 @@ const plantillaController = require('../src/controllers/plantillaController');
 const firmasController = require('../src/controllers/firmasController');
 const supervisionController = require('../src/controllers/supervisionController');
 const { ejecutar, ejecutarEsperandoError, crearRes, usuarioSimulado } = require('./helpers/mocks');
+const PNG_FIRMA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const ID_USUARIO = '507f1f77bcf86cd799439011';
 const ID_CONTRATO = '507f1f77bcf86cd799439033';
@@ -376,7 +377,7 @@ describe('casos de borde de supervisionController', () => {
 
     const error = await ejecutarEsperandoError(
       supervisionController.evaluarContrato,
-      { usuario: { id: 'sup-1', rol: 'Supervisor' }, body: { aprobado: true }, params: { id: ID_CONTRATO }, query: {} }
+      { usuario: { id: 'sup-1', rol: 'Supervisor' }, body: { aprobado: true, firma_supervisor: PNG_FIRMA }, params: { id: ID_CONTRATO }, query: {} }
     );
 
     expect(error.statusCode).toBe(403);
@@ -395,7 +396,7 @@ describe('casos de borde de supervisionController', () => {
 
     const error = await ejecutarEsperandoError(
       supervisionController.evaluarContrato,
-      { usuario: { id: 'sup-1', rol: 'Supervisor' }, body: { aprobado: true }, params: { id: ID_CONTRATO }, query: {} }
+      { usuario: { id: 'sup-1', rol: 'Supervisor' }, body: { aprobado: true, firma_supervisor: PNG_FIRMA }, params: { id: ID_CONTRATO }, query: {} }
     );
 
     expect(error).toBeDefined();
@@ -415,7 +416,7 @@ describe('casos de borde de supervisionController', () => {
 
     const error = await ejecutarEsperandoError(
       supervisionController.evaluarContrato,
-      { usuario: { id: 'sup-1', rol: 'Supervisor' }, body: { aprobado: true }, params: { id: ID_CONTRATO }, query: {} }
+      { usuario: { id: 'sup-1', rol: 'Supervisor' }, body: { aprobado: true, firma_supervisor: PNG_FIRMA }, params: { id: ID_CONTRATO }, query: {} }
     );
 
     expect(error.statusCode).toBe(409);

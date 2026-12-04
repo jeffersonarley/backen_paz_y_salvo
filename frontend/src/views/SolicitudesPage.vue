@@ -203,6 +203,32 @@
             flat
             round
             dense
+            :color="props.row.tieneCertificado ? 'teal' : 'orange-8'"
+            icon="inventory_2"
+            @click="abrirCertificado(props.row)"
+          >
+            <q-tooltip>{{
+              props.row.tieneCertificado
+                ? 'Certificado de Mi Inventario adjunto (clic para reemplazarlo)'
+                : 'Falta el certificado de Mi Inventario: adjúntelo antes de enviar'
+            }}</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-else-if="props.row.tieneCertificado"
+            flat
+            round
+            dense
+            color="teal"
+            icon="inventory_2"
+            @click="verCertificadoInventario(props.row)"
+          >
+            <q-tooltip>Ver certificado de Mi Inventario</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
+            flat
+            round
+            dense
             color="positive"
             icon="send"
             :loading="enviandoId === props.row._id"
@@ -466,6 +492,88 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+    <!-- Aprobación del supervisor: firma la fila 14 del formato -->
+    <q-dialog v-model="dialogoAprobar" persistent>
+      <q-card style="width: 640px; max-width: 95vw">
+        <q-card-section>
+          <div class="text-h6 text-weight-bold text-primary">Aprobar y firmar</div>
+          <div class="text-body2 text-grey-8">
+            Contrato {{ filaAprobar?.numeroContrato }} · {{ filaAprobar?.contratista }}. Su firma queda en la
+            fila 14 del formato (Supervisor del contrato) y se abren las firmas de las dependencias.
+          </div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <FirmaCanvas ref="canvasAprobarRef" />
+        </q-card-section>
+        <q-card-actions align="right" class="q-pa-md">
+          <q-btn flat label="Cancelar" color="grey-8" v-close-popup />
+          <q-btn
+            unelevated
+            color="positive"
+            icon="task_alt"
+            label="Firmar y aprobar"
+            :loading="evaluandoId === filaAprobar?._id"
+            @click="confirmarAprobacion"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <!-- Certificado de Mi Inventario (fila ALMACÉN E INVENTARIOS) -->
+    <q-dialog v-model="dialogoCertificado">
+      <q-card style="width: 560px; max-width: 95vw">
+        <q-card-section>
+          <div class="text-h6 text-weight-bold text-primary">Certificado de Mi Inventario</div>
+          <div class="text-caption text-grey-7">Contrato {{ filaCertificado?.numeroContrato }}</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none">
+          <ol class="q-pl-md q-my-none text-body2">
+            <li>Ingrese a Mi Inventario del SENA con el botón de abajo.</li>
+            <li>Escriba su número de documento y genere el certificado de inventario.</li>
+            <li>Descárguelo en PDF y adjúntelo aquí. Debe mostrar que no tiene elementos a su cargo.</li>
+          </ol>
+          <q-btn
+            outline
+            no-caps
+            color="primary"
+            icon="open_in_new"
+            label="Abrir Mi Inventario (miinventario.sena.edu.co)"
+            class="q-mt-md full-width"
+            href="https://miinventario.sena.edu.co/Inicio.aspx"
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+          <q-file
+            v-model="archivoCertificado"
+            outlined
+            dense
+            accept=".pdf,application/pdf"
+            max-file-size="5242880"
+            label="Certificado en PDF (máx. 5 MB)"
+            class="q-mt-md"
+            @rejected="$q.notify({ type: 'warning', message: 'Solo se acepta un PDF de máximo 5 MB.' })"
+          >
+            <template #prepend><q-icon name="picture_as_pdf" /></template>
+          </q-file>
+          <div v-if="filaCertificado?.tieneCertificado" class="text-caption text-teal q-mt-sm">
+            Ya hay un certificado adjunto. Si sube otro, lo reemplaza.
+            <a href="#" @click.prevent="verCertificadoInventario(filaCertificado)">Ver el actual</a>
+          </div>
+        </q-card-section>
+        <q-card-actions align="right" class="q-pa-md">
+          <q-btn flat label="Cerrar" color="grey-8" v-close-popup />
+          <q-btn
+            unelevated
+            color="primary"
+            icon="upload"
+            label="Adjuntar"
+            :disable="!archivoCertificado"
+            :loading="subiendoCertificado"
+            @click="guardarCertificado"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -478,6 +586,7 @@ import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import { etiquetaEstado, colorEstado } from '../utils/estados'
+import FirmaCanvas from '../components/FirmaCanvas.vue'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -940,6 +1049,14 @@ const evaluandoId = ref(null)
 const enviandoId = ref(null)
 
 function enviarSolicitud(fila) {
+  if (!fila.tieneCertificado) {
+    $q.notify({
+      type: 'warning',
+      message: 'Antes de enviar, adjunte el certificado de Mi Inventario.',
+    })
+    abrirCertificado(fila)
+    return
+  }
   $q.dialog({
     title: 'Enviar a revisión',
     message: `¿Enviar la solicitud del contrato ${fila.numeroContrato} a su supervisor? Mientras la revisa no podrá modificarla.`,
@@ -959,24 +1076,67 @@ function enviarSolicitud(fila) {
   })
 }
 
+// El supervisor aprueba firmando la fila 14 del formato
+const dialogoAprobar = ref(false)
+const filaAprobar = ref(null)
+const canvasAprobarRef = ref(null)
+
 function aprobarSolicitud(fila) {
-  $q.dialog({
-    title: 'Aprobar solicitud',
-    message: `¿Aprobar la solicitud del contrato ${fila.numeroContrato}? Se abrirá un casillero de firma por cada dependencia de la plantilla.`,
-    cancel: { label: 'Cancelar', flat: true },
-    ok: { label: 'Aprobar', color: 'positive', unelevated: true },
-    persistent: true,
-  }).onOk(async () => {
-    evaluandoId.value = fila._id
-    try {
-      const r = await store.evaluarSolicitud(fila._id, true)
-      $q.notify({ type: 'positive', message: r?.mensaje || 'Solicitud aprobada.' })
-    } catch (e) {
-      $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo aprobar la solicitud.' })
-    } finally {
-      evaluandoId.value = null
-    }
-  })
+  filaAprobar.value = fila
+  dialogoAprobar.value = true
+}
+
+async function confirmarAprobacion() {
+  const fila = filaAprobar.value
+  const firma = canvasAprobarRef.value?.exportarBase64?.()
+  if (!firma) {
+    $q.notify({ type: 'warning', message: 'Dibuje, pegue o cargue su firma para aprobar.' })
+    return
+  }
+  evaluandoId.value = fila._id
+  try {
+    const r = await store.evaluarSolicitud(fila._id, true, '', firma)
+    dialogoAprobar.value = false
+    $q.notify({ type: 'positive', message: r?.mensaje || 'Solicitud aprobada y firmada.' })
+  } catch (e) {
+    $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo aprobar la solicitud.' })
+  } finally {
+    evaluandoId.value = null
+  }
+}
+
+// Certificado de Mi Inventario
+const dialogoCertificado = ref(false)
+const filaCertificado = ref(null)
+const archivoCertificado = ref(null)
+const subiendoCertificado = ref(false)
+
+function abrirCertificado(fila) {
+  filaCertificado.value = fila
+  archivoCertificado.value = null
+  dialogoCertificado.value = true
+}
+
+async function guardarCertificado() {
+  if (!archivoCertificado.value || !filaCertificado.value) return
+  subiendoCertificado.value = true
+  try {
+    await store.subirCertificado(filaCertificado.value._id, archivoCertificado.value)
+    dialogoCertificado.value = false
+    $q.notify({ type: 'positive', message: 'Certificado adjuntado. Ya puede enviar la solicitud a revisión.' })
+  } catch (e) {
+    $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo adjuntar el certificado.' })
+  } finally {
+    subiendoCertificado.value = false
+  }
+}
+
+async function verCertificadoInventario(fila) {
+  try {
+    await store.descargarCertificado(fila._id)
+  } catch {
+    $q.notify({ type: 'negative', message: 'No se pudo abrir el certificado de Mi Inventario.' })
+  }
 }
 
 function devolverSolicitud(fila) {

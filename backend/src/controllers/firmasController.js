@@ -6,7 +6,7 @@ const Usuario = require('../models/Usuario');
 const BienEntregado = require('../models/BienEntregado');
 const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const { registrar } = require('../services/auditoriaService');
-const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/firma');
+const { decodificarFirma, calcularHashFirmaContratista, calcularHashFirmaSupervisor } = require('../utils/firma');
 const { generarHashFirma, hashCoincide } = require('../utils/firmaHash');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
@@ -269,6 +269,28 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
     const traz = await TrazabilidadFirma.findOne({ hash_verificacion: hash, estado: 'Aprobado' })
         .populate('area_id', 'nombre_dependencia');
     if (!traz) {
+        // Firma del supervisor (fila 14, al aprobar la solicitud)
+        const aprobadoSup = await Contrato.findOne({ hash_firma_supervisor: hash }).populate('supervisor', 'nombre_completo');
+        if (aprobadoSup && aprobadoSup.firma_supervisor) {
+            const recalculadoSup = calcularHashFirmaSupervisor(
+                aprobadoSup,
+                aprobadoSup.supervisor?._id || aprobadoSup.supervisor,
+                Buffer.from(aprobadoSup.firma_supervisor, 'base64')
+            );
+            const validoSup = hashCoincide(hash, recalculadoSup);
+            return res.status(200).json({
+                valido: validoSup,
+                mensaje: validoSup
+                    ? 'La firma del supervisor es auténtica.'
+                    : 'La firma del supervisor no coincide con el contrato.',
+                numero_contrato: aprobadoSup.numero_contrato,
+                area: 'Supervisor del contrato',
+                firmado_por: aprobadoSup.supervisor?.nombre_completo || null,
+                fecha_firma: aprobadoSup.fecha_firma_supervisor || null,
+                estado_contrato: aprobadoSup.estado
+            });
+        }
+
         // También se verifica la firma del contratista (cierre del paz y salvo)
         const firmado = await Contrato.findOne({ hash_firma_contratista: hash });
         if (!firmado || !firmado.firma_contratista) {

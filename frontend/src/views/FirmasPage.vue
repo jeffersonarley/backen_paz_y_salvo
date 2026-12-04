@@ -38,6 +38,14 @@
           @click="router.push({ name: 'solicitudes' })"
         />
         <q-btn
+          v-if="solicitudActual?.tieneCertificado"
+          color="teal"
+          icon="inventory_2"
+          label="Certificado Mi Inventario"
+          unelevated
+          @click="verCertificadoInventario"
+        />
+        <q-btn
           v-if="solicitudActual"
           color="red-7"
           icon="picture_as_pdf"
@@ -907,6 +915,14 @@ const codigoSolicitud = computed(() => route.query.codigo)
 
 // Buscar la solicitud en el store comprobando múltiples nombres de propiedad
 // El código puede ser el _id, el número de contrato o el número de solicitud
+async function verCertificadoInventario() {
+  try {
+    await store.descargarCertificado(solicitudActual.value._id)
+  } catch {
+    $q.notify({ type: 'negative', message: 'No se pudo abrir el certificado de Mi Inventario.' })
+  }
+}
+
 const solicitudActual = computed(() => {
   if (!codigoSolicitud.value) return null
   return store.obtenerPorCodigo(codigoSolicitud.value) || null

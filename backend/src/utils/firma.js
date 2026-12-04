@@ -42,4 +42,15 @@ const calcularHashFirmaContratista = (contrato, bufferFirma) =>
     }))
     .digest('hex');
 
-module.exports = { decodificarFirma, calcularHashFirmaContratista, MAX_BYTES };
+// HMAC que ata la firma del supervisor (fila 14) a su contrato y a su aprobación
+const calcularHashFirmaSupervisor = (contrato, supervisorId, bufferFirma) =>
+  crypto.createHmac('sha256', getHashSecret())
+    .update(JSON.stringify({
+      contrato: String(contrato._id),
+      numero: contrato.numero_contrato,
+      supervisor: String(supervisorId),
+      firma_sha256: crypto.createHash('sha256').update(bufferFirma).digest('hex')
+    }))
+    .digest('hex');
+
+module.exports = { decodificarFirma, calcularHashFirmaContratista, calcularHashFirmaSupervisor, MAX_BYTES };

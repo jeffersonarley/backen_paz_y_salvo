@@ -90,6 +90,19 @@ const contratoSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Firma del Supervisor del contrato (fila 14 del formato): la estampa al aprobar la solicitud
+    firma_supervisor: {
+        type: String,
+        default: null
+    },
+    hash_firma_supervisor: {
+        type: String,
+        default: null
+    },
+    fecha_firma_supervisor: {
+        type: Date,
+        default: null
+    },
     usuario: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Usuario',

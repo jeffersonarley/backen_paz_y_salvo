@@ -29,6 +29,7 @@ exports.descargarPdf = asyncHandler(async (req, res) => {
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
     const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).populate('area_id', 'nombre_dependencia');
 
+    await contrato.populate('supervisor', 'nombre_completo');
     const pdf = await generarPdf({ contrato, bienes, firmas, firma: null });
 
     // El número de contrato viene del usuario: se sanea para el nombre de archivo

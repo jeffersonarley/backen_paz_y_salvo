@@ -152,6 +152,24 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   doc.moveDown(0.5);
 
   // ---------------------------------------------------------------------------
+  // Firma del supervisor del contrato (fila 14, al aprobar)
+  // ---------------------------------------------------------------------------
+  const firmaSupervisor = decodificarFirmaContratista(contrato.firma_supervisor);
+  if (firmaSupervisor) {
+    const nombreSup = contrato.supervisor?.nombre_completo ? ` (${contrato.supervisor.nombre_completo})` : '';
+    doc.font('Helvetica-Bold').fontSize(9).text(`FIRMA DEL SUPERVISOR DEL CONTRATO${nombreSup}:`);
+    try {
+      doc.image(firmaSupervisor, { fit: [220, 90] });
+    } catch (e) {
+      doc.font('Helvetica').fontSize(9).text('(firma no disponible)');
+    }
+    if (contrato.hash_firma_supervisor) {
+      doc.font('Helvetica').fontSize(7).text(`Hash: ${contrato.hash_firma_supervisor}`);
+    }
+    doc.moveDown(0.5);
+  }
+
+  // ---------------------------------------------------------------------------
   // Firma del contratista (en su casilla)
   // ---------------------------------------------------------------------------
   const firmaContratista = decodificarFirmaContratista(contrato.firma_contratista);

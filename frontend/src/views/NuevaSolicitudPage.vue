@@ -294,12 +294,33 @@
               5. Soportes Requeridos
             </div>
 
+            <q-banner rounded class="bg-blue-1 text-blue-10 q-mt-sm q-mb-sm">
+              <template #avatar><q-icon name="inventory_2" color="primary" /></template>
+              <div class="text-weight-medium">Certificado de Mi Inventario (obligatorio para enviar)</div>
+              <div class="text-body2">
+                El formato exige generar el reporte en Mi Inventario del SENA con su número de documento y
+                anexarlo, garantizando que no tiene elementos a su cargo.
+              </div>
+              <template #action>
+                <q-btn
+                  flat
+                  no-caps
+                  color="primary"
+                  icon="open_in_new"
+                  label="Abrir Mi Inventario"
+                  href="https://miinventario.sena.edu.co/Inicio.aspx"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+              </template>
+            </q-banner>
             <q-file
               v-model="form.adjunto"
               outlined
               dense
-              label="Adjuntar Informe Final o Soportes (PDF)"
-              accept=".pdf"
+              label="Certificado de Mi Inventario (PDF, máx. 5 MB)"
+              accept=".pdf,application/pdf"
+              hint="Puede adjuntarlo ahora o después desde Solicitudes, antes de enviar la solicitud."
             >
               <template #prepend>
                 <q-icon name="attach_file" />
@@ -527,6 +548,7 @@ async function guardarSolicitud() {
     const contratoId = await store.agregarSolicitud(nuevaSolicitud)
 
     // Subir el adjunto PDF (máx. 5 MB) al contrato recién creado (RF-06 / T13)
+    let certificadoSubido = false
     if (contratoId && form.value.adjunto) {
       try {
         if (form.value.adjunto.size > 5 * 1024 * 1024) {
@@ -538,9 +560,10 @@ async function guardarSolicitud() {
         } else {
           const base64 = await leerArchivoBase64(form.value.adjunto)
           await api.post(`/contratos/${contratoId}/adjunto`, {
-            nombre: form.value.adjunto.name || 'adjunto.pdf',
+            nombre: form.value.adjunto.name || 'certificado-miinventario.pdf',
             archivo_base64: base64,
           })
+          certificadoSubido = true
         }
       } catch (e) {
         console.warn('No se pudo subir el adjunto:', e.message)
@@ -558,8 +581,17 @@ async function guardarSolicitud() {
       position: 'top-right',
     })
 
-    // Siguiente paso del trámite: enviarla al supervisor (ahora o después desde Solicitudes)
-    if (contratoId) {
+    // Siguiente paso del trámite: enviarla al supervisor (ahora o después desde Solicitudes).
+    // Sin el certificado de Mi Inventario no se puede enviar todavía.
+    if (contratoId && !certificadoSubido) {
+      Notify.create({
+        type: 'info',
+        message: 'Para enviarla a su supervisor, adjunte el certificado de Mi Inventario desde Solicitudes.',
+        position: 'top-right',
+        timeout: 6000,
+      })
+      router.push({ name: 'solicitudes' })
+    } else if (contratoId) {
       Dialog.create({
         title: '¿Enviar a su supervisor?',
         message:

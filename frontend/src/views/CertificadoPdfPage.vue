@@ -275,7 +275,7 @@
                 fila.aplica === false
                   ? 'Esta dependencia no aplica para este contrato (N/A)'
                   : esFilaSupervision(fila)
-                    ? 'La fila del Supervisor se cumple con su aprobación de la solicitud'
+                    ? 'El Supervisor firma esta fila al aprobar la solicitud'
                     : firmasTabla[fila.id]
                     ? 'Firma registrada de ' + fila.nombres
                     : puedeFirmarFila(fila)
@@ -290,7 +290,13 @@
               </div>
               <!-- Fila 14: el Supervisor la cumple al aprobar la solicitud (no es un casillero de firma) -->
               <div v-else-if="esFilaSupervision(fila)" class="sello-supervision">
-                <span v-if="supervisionAprobada" class="text-positive text-weight-bold">
+                <img
+                  v-if="supervisionAprobada && firmaSupervisor"
+                  :src="firmaSupervisor"
+                  alt="Firma del Supervisor"
+                  class="img-firma-tabla"
+                />
+                <span v-else-if="supervisionAprobada" class="text-positive text-weight-bold">
                   ✓ Aprobado por el Supervisor
                 </span>
                 <span v-else class="texto-pendiente-fila">Pendiente de aprobación del Supervisor</span>
@@ -713,6 +719,8 @@ const contratistaPuedeFirmar = computed(
 const esResponsableArea = computed(() => auth.rolUsuario === 'RESPONSABLE_AREA')
 
 const firmaGuardada = ref(null)
+// Firma del supervisor (fila 14), estampada al aprobar la solicitud
+const firmaSupervisor = ref(null)
 const dialogoFirma = ref(false)
 const canvasRef = ref(null)
 const filaParaFirmar = ref(null)
@@ -1297,8 +1305,8 @@ function alHacerClicFirmaFila(fila) {
       type: 'info',
       icon: 'info',
       message: supervisionAprobada.value
-        ? 'El Supervisor ya aprobó esta solicitud; esa aprobación cumple esta fila.'
-        : 'Esta fila se cumple cuando el Supervisor aprueba la solicitud.',
+        ? 'El Supervisor firmó esta fila al aprobar la solicitud.'
+        : 'El Supervisor firma esta fila cuando aprueba la solicitud.',
     })
     return
   }
@@ -1754,6 +1762,7 @@ async function cargarDesdeServidor(id) {
     firmas: trazabilidad,
   }
   firmaGuardada.value = aDataUrl(c.firma_contratista)
+  firmaSupervisor.value = aDataUrl(c.firma_supervisor)
   return trazabilidad
 }
 

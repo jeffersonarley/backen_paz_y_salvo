@@ -355,6 +355,8 @@ describe('firmasController.verificarFirma', () => {
     TrazabilidadFirma.findOne.mockReturnValue({
       populate: jest.fn().mockResolvedValue(null),
     });
+    // Ni firma del supervisor ni del contratista con ese hash
+    Contrato.findOne.mockReturnValue({ populate: jest.fn().mockResolvedValue(null) });
 
     const { res } = await ejecutar(controlador.verificarFirma, { params: { hash: 'abc' } });
 

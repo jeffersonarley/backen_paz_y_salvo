@@ -73,6 +73,8 @@ function mapearContrato(c, idx) {
     observaciones_supervisor: c.observaciones_supervisor || null,
     firmas: Array.isArray(c.firmas) ? c.firmas : trazabilidad,
     trazabilidad,
+    // Certificado de Mi Inventario adjunto (fila ALMACÉN E INVENTARIOS del formato)
+    tieneCertificado: !!c.tiene_adjunto,
   }
 }
 
@@ -198,13 +200,39 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
   // Evaluación del Supervisor (manual de usuario 5.1):
   //   aprobado=true  -> Pendiente de Firmas (abre un casillero por dependencia activa)
   //   aprobado=false -> vuelve a Borrador con la observación para que el contratista corrija
-  async function evaluarSolicitud(contratoId, aprobado, observaciones = '') {
+  // Al aprobar, el supervisor firma la fila 14 del formato (firmaSupervisor: data URL PNG)
+  async function evaluarSolicitud(contratoId, aprobado, observaciones = '', firmaSupervisor = null) {
     const resp = await api.put(`/contratos/evaluar/${contratoId}`, {
       aprobado,
       observaciones_supervisor: aprobado ? undefined : observaciones,
+      firma_supervisor: aprobado ? firmaSupervisor : undefined,
     })
     await cargarSolicitudes()
     return resp.data
+  }
+
+  // Certificado de Mi Inventario (PDF, máx. 5 MB): lo adjunta el contratista antes de enviar
+  async function subirCertificado(contratoId, archivo) {
+    const base64 = await new Promise((resolve, reject) => {
+      const lector = new FileReader()
+      lector.onload = () => resolve(String(lector.result).split(',').pop())
+      lector.onerror = () => reject(new Error('No se pudo leer el archivo.'))
+      lector.readAsDataURL(archivo)
+    })
+    const resp = await api.post(`/contratos/${contratoId}/adjunto`, {
+      nombre: archivo.name || 'certificado-miinventario.pdf',
+      archivo_base64: base64,
+    })
+    await cargarSolicitudes()
+    return resp.data
+  }
+
+  // Descarga el certificado adjunto y lo abre en otra pestaña
+  async function descargarCertificado(contratoId) {
+    const resp = await api.get(`/contratos/${contratoId}/adjunto`, { responseType: 'blob' })
+    const url = URL.createObjectURL(new Blob([resp.data], { type: 'application/pdf' }))
+    window.open(url, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
   }
 
   // Trámite lineal: el contratista envía su solicitud (Borrador/Rechazado) al supervisor -> EnProceso
@@ -287,6 +315,8 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     rechazarSolicitudConDictamen,
     evaluarSolicitud,
     enviarSolicitud,
+    subirCertificado,
+    descargarCertificado,
     obtenerSolicitudPorId,
     obtenerPorCodigo,
   }
