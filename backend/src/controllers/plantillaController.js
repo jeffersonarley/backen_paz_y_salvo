@@ -12,6 +12,7 @@ const {
 } = require('../services/plantillaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { ESTADOS_ANTES_DE_APROBAR } = require('../utils/flujo');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -111,6 +112,13 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     }
     if (!['Supervisor', 'Administrador'].includes(rol)) {
         throw new AppError('Acceso denegado. Solo el Supervisor o el Administrador puede configurar la plantilla.', 403);
+    }
+    // Una vez aprobada, los casilleros de firma ya se abrieron con esta plantilla
+    if (!ESTADOS_ANTES_DE_APROBAR.includes(contrato.estado)) {
+        throw new AppError(
+            `La plantilla ya no se puede cambiar (estado "${contrato.estado}"): las firmas de las áreas ya se abrieron. Devuelva la solicitud si necesita corregirla.`,
+            409
+        );
     }
 
     const { plantilla_tipo, filas } = req.body;

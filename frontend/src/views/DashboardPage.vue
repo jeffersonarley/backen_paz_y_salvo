@@ -103,11 +103,21 @@
                 <div class="text-body2">{{ siguientePaso.texto }}</div>
                 <template v-if="siguientePaso.accion" #action>
                   <q-btn
-                    unelevated
+                    v-if="siguientePaso.accion.to"
+                    flat
                     color="primary"
                     :icon="siguientePaso.accion.icono"
                     :label="siguientePaso.accion.label"
                     :to="siguientePaso.accion.to"
+                  />
+                  <q-btn
+                    v-if="siguientePaso.envio"
+                    unelevated
+                    color="positive"
+                    icon="send"
+                    label="Enviar a revisión"
+                    :loading="enviando"
+                    @click="enviarARevision(solicitudActual)"
                   />
                 </template>
               </q-banner>
@@ -252,12 +262,14 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useQuasar } from 'quasar'
 import DashboardCard from '../components/DashboardCard.vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/authStore'
 import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
 
 const auth = useAuthStore()
+const $q = useQuasar()
 const rol = computed(() => auth.rolUsuario)
 const esAdmin = computed(() => rol.value === 'ADMINISTRADOR')
 const esSupervisor = computed(() => rol.value === 'SUPERVISOR')
@@ -307,6 +319,30 @@ async function cargar() {
 }
 
 onMounted(cargar)
+
+// Paso del contratista: enviar su solicitud (Borrador o Rechazado) al supervisor
+const enviando = ref(false)
+function enviarARevision(c) {
+  if (!c?._id) return
+  $q.dialog({
+    title: 'Enviar a revisión',
+    message: `¿Enviar la solicitud del contrato ${c.numero_contrato} a su supervisor? Mientras la revisa no podrá modificarla.`,
+    cancel: { label: 'Cancelar', flat: true },
+    ok: { label: 'Enviar', color: 'positive', unelevated: true, icon: 'send' },
+    persistent: true,
+  }).onOk(async () => {
+    enviando.value = true
+    try {
+      const r = await api.put(`/contratos/${c._id}/enviar`)
+      $q.notify({ type: 'positive', message: r.data?.mensaje || 'Solicitud enviada a su supervisor.' })
+      await cargar()
+    } catch (e) {
+      $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo enviar la solicitud.' })
+    } finally {
+      enviando.value = false
+    }
+  })
+}
 
 // ---------- Utilidades ----------
 const formatearFecha = (f) =>
@@ -361,7 +397,7 @@ const PERFILES = {
     resumen: 'Revisa y aprueba las solicitudes de sus contratistas.',
     funciones: [
       'Registra a sus contratistas y define la plantilla de dependencias que deben firmar.',
-      'Revisa cada solicitud: la aprueba para enviarla a firmas o la devuelve con una observación.',
+      'Revisa cada solicitud que le envía el contratista: la aprueba para abrir las firmas o la devuelve con una observación.',
       'Hace seguimiento a las firmas de las áreas hasta que el contratista firma.',
     ],
   },
@@ -380,8 +416,8 @@ const PERFILES = {
     icono: 'badge',
     resumen: 'Registra su solicitud y firma el paz y salvo al final.',
     funciones: [
-      'Registra los datos de su contrato y el inventario a su cargo.',
-      'Espera la aprobación del supervisor y corrige si se la devuelven.',
+      'Registra los datos de su contrato y el inventario a su cargo, y envía la solicitud a su supervisor.',
+      'Si se la devuelven o un área la rechaza, corrige y la vuelve a enviar.',
       'Cuando todas las áreas firman, firma usted y descarga su paz y salvo.',
     ],
   },
@@ -392,20 +428,20 @@ const perfil = computed(() => PERFILES[rol.value] || PERFILES.CONTRATISTA)
 const solicitudActual = computed(() => contratos.value[0] || null)
 
 const ORDEN_ESTADOS = {
-  Borrador: 1,
+  Borrador: 0,
+  Rechazado: 0,
   EnProceso: 1,
-  Rechazado: 1,
   'Pendiente de Firmas': 2,
   'Pendiente de Firma del Contratista': 3,
   Finalizado: 5,
 }
-const pasoActual = computed(() => ORDEN_ESTADOS[solicitudActual.value?.estado] ?? 1)
+const pasoActual = computed(() => ORDEN_ESTADOS[solicitudActual.value?.estado] ?? 0)
 
 const pasosContratista = computed(() => {
   const c = solicitudActual.value
   const f = c ? firmasAreas(c) : { firmadas: 0, total: 0 }
   return [
-    { titulo: 'Solicitud registrada', icono: 'edit_note' },
+    { titulo: 'Registro y envío', icono: 'edit_note' },
     { titulo: 'Aprobación del supervisor', icono: 'how_to_reg' },
     {
       titulo: 'Firmas de las áreas',
@@ -426,8 +462,9 @@ const siguientePaso = computed(() => {
       clase: 'bg-orange-1 text-orange-10',
       icono: 'report',
       titulo: 'Su supervisor devolvió la solicitud',
-      texto: c.observaciones_supervisor,
+      texto: `${c.observaciones_supervisor} — Corríjala y vuelva a enviarla.`,
       accion: { label: 'Corregir', icono: 'edit', to: { name: 'solicitudes' } },
+      envio: true,
     }
   }
   if (c.estado === 'Rechazado') {
@@ -436,8 +473,9 @@ const siguientePaso = computed(() => {
       clase: 'bg-red-1 text-negative',
       icono: 'block',
       titulo: `Rechazada${motivo?.area ? ` por ${motivo.area}` : ''}`,
-      texto: motivo?.observacion_rechazo || 'Comuníquese con su supervisor para resolverlo.',
-      accion: { label: 'Ver detalle', icono: 'visibility', to: ver },
+      texto: `${motivo?.observacion_rechazo || 'El área reportó una novedad.'} — Resuelva la novedad, corrija si es necesario y vuelva a enviarla.`,
+      accion: { label: 'Corregir', icono: 'edit', to: { name: 'solicitudes' } },
+      envio: true,
     }
   }
   if (c.estado === 'Pendiente de Firmas') {
@@ -468,12 +506,22 @@ const siguientePaso = computed(() => {
       accion: { label: 'Ver paz y salvo', icono: 'picture_as_pdf', to: ver },
     }
   }
+  if (c.estado === 'EnProceso') {
+    return {
+      clase: 'bg-blue-grey-1 text-blue-grey-9',
+      icono: 'schedule',
+      titulo: 'En revisión de su supervisor',
+      texto: 'Su supervisor debe aprobarla para enviarla a las áreas. Mientras tanto no se puede modificar.',
+      accion: { label: 'Ver solicitud', icono: 'visibility', to: ver },
+    }
+  }
   return {
-    clase: 'bg-blue-grey-1 text-blue-grey-9',
-    icono: 'schedule',
-    titulo: 'Esperando la revisión de su supervisor',
-    texto: 'Su supervisor debe aprobar la solicitud para enviarla a las áreas.',
-    accion: { label: 'Ver solicitud', icono: 'visibility', to: ver },
+    clase: 'bg-blue-1 text-blue-9',
+    icono: 'edit_note',
+    titulo: 'Su solicitud está en borrador',
+    texto: 'Revise que los datos y el inventario estén completos y envíela a su supervisor.',
+    accion: { label: 'Editar', icono: 'edit', to: { name: 'solicitudes' } },
+    envio: true,
   }
 })
 
@@ -521,9 +569,7 @@ const claseColumna = computed(() => {
 })
 
 // ---------- Bandeja de tareas ----------
-const porRevisar = computed(() =>
-  contratos.value.filter((c) => ['Borrador', 'EnProceso', 'Rechazado'].includes(c.estado) && !esDevuelto(c)),
-)
+const porRevisar = computed(() => contratos.value.filter((c) => c.estado === 'EnProceso'))
 
 const bandeja = computed(() => {
   if (esResponsable.value) {
@@ -550,10 +596,10 @@ const bandeja = computed(() => {
   if (esSupervisor.value) {
     const revisar = porRevisar.value.map((c) => ({
       id: c._id,
-      icono: c.estado === 'Rechazado' ? 'block' : 'rate_review',
-      color: c.estado === 'Rechazado' ? 'negative' : 'warning',
+      icono: 'rate_review',
+      color: 'warning',
       titulo: c.nombre_contratista || 'Contratista',
-      detalle: `Contrato ${c.numero_contrato} · ${c.estado === 'Rechazado' ? 'rechazada por un área, revise de nuevo' : 'espera su aprobación'}`,
+      detalle: `Contrato ${c.numero_contrato} · enviada el ${formatearFecha(c.updatedAt)} · espera su aprobación`,
       accion: 'Revisar',
       to: { name: 'solicitudes' },
     }))
@@ -619,7 +665,7 @@ const distribucion = computed(() => {
     conteo[e] = (conteo[e] || 0) + 1
   }
   const total = contratos.value.length
-  const orden = ['Borrador', 'EnProceso', 'Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Rechazado', 'Finalizado']
+  const orden = ['Borrador', 'Rechazado', 'EnProceso', 'Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Rechazado', 'Finalizado']
   const posicion = (e) => (orden.includes(e) ? orden.indexOf(e) : orden.length)
   const partes = Object.keys(conteo)
     .sort((a, b) => posicion(a) - posicion(b))

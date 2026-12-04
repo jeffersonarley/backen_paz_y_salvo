@@ -39,7 +39,7 @@ const reqDe = (usuario = { id: ID_SUPERVISOR, rol: 'Supervisor' }, body = {}) =>
 const contratoBorrador = () => ({
   _id: ID_CONTRATO,
   numero_contrato: 'CNT-1',
-  estado: 'Borrador',
+  estado: 'EnProceso',
   supervisor: ID_SUPERVISOR,
   correo_contratista: 'contratista@x.co',
   nombre_contratista: 'Contratista Prueba',
@@ -136,7 +136,7 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     expect(res.statusCode).toBe(200);
     expect(res.cuerpo.mensaje).toMatch(/aprobado por el supervisor/i);
     expect(Contrato.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: ID_CONTRATO, estado: { $in: ['Borrador', 'EnProceso', 'Rechazado'] } },
+      { _id: ID_CONTRATO, estado: { $in: ['EnProceso'] } },
       { $set: { estado: 'Pendiente de Firmas', observaciones_supervisor: null } },
       { returnDocument: 'after' }
     );
@@ -202,7 +202,7 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     expect(error).toBeDefined();
     expect(Contrato.updateOne).toHaveBeenCalledWith(
       { _id: ID_CONTRATO },
-      { $set: { estado: 'Borrador' } }
+      { $set: { estado: 'EnProceso' } }
     );
   });
 });
@@ -224,7 +224,7 @@ describe('supervisionController.evaluarContrato - rechazo', () => {
     expect(res.statusCode).toBe(200);
     expect(res.cuerpo.mensaje).toMatch(/rechazado exitosamente/i);
     expect(Contrato.findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: ID_CONTRATO, estado: { $in: ['Borrador', 'EnProceso', 'Rechazado', 'Pendiente de Firmas'] } },
+      { _id: ID_CONTRATO, estado: { $in: ['EnProceso', 'Pendiente de Firmas'] } },
       { $set: { estado: 'Borrador', observaciones_supervisor: 'Falta la certificación' } },
       { returnDocument: 'after' }
     );

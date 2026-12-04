@@ -8,12 +8,13 @@ const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 
-// Estados en los que el supervisor puede evaluar (manual de usuario v1.1, sección 5.1).
-// "Rechazado" (rechazo de un área) se puede re-evaluar: el supervisor lo devuelve a Borrador para
-// que el contratista corrija, o lo re-aprueba cuando el pendiente ya se resolvió.
-// Un contrato en firma, en firma del contratista o finalizado NO se puede evaluar de nuevo.
-const ESTADOS_EVALUABLES = ['Borrador', 'EnProceso', 'Rechazado'];
-const ESTADOS_RECHAZABLES = [...ESTADOS_EVALUABLES, 'Pendiente de Firmas'];
+const { ESTADOS_APROBABLES, ESTADOS_DEVOLVIBLES } = require('../utils/flujo');
+
+// Trámite lineal (utils/flujo.js): el supervisor aprueba solo lo que el contratista le envió
+// (EnProceso) y puede devolver al contratista lo que está en su revisión o en firmas.
+// Un Borrador o un Rechazado están en manos del contratista: él corrige y vuelve a enviar.
+const ESTADOS_EVALUABLES = ESTADOS_APROBABLES;
+const ESTADOS_RECHAZABLES = ESTADOS_DEVOLVIBLES;
 
 // Diagrama 3: Validación del Supervisor y apertura de firmas
 exports.evaluarContrato = asyncHandler(async (req, res) => {
@@ -45,7 +46,13 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
 
     const estadosPermitidos = aprobado ? ESTADOS_EVALUABLES : ESTADOS_RECHAZABLES;
     if (!estadosPermitidos.includes(contrato.estado)) {
-        throw new AppError(`El contrato no se puede evaluar en estado "${contrato.estado}".`, 409);
+        const enManosDelContratista = ['Borrador', 'Rechazado'].includes(contrato.estado);
+        throw new AppError(
+            enManosDelContratista
+                ? `La solicitud está en estado "${contrato.estado}": el contratista debe corregirla y enviarla a revisión.`
+                : `El contrato no se puede evaluar en estado "${contrato.estado}".`,
+            409
+        );
     }
 
     const estadoPrevio = contrato.estado;

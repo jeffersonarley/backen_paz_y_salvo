@@ -12,15 +12,30 @@ const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailS
 const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/firma');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const {
+    ESTADOS_EDITABLES_CONTRATISTA,
+    ESTADOS_ANTES_DE_APROBAR,
+    ESTADOS_CERRADOS
+} = require('../utils/flujo');
 
-// Estados en los que el trámite ya está cerrado: el certificado emitido (o el rechazo)
-// no admite cambios en datos del formato, firma del contratista ni adjunto.
-const ESTADOS_CERRADOS = ['Finalizado', 'Rechazado'];
-
-function exigirTramiteAbierto(contrato) {
-    if (ESTADOS_CERRADOS.includes(contrato.estado)) {
-        throw new AppError(`El trámite está cerrado (estado "${contrato.estado}") y no admite modificaciones.`, 409);
+// El contratista solo modifica su solicitud mientras está en sus manos (Borrador o Rechazado).
+// En revisión del supervisor, en firmas o finalizada ya no se puede tocar.
+function exigirEditableContratista(contrato) {
+    if (!ESTADOS_EDITABLES_CONTRATISTA.includes(contrato.estado)) {
+        throw new AppError(
+            `La solicitud no se puede modificar en estado "${contrato.estado}". Solo se corrige cuando está en Borrador o fue rechazada.`,
+            409
+        );
     }
+}
+
+// El supervisor asignado debe existir, estar activo y tener rol Supervisor
+async function obtenerSupervisorActivo(supervisorId) {
+    if (!supervisorId) return null;
+    const supervisor = await Usuario.findById(supervisorId)
+        .select('nombre_completo correo_institucional rol activo plantilla_predeterminada');
+    if (!supervisor || supervisor.rol !== 'Supervisor' || supervisor.activo === false) return null;
+    return supervisor;
 }
 
 // Helper: resolver la dependencia por su ObjectId o por su nombre
@@ -112,6 +127,12 @@ exports.crearContrato = asyncHandler(async (req, res) => {
 
     validarRangoFechas(fecha_inicio, fecha_fin);
 
+    // Sin supervisor activo nadie podría revisar la solicitud y el trámite quedaría atascado
+    const supervisorAsignado = await obtenerSupervisorActivo(req.usuario.supervisor_id);
+    if (!supervisorAsignado) {
+        throw new AppError('No tiene un supervisor activo asignado. Solicite al administrador que le asigne uno antes de crear la solicitud.', 409);
+    }
+
     // Duplicado explícito: da un 400 claro en lugar de un 500 genérico
     if (await Contrato.exists({ numero_contrato: String(numero).trim() })) {
         throw new AppError('Ya existe un contrato con ese número.', 400);
@@ -143,13 +164,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
     }
 
     // La plantilla la define el Supervisor (Coordinador): se toma su predeterminada
-    let plantillaPredeterminada = 'COMPLETA';
-    if (req.usuario.supervisor_id) {
-        const supervisor = await Usuario.findById(req.usuario.supervisor_id).select('plantilla_predeterminada');
-        if (supervisor?.plantilla_predeterminada) {
-            plantillaPredeterminada = supervisor.plantilla_predeterminada;
-        }
-    }
+    const plantillaPredeterminada = supervisorAsignado.plantilla_predeterminada || 'COMPLETA';
 
     const nuevoContrato = new Contrato({
         numero_contrato: numero,
@@ -158,7 +173,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
         telefono,
         dependencia: dependenciaArea._id,
         usuario: usuarioId,
-        supervisor: req.usuario.supervisor_id || null,
+        supervisor: supervisorAsignado._id,
         objeto_contractual: objeto_contractual || null,
         fecha_inicio: fecha_inicio || null,
         fecha_fin: fecha_fin || null,
@@ -354,9 +369,7 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
 
-    if (contrato.estado !== 'Borrador') {
-        throw new AppError('Solo se puede modificar un contrato en estado Borrador.', 400);
-    }
+    exigirEditableContratista(contrato);
 
     const { numero, telefono, dependencia, objeto_contractual, fecha_inicio, fecha_fin } = req.body;
     if (numero !== undefined) contrato.numero_contrato = numero;
@@ -373,6 +386,62 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
 
     await contrato.save();
     res.status(200).json({ mensaje: 'Contrato actualizado exitosamente.', contrato });
+});
+
+// Paso 2 del trámite: el contratista envía su solicitud al supervisor (Borrador/Rechazado -> EnProceso).
+// Hasta este momento el supervisor no puede aprobarla: así no se aprueba algo que aún se está llenando.
+exports.enviarARevision = asyncHandler(async (req, res) => {
+    const contrato = await Contrato.findById(req.params.id);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+
+    const usuarioId = req.usuario?.id;
+    if (String(contrato.usuario) !== String(usuarioId)) {
+        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+    }
+    exigirEditableContratista(contrato);
+
+    const supervisor = await obtenerSupervisorActivo(contrato.supervisor);
+    if (!supervisor) {
+        throw new AppError('La solicitud no tiene un supervisor activo asignado. Comuníquese con el administrador.', 409);
+    }
+    if ((await BienEntregado.countDocuments({ contrato_id: contrato._id })) === 0) {
+        throw new AppError('Debe registrar al menos un bien en el inventario antes de enviar la solicitud.', 400);
+    }
+
+    const estadoPrevio = contrato.estado;
+    const enviado = await Contrato.findOneAndUpdate(
+        { _id: contrato._id, estado: { $in: ESTADOS_EDITABLES_CONTRATISTA } },
+        { $set: { estado: 'EnProceso' } },
+        { returnDocument: 'after' }
+    );
+    if (!enviado) {
+        throw new AppError('La solicitud cambió de estado. Recargue e intente de nuevo.', 409);
+    }
+
+    const correo = await enviarCorreo({
+        to: supervisor.correo_institucional,
+        subject: `Solicitud de paz y salvo para revisar - Contrato ${enviado.numero_contrato}`,
+        text: `${enviado.nombre_contratista} envió la solicitud del contrato ${enviado.numero_contrato} para su revisión.`,
+        html: plantillaHtml({
+            titulo: 'Nueva solicitud para revisar',
+            color: '#39a900',
+            cuerpo: `<strong>${escaparHtml(enviado.nombre_contratista)}</strong> envió la solicitud de paz y salvo del contrato <strong>${escaparHtml(enviado.numero_contrato)}</strong>${estadoPrevio === 'Rechazado' ? ', corregida tras el rechazo de un área' : ''}. Ingrese al sistema para aprobarla o devolverla.`
+        })
+    });
+
+    await registrar({
+        usuario_id: usuarioId,
+        accion: 'ENVIAR_A_REVISION',
+        entidad_afectada: 'contratos_gccon_f088',
+        detalles: { contrato_id: enviado._id, estado_previo: estadoPrevio, correo_enviado: correo.ok }
+    });
+
+    res.status(200).json({
+        mensaje: 'Solicitud enviada a su supervisor para revisión.',
+        contrato: enviado
+    });
 });
 
 // RF-002 esc.4: Cancelar (eliminar) un contrato en estado Borrador
@@ -393,6 +462,7 @@ exports.cancelarContrato = asyncHandler(async (req, res) => {
 
     await BienEntregado.deleteMany({ contrato_id: contrato._id });
     await AdjuntoContrato.deleteMany({ contrato_id: contrato._id });
+    await TrazabilidadFirma.deleteMany({ contrato_id: contrato._id });
     await Contrato.findByIdAndDelete(contrato._id);
 
     await registrar({
@@ -419,9 +489,7 @@ exports.eliminarBien = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
 
-    if (contrato.estado !== 'Borrador') {
-        throw new AppError('Solo se puede modificar el inventario en estado Borrador.', 400);
-    }
+    exigirEditableContratista(contrato);
 
     const totalBienes = await BienEntregado.countDocuments({ contrato_id: contrato._id });
     if (totalBienes <= 1) {
@@ -493,7 +561,16 @@ exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado.', 403);
     }
 
-    exigirTramiteAbierto(contrato);
+    // Los datos del formato solo cambian antes de la aprobación: las firmas de las áreas
+    // se calculan sobre ellos. El contratista, además, solo mientras la solicitud está en sus manos.
+    if (esDueno && rol === 'Contratista') {
+        exigirEditableContratista(contrato);
+    } else if (!ESTADOS_ANTES_DE_APROBAR.includes(contrato.estado)) {
+        throw new AppError(
+            `Los datos del formato ya no se pueden modificar (estado "${contrato.estado}"): la solicitud fue aprobada y está en firmas o finalizada.`,
+            409
+        );
+    }
 
     const {
         causal_terminacion,
@@ -624,7 +701,7 @@ exports.subirAdjunto = asyncHandler(async (req, res) => {
     if (String(contrato.usuario) !== String(req.usuario?.id)) {
         throw new AppError('Acceso denegado. Solo el contratista puede adjuntar archivos.', 403);
     }
-    exigirTramiteAbierto(contrato);
+    exigirEditableContratista(contrato);
 
     const { nombre, archivo_base64 } = req.body;
     if (!archivo_base64 || typeof archivo_base64 !== 'string') {
@@ -701,7 +778,7 @@ exports.eliminarAdjunto = asyncHandler(async (req, res) => {
     if (String(contrato.usuario) !== String(req.usuario?.id)) {
         throw new AppError('Acceso denegado. Solo el contratista puede eliminar el adjunto.', 403);
     }
-    exigirTramiteAbierto(contrato);
+    exigirEditableContratista(contrato);
     const adjunto = await AdjuntoContrato.findOneAndDelete({ contrato_id: contrato._id });
     if (!adjunto) {
         throw new AppError('Este contrato no tiene un adjunto.', 404);

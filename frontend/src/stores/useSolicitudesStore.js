@@ -207,6 +207,13 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     return resp.data
   }
 
+  // Trámite lineal: el contratista envía su solicitud (Borrador/Rechazado) al supervisor -> EnProceso
+  async function enviarSolicitud(contratoId) {
+    const resp = await api.put(`/contratos/${contratoId}/enviar`)
+    await cargarSolicitudes()
+    return resp.data
+  }
+
   // Dictamen de rechazo de un área (RF-008): registra el rechazo en el backend.
   async function rechazarSolicitudConDictamen(idBusqueda, observacion, bienesFaltantes = []) {
     const item = solicitudes.value.find(
@@ -279,6 +286,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     eliminarSolicitud,
     rechazarSolicitudConDictamen,
     evaluarSolicitud,
+    enviarSolicitud,
     obtenerSolicitudPorId,
     obtenerPorCodigo,
   }

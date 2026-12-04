@@ -4,7 +4,7 @@
 // las comparaciones de lógica (=== 'Rechazado', === 'Finalizado', etc.).
 const ETIQUETAS_ESTADO = {
   Borrador: 'Borrador',
-  EnProceso: 'EnProceso',
+  EnProceso: 'En revisión',
   'Pendiente de Firmas': 'Pendiente de Firmas',
   'Pendiente de Firma del Contratista': 'Firma del Contratista',
   Aprobado: 'Aprobado',

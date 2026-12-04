@@ -328,7 +328,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Notify } from 'quasar'
+import { Notify, Dialog } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
@@ -554,15 +554,42 @@ async function guardarSolicitud() {
 
     Notify.create({
       type: 'positive',
-      message: 'Solicitud creada exitosamente y registrada en MongoDB Atlas.',
+      message: 'Solicitud guardada como borrador.',
       position: 'top-right',
     })
-    router.push({ name: 'solicitudes' })
+
+    // Siguiente paso del trámite: enviarla al supervisor (ahora o después desde Solicitudes)
+    if (contratoId) {
+      Dialog.create({
+        title: '¿Enviar a su supervisor?',
+        message:
+          'La solicitud quedó en Borrador. Envíela a revisión cuando esté completa; mientras el supervisor la revisa no podrá modificarla.',
+        cancel: { label: 'Más tarde', flat: true },
+        ok: { label: 'Enviar ahora', color: 'positive', unelevated: true, icon: 'send' },
+        persistent: true,
+      })
+        .onOk(async () => {
+          try {
+            const r = await store.enviarSolicitud(contratoId)
+            Notify.create({ type: 'positive', message: r?.mensaje || 'Solicitud enviada.', position: 'top-right' })
+          } catch (e) {
+            Notify.create({
+              type: 'negative',
+              message: e.response?.data?.mensaje || 'No se pudo enviar. Hágalo desde Solicitudes.',
+              position: 'top-right',
+            })
+          }
+          router.push({ name: 'solicitudes' })
+        })
+        .onCancel(() => router.push({ name: 'solicitudes' }))
+    } else {
+      router.push({ name: 'solicitudes' })
+    }
   } catch (err) {
     console.error('Error al registrar solicitud:', err)
     Notify.create({
       type: 'negative',
-      message: 'Error al registrar solicitud: ' + (err.message || ''),
+      message: err.response?.data?.mensaje || 'Error al registrar la solicitud: ' + (err.message || ''),
       position: 'top-right',
     })
   } finally {

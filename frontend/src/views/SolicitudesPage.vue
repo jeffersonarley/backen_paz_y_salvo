@@ -83,6 +83,22 @@
               {{ etiquetaEstado(props.row.estado) }}
             </q-badge>
 
+            <!-- Devuelta por el supervisor: vuelve a Borrador con su observación -->
+            <q-chip
+              v-if="props.row.estado === 'Borrador' && props.row.observaciones_supervisor"
+              dense
+              size="xs"
+              color="orange-1"
+              text-color="orange-10"
+              icon="undo"
+              class="q-ma-none text-weight-medium"
+            >
+              Devuelta por el supervisor
+              <q-tooltip class="bg-grey-9 text-caption" max-width="320px">
+                {{ props.row.observaciones_supervisor }}
+              </q-tooltip>
+            </q-chip>
+
             <!-- Si está Rechazado / Con Novedad -->
             <template v-if="props.row.estado === 'Rechazado'">
               <!-- Si hay 1 sola área con novedad: píldora pequeña y elegante -->
@@ -172,7 +188,7 @@
           </q-btn>
 
           <q-btn
-            v-if="esContratista && props.row.estado === 'Borrador'"
+            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
             flat
             round
             dense
@@ -180,7 +196,19 @@
             icon="edit"
             @click="editarSolicitud(props.row)"
           >
-            <q-tooltip>Editar (solo en Borrador)</q-tooltip>
+            <q-tooltip>Editar (en Borrador o tras un rechazo)</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
+            flat
+            round
+            dense
+            color="positive"
+            icon="send"
+            :loading="enviandoId === props.row._id"
+            @click="enviarSolicitud(props.row)"
+          >
+            <q-tooltip>Enviar a revisión del supervisor</q-tooltip>
           </q-btn>
 
           <!-- Evaluación del Supervisor (manual 5.1) -->
@@ -902,10 +930,34 @@ function metodoFiltro(filas, termino) {
   })
 }
 
-// Estados en los que el supervisor puede aprobar o devolver (coinciden con el backend)
-const ESTADOS_EVALUABLES = ['Borrador', 'EnProceso', 'Rechazado']
-const ESTADOS_DEVOLVIBLES = [...ESTADOS_EVALUABLES, 'Pendiente de Firmas']
+// Trámite lineal (coincide con backend/src/utils/flujo.js):
+//   el contratista edita y envía en Borrador o Rechazado; el supervisor aprueba lo que está
+//   En revisión (EnProceso) y puede devolver lo que está en revisión o en firmas.
+const ESTADOS_EDITABLES = ['Borrador', 'Rechazado']
+const ESTADOS_EVALUABLES = ['EnProceso']
+const ESTADOS_DEVOLVIBLES = ['EnProceso', 'Pendiente de Firmas']
 const evaluandoId = ref(null)
+const enviandoId = ref(null)
+
+function enviarSolicitud(fila) {
+  $q.dialog({
+    title: 'Enviar a revisión',
+    message: `¿Enviar la solicitud del contrato ${fila.numeroContrato} a su supervisor? Mientras la revisa no podrá modificarla.`,
+    cancel: { label: 'Cancelar', flat: true },
+    ok: { label: 'Enviar', color: 'positive', unelevated: true, icon: 'send' },
+    persistent: true,
+  }).onOk(async () => {
+    enviandoId.value = fila._id
+    try {
+      const r = await store.enviarSolicitud(fila._id)
+      $q.notify({ type: 'positive', message: r?.mensaje || 'Solicitud enviada a su supervisor.' })
+    } catch (e) {
+      $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo enviar la solicitud.' })
+    } finally {
+      enviandoId.value = null
+    }
+  })
+}
 
 function aprobarSolicitud(fila) {
   $q.dialog({
@@ -1023,7 +1075,7 @@ async function guardarSolicitud() {
 
   try {
     if (editando.value) {
-      // Solo se confirma cuando el servidor guarda (contrato en Borrador)
+      // Solo se confirma cuando el servidor guarda (contrato en Borrador o Rechazado)
       await store.actualizarSolicitud(codigoEditar.value, datos)
       $q.notify({ type: 'positive', message: 'Solicitud actualizada correctamente.', timeout: 2500 })
     } else {

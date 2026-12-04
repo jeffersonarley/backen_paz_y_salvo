@@ -81,6 +81,9 @@ router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Supervisor',
 // RF-15/RF-16: guardar los datos del formato GCCON-F-088
 router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), validarDatosFormato, contratoController.actualizarDatosFormato);
 
+// Trámite lineal: el contratista envía su solicitud al supervisor (Borrador/Rechazado -> EnProceso)
+router.put('/:id/enviar', verificarToken, verificarRol('Contratista'), contratoController.enviarARevision);
+
 // RF-11: guardar la firma del contratista
 router.put('/:id/firma-contratista', verificarToken, verificarRol('Contratista'), validarFirmaContratista, contratoController.guardarFirmaContratista);
 

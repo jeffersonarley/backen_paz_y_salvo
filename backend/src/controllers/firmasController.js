@@ -176,11 +176,13 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         const correo = await enviarCorreo({
             to: contrato.correo_contratista,
             subject: `Paz y Salvo Rechazado - Contrato ${contrato.numero_contrato}`,
-            text: `Su trámite fue rechazado por el área. Motivo: ${observacion}`,
+            text: `Su trámite fue rechazado por el área. Motivo: ${observacion}
+
+Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el sistema.`,
             html: plantillaHtml({
                 titulo: 'Paz y Salvo Rechazado',
                 color: '#c62828',
-                cuerpo: `Su trámite del contrato <strong>${escaparHtml(contrato.numero_contrato)}</strong> fue rechazado por el área.<br/><br/><strong>Motivo:</strong> "${escaparHtml(observacion)}"`
+                cuerpo: `Su trámite del contrato <strong>${escaparHtml(contrato.numero_contrato)}</strong> fue rechazado por el área.<br/><br/><strong>Motivo:</strong> "${escaparHtml(observacion)}"<br/><br/>Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el sistema.`
             })
         });
 

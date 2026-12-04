@@ -1679,13 +1679,17 @@ const listaNovedadesCertificado = computed(() => {
 const contratoActualId = ref(null)
 const guardandoFirma = ref(false)
 
-const ESTADOS_CERRADOS = ['Finalizado', 'Rechazado']
-const puedeEditarFormato = computed(
-  () =>
-    !!contratoActualId.value &&
-    !ESTADOS_CERRADOS.includes(datosSolicitud.value.estado) &&
-    ['CONTRATISTA', 'SUPERVISOR', 'ADMINISTRADOR'].includes(auth.rolUsuario),
-)
+// Trámite lineal (backend/src/utils/flujo.js): los datos del formato solo cambian antes de la
+// aprobación del supervisor; el contratista, además, solo mientras la solicitud está en sus manos.
+const puedeEditarFormato = computed(() => {
+  if (!contratoActualId.value) return false
+  const estado = datosSolicitud.value.estado || 'Borrador'
+  if (auth.rolUsuario === 'CONTRATISTA') return ['Borrador', 'Rechazado'].includes(estado)
+  if (['SUPERVISOR', 'ADMINISTRADOR'].includes(auth.rolUsuario)) {
+    return ['Borrador', 'EnProceso', 'Rechazado'].includes(estado)
+  }
+  return false
+})
 
 function formatearFecha(valor) {
   if (!valor) return ''
