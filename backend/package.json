@@ -29,6 +29,7 @@
     "limpiar:solicitudes": "node scripts/limpiarSolicitudes.js",
     "migrar": "node scripts/migrarDatos.js",
     "normalizar-roles": "node scripts/normalizarRoles.js",
+    "verificar:documentos": "node scripts/verificarDocumentos.js",
     "audit": "npm audit --omit=dev"
   },
   "jest": {

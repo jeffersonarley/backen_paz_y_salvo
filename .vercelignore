@@ -1,0 +1,39 @@
+# Archivos que NO se suben a Vercel con la CLI (sintaxis de .gitignore).
+# Los secretos se configuran en Vercel con `vercel env add`, nunca subiendo el .env.
+
+# Variables de entorno y secretos (en cualquier carpeta)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencias: Vercel las instala en el build
+node_modules
+**/node_modules
+
+# Salidas de build locales: Vercel compila el frontend (frontend/dist/spa)
+frontend/dist
+frontend/.quasar
+
+# Pruebas, scripts de semillas/mantenimiento y cobertura (no se usan en producción)
+backend/tests
+backend/scripts
+coverage
+**/coverage
+
+# Documentación y archivos del equipo
+docs
+PRD.md
+prompt.md
+*.pdf
+*.rar
+*.zip
+*.docx
+*.bak
+
+# Herramientas locales
+.claude
+.vscode
+.idea
+*.log

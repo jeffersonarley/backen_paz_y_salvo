@@ -91,7 +91,7 @@ async function enviar() {
   }
   cargando.value = true
   try {
-    await api.post('/api/auth/recuperar', { correo_institucional: correo.value.trim() })
+    await api.post('/auth/recuperar', { correo_institucional: correo.value.trim() })
     enviado.value = true
   } catch {
     // El backend responde 200 aunque el correo no exista; solo informamos del envío.

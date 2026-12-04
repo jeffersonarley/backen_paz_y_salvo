@@ -21,8 +21,8 @@ router.post('/', verificarToken, verificarRol('Administrador', 'Supervisor'), ve
 // Listar usuarios (Admin: todos; Supervisor: solo los suyos)
 router.get('/', verificarToken, verificarRol('Administrador', 'Supervisor'), usuarioController.obtenerUsuarios);
 
-// Flujo 7: habilitar/deshabilitar cuenta (Admin)
-router.patch('/estado/:id', verificarToken, verificarRol('Administrador'), usuarioController.cambiarEstadoUsuario);
+// Flujo 7: habilitar/deshabilitar cuenta (Admin; Supervisor solo sobre sus usuarios)
+router.patch('/estado/:id', verificarToken, verificarRol('Administrador', 'Supervisor'), usuarioController.cambiarEstadoUsuario);
 
 // Consultar y actualizar un usuario específico
 router.get('/:id', verificarToken, usuarioController.obtenerUsuario);

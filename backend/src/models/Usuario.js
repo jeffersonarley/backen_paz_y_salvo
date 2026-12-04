@@ -54,6 +54,7 @@ const usuarioSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    // Número de cédula: único por persona (índice único parcial más abajo). Sin documento = campo ausente.
     documento: {
         type: String,
         trim: true
@@ -92,5 +93,11 @@ const usuarioSchema = new mongoose.Schema({
     // Esto asegura que Mongoose consulte la colección exacta 'usuarios' que creaste en Compass
     collection: 'usuarios' 
 });
+
+// Documento único e irrepetible. Parcial: los usuarios antiguos sin documento no chocan entre sí.
+usuarioSchema.index(
+    { documento: 1 },
+    { unique: true, partialFilterExpression: { documento: { $type: 'string', $gt: '' } } }
+);
 
 module.exports = mongoose.model('Usuario', usuarioSchema);

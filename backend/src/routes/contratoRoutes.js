@@ -76,7 +76,7 @@ router.post('/nuevo', verificarToken, verificarRol('Contratista'), validarContra
 router.get('/mis-solicitudes', verificarToken, verificarRol('Contratista'), contratoController.misSolicitudes);
 
 // RF-010: descargar PDF (Contratista dueño / Admin)
-router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Administrador'), reporteController.descargarPdf);
+router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), reporteController.descargarPdf);
 
 // RF-15/RF-16: guardar los datos del formato GCCON-F-088
 router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), validarDatosFormato, contratoController.actualizarDatosFormato);

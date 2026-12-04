@@ -69,7 +69,7 @@
 
               <q-item-section side>
                 <q-chip
-                  :color="item.estado === 'Aprobado' ? 'positive' : 'warning'"
+                  :color="colorEstado(item.estado)"
                   text-color="white"
                   dense
                   size="sm"
@@ -90,7 +90,7 @@ import { ref, computed, onMounted } from 'vue'
 import DashboardCard from '../components/DashboardCard.vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/authStore'
-import { etiquetaEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado } from '../utils/estados'
 
 const auth = useAuthStore()
 

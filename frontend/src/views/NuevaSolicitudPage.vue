@@ -96,7 +96,7 @@
             </div>
 
             <div class="row q-col-gutter-sm">
-              <div class="col-12">
+              <div class="col-12 col-sm-8">
                 <q-select
                   v-model="form.dependencia"
                   outlined
@@ -104,12 +104,30 @@
                   label="Dependencia / Centro *"
                   hint="Dependencia principal de adscripción. Un único trámite valida todas las áreas del formato GCCON-F-088."
                   :options="opcionesDependencias"
+                  option-label="nombre"
+                  option-value="id"
+                  emit-value
+                  map-options
                   :rules="[(val) => !!val || 'Seleccione la dependencia']"
                 >
                   <template #prepend>
                     <q-icon name="apartment" color="primary" />
                   </template>
                 </q-select>
+              </div>
+              <div class="col-12 col-sm-4">
+                <q-input
+                  v-model="form.telefono"
+                  outlined
+                  dense
+                  label="Teléfono de Contacto *"
+                  hint="Requerido para el registro"
+                  :rules="[(val) => !!val || 'El teléfono es obligatorio']"
+                >
+                  <template #prepend>
+                    <q-icon name="phone" color="primary" />
+                  </template>
+                </q-input>
               </div>
             </div>
 
@@ -169,29 +187,95 @@
               </div>
             </div>
 
-            <!-- Asignación de Supervisor -->
+            <!-- Inventario de Bienes -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              2. Asignación de Supervisión
+              2. Inventario de Bienes a Cargo
+            </div>
+            <q-banner dense rounded class="bg-blue-1 text-primary q-my-xs text-caption">
+              <template #avatar>
+                <q-icon name="inventory_2" color="primary" />
+              </template>
+              <div>
+                Relacione los bienes devolutivos a cargo del contratista (mínimo uno). Cada bien
+                debe tener descripción y código de inventario.
+              </div>
+            </q-banner>
+
+            <q-list v-if="form.bienes.length" bordered class="rounded-borders q-mb-sm">
+              <q-item v-for="(b, i) in form.bienes" :key="i" dense>
+                <q-item-section avatar>
+                  <q-icon name="inventory_2" color="primary" />
+                </q-item-section>
+                <q-item-section>
+                  <q-item-label>{{ b.descripcion }}</q-item-label>
+                  <q-item-label caption>Código: {{ b.codigo_inventario }}</q-item-label>
+                </q-item-section>
+                <q-item-section side>
+                  <q-btn
+                    flat
+                    round
+                    dense
+                    color="negative"
+                    icon="delete"
+                    @click="form.bienes.splice(i, 1)"
+                  />
+                </q-item-section>
+              </q-item>
+            </q-list>
+
+            <div class="row q-col-gutter-sm">
+              <div class="col-12 col-sm-5">
+                <q-input
+                  v-model="bienNuevo.descripcion"
+                  outlined
+                  dense
+                  label="Descripción del bien"
+                  placeholder="Ej. Portátil Lenovo ThinkPad"
+                  @keyup.enter="agregarBien"
+                />
+              </div>
+              <div class="col-12 col-sm-4">
+                <q-input
+                  v-model="bienNuevo.codigo_inventario"
+                  outlined
+                  dense
+                  label="Código de inventario / placa"
+                  placeholder="Ej. INV-TIC-1042"
+                  @keyup.enter="agregarBien"
+                />
+              </div>
+              <div class="col-12 col-sm-3">
+                <q-btn
+                  color="primary"
+                  icon="add"
+                  label="Agregar bien"
+                  unelevated
+                  class="full-width"
+                  @click="agregarBien"
+                />
+              </div>
+            </div>
+            <div v-if="!form.bienes.length" class="text-caption text-negative q-mt-xs">
+              Debe agregar al menos un bien al inventario.
             </div>
 
-            <q-select
-              v-model="form.supervisor"
-              outlined
-              dense
-              label="Supervisor Asignado *"
-              :options="opcionesSupervisores"
-              option-label="nombre"
-              option-value="id"
-              :rules="[(val) => !!val || 'Seleccione el supervisor']"
-            >
-              <template #prepend>
-                <q-icon name="supervisor_account" />
+            <!-- Asignación de Supervisor -->
+            <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
+              3. Asignación de Supervisión
+            </div>
+
+            <!-- El backend asigna el supervisor que creó la cuenta del contratista
+                 (req.usuario.supervisor_id): no se elige aquí. -->
+            <q-banner dense rounded class="bg-grey-2 text-grey-9">
+              <template #avatar>
+                <q-icon name="supervisor_account" color="primary" />
               </template>
-            </q-select>
+              Su solicitud será evaluada por el supervisor asignado a su cuenta (quien la creó).
+            </q-banner>
 
             <!-- Plantilla de Formato GCCON-F-088: la asigna el Supervisor (Coordinador) -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              3. Plantilla de Dependencias (GCCON-F-088)
+              4. Plantilla de Dependencias (GCCON-F-088)
             </div>
 
             <q-banner dense rounded class="bg-blue-1 text-primary">
@@ -207,7 +291,7 @@
 
             <!-- Documentos adjuntos -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              4. Soportes Requeridos
+              5. Soportes Requeridos
             </div>
 
             <q-file
@@ -247,14 +331,12 @@ import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
-import { useSupervisoresStore } from '../stores/useSupervisoresStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
 
 const router = useRouter()
 const store = useSolicitudesStore()
 const dependenciasStore = useDependenciasStore()
-const supervisoresStore = useSupervisoresStore()
 const auth = useAuthStore()
 const cargando = ref(false)
 
@@ -267,6 +349,7 @@ const form = ref({
     auth.usuario?.numeroContrato || `CNT-${anioActual}-000`,
   contratista: auth.usuario?.nombre || '',
   identificacion: auth.usuario?.documento || auth.usuario?.identificacion || '',
+  telefono: auth.usuario?.telefono || '',
   dependencia: null,
   objeto: '',
   fechaInicio: '',
@@ -274,7 +357,24 @@ const form = ref({
   supervisor: null,
   plantillaTipo: 'COMPLETA',
   adjunto: null,
+  bienes: [],
 })
+
+const bienNuevo = ref({ descripcion: '', codigo_inventario: '' })
+
+function agregarBien() {
+  const descripcion = (bienNuevo.value.descripcion || '').trim()
+  const codigo = (bienNuevo.value.codigo_inventario || '').trim()
+  if (!descripcion || !codigo) {
+    Notify.create({
+      type: 'warning',
+      message: 'Complete la descripción y el código del bien.',
+    })
+    return
+  }
+  form.value.bienes.push({ descripcion, codigo_inventario: codigo })
+  bienNuevo.value = { descripcion: '', codigo_inventario: '' }
+}
 
 
 function alCambiarVigencia(nuevoAnio) {
@@ -296,28 +396,24 @@ function alCambiarVigencia(nuevoAnio) {
 const opcionesDependencias = computed(() =>
   dependenciasStore.dependencias
     .filter((d) => d.estado !== 'Inactiva')
-    .map((d) => d.nombre || d.nombre_dependencia)
+    .map((d) => ({
+      id: d._idReal || d._id || d.id,
+      nombre: d.nombre || d.nombre_dependencia,
+    })),
 )
 
-const opcionesSupervisores = computed(() =>
-  supervisoresStore.supervisores.map((s) => ({
-    id: s.id || s._id,
-    nombre: s.nombre || s.nombre_completo || 'Supervisor',
-  }))
+const dependenciaSeleccionada = computed(() =>
+  dependenciasStore.dependencias.find(
+    (d) =>
+      (d._idReal || d._id || d.id) === form.value.dependencia ||
+      d.id === form.value.dependencia ||
+      (d.nombre || d.nombre_dependencia) === form.value.dependencia,
+  ),
 )
+
 
 const responsableDependenciaActual = computed(() => {
-  if (!form.value.dependencia) return null
-  const depNombre =
-    typeof form.value.dependencia === 'object'
-      ? form.value.dependencia.nombre || form.value.dependencia.label || ''
-      : form.value.dependencia
-
-  const encontrada = dependenciasStore.dependencias.find(
-    (d) =>
-      (d.nombre || d.nombre_dependencia || '').trim().toLowerCase() ===
-      depNombre.trim().toLowerCase(),
-  )
+  const encontrada = dependenciaSeleccionada.value
   if (encontrada && (encontrada.responsable || encontrada.responsable_id)) {
     const nom =
       encontrada.responsable ||
@@ -355,7 +451,6 @@ onMounted(async () => {
   }
   try {
     await dependenciasStore.cargarDependencias()
-    await supervisoresStore.cargarSupervisores()
   } catch (err) {
     console.warn('Carga de listas para nueva solicitud:', err.message)
   }
@@ -371,66 +466,61 @@ function leerArchivoBase64(file) {
 }
 
 async function guardarSolicitud() {
+  const numContrato = (form.value.numeroContrato || '').trim()
+  const telefono = (form.value.telefono || '').trim()
+
+  if (!numContrato) {
+    Notify.create({ type: 'warning', message: 'El número de contrato es obligatorio.' })
+    return
+  }
+  if (!telefono) {
+    Notify.create({ type: 'warning', message: 'El teléfono de contacto es obligatorio.' })
+    return
+  }
+  if (!form.value.dependencia) {
+    Notify.create({ type: 'warning', message: 'Seleccione la dependencia.' })
+    return
+  }
+  if (!form.value.bienes.length) {
+    Notify.create({ type: 'warning', message: 'Agregue al menos un bien al inventario.' })
+    return
+  }
+
   cargando.value = true
 
-  const nomContratista = (
-    form.value.contratista ||
-    auth.usuario?.nombre ||
-    auth.nombre ||
-    'Contratista'
-  ).trim()
   const docContratista = (
     form.value.identificacion ||
     auth.usuario?.documento ||
     auth.usuario?.identificacion ||
     ''
   ).trim()
-  const supNombre =
-    typeof form.value.supervisor === 'object'
-      ? form.value.supervisor?.nombre
-      : form.value.supervisor || ''
-  const depNombre =
-    typeof form.value.dependencia === 'object'
-      ? form.value.dependencia?.nombre || form.value.dependencia?.label
-      : form.value.dependencia || ''
+  const supId =
+    typeof form.value.supervisor === 'object' ? form.value.supervisor?.id : form.value.supervisor
 
-  const numContrato = (form.value.numeroContrato || '').trim()
-
+  // Payload alineado con el backend (POST /contratos): numero, telefono, dependencia, bienes
   const nuevaSolicitud = {
+    numero: numContrato,
     numeroContrato: numContrato,
-    contrato: numContrato,
-    contratista: nomContratista,
-    nombreContratista: nomContratista,
+    telefono,
+    dependencia: form.value.dependencia, // ObjectId de la dependencia
+    bienes: form.value.bienes.map((b) => ({
+      descripcion: b.descripcion,
+      codigo_inventario: b.codigo_inventario,
+    })),
+    objeto_contractual: form.value.objeto || '',
+    fecha_inicio: form.value.fechaInicio || null,
+    fecha_fin: form.value.fechaFin || null,
+    // Datos del formato GCCON-F-088 (se guardan vía PUT /:id/formato)
     identificacion: docContratista,
     documentoContratista: docContratista,
-    documento: docContratista,
-    vigencia: form.value.vigencia || anioActual,
-    correo: auth.usuario?.correo || auth.usuario?.correo_institucional || '',
-    dependencia: depNombre,
-    responsable: supNombre,
-    objeto: form.value.objeto,
-    fechaInicio: form.value.fechaInicio,
-    fechaFin: form.value.fechaFin,
-    fecha: form.value.fechaInicio || new Date().toISOString().split('T')[0],
-    fechaContrato: form.value.fechaInicio || new Date().toISOString().split('T')[0],
+    // Ciudad y regional se diligencian en "Editar Formato" del certificado (sin valores fijos)
+    direccion: form.value.dependencia
+      ? dependenciaSeleccionada.value?.nombre || ''
+      : '',
+    causalTerminacion: 'LIQUIDACION_MUTUO_ACUERDO',
+    clasificacion: 'Publica',
     plantillaTipo: form.value.plantillaTipo || 'COMPLETA',
-    estado: 'En revisión',
-  }
-
-  // Guardar en localStorage para disponibilidad inmediata en el formato oficial GCCON-F-088
-  if (docContratista) {
-    localStorage.setItem(`certificado_identificacion_${numContrato}`, docContratista)
-    localStorage.setItem(`certificado_identificacion_${numContrato.toLowerCase()}`, docContratista)
-    localStorage.setItem(`certificado_identificacion_${nomContratista.toLowerCase()}`, docContratista)
-    localStorage.setItem(`certificado_identificacion_${docContratista}`, docContratista)
-  }
-  localStorage.setItem(`certificado_datos_${numContrato}`, JSON.stringify(nuevaSolicitud))
-  localStorage.setItem(`certificado_datos_${numContrato.toLowerCase()}`, JSON.stringify(nuevaSolicitud))
-  localStorage.setItem(`certificado_datos_${nomContratista.toLowerCase()}`, JSON.stringify(nuevaSolicitud))
-  localStorage.setItem(`plantilla_tipo_${numContrato}`, form.value.plantillaTipo || 'COMPLETA')
-  localStorage.setItem(`plantilla_tipo_${numContrato.toLowerCase()}`, form.value.plantillaTipo || 'COMPLETA')
-  if (docContratista) {
-    localStorage.setItem(`certificado_datos_${docContratista}`, JSON.stringify(nuevaSolicitud))
+    supervisor: supId || null,
   }
 
   try {

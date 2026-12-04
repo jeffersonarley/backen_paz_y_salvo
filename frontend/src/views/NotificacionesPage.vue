@@ -55,7 +55,7 @@
           :key="n.id"
           clickable
           v-ripple
-          @click="notifStore.marcarLeida(n.id)"
+          @click="abrirNotificacion(n)"
           class="q-py-md notif-item transition-all"
           :class="{ 'notif-no-leida': !n.leida }"
         >
@@ -112,11 +112,13 @@
 
 <script setup>
 import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import { useNotificacionesStore } from '../stores/useNotificacionesStore'
 
 const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
+const router = useRouter()
 
 const rolLegible = computed(() => {
   const r = (auth.rolUsuario || '').toUpperCase()
@@ -130,6 +132,19 @@ const rolLegible = computed(() => {
 onMounted(() => {
   notifStore.cargarNotificaciones()
 })
+
+// Al hacer clic en una notificación se marca como leída y redirige al recurso correspondiente.
+function abrirNotificacion(n) {
+  notifStore.marcarLeida(n.id)
+  const s = n.solicitud
+  const codigo = s?._id || s?.numeroContrato || s?.numeroSolicitud || s?.id
+  if (codigo) {
+    router.push({ name: 'certificado-pdf', query: { codigo } })
+    return
+  }
+  // Notificaciones sin solicitud asociada (p. ej. "Usuario registrado") van al listado de solicitudes
+  router.push('/app/solicitudes')
+}
 </script>
 
 <style scoped>

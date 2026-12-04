@@ -111,7 +111,6 @@
               label="Documento de Identidad *"
               outlined
               dense
-              :disable="editando"
               :rules="[(val) => !!val || 'El documento es obligatorio']"
             />
 
@@ -145,10 +144,12 @@
             />
 
             <q-select
-              v-model="supervisor.dependencia"
+              v-model="supervisor.dependencia_id"
               :options="opcionesDependencias"
               option-label="label"
               option-value="value"
+              emit-value
+              map-options
               label="Dependencia del Coordinador *"
               outlined
               dense
@@ -464,7 +465,8 @@ async function guardarSupervisor() {
   guardando.value = true
   try {
     if (editando.value) {
-      store.editar(indiceEditar.value, { ...supervisor.value })
+      // Se guarda primero en el servidor; si falla, el error se muestra y el diálogo sigue abierto
+      await store.editar({ ...supervisor.value })
       $q.notify({
         type: 'positive',
         message: 'Supervisor actualizado correctamente.',
@@ -498,7 +500,6 @@ async function guardarSupervisor() {
 function nuevoSupervisor() {
   limpiarFormulario()
   const primera = dependenciasStore.dependencias.find((d) => d.estado !== 'Inactiva')
-  supervisor.value.dependencia = primera ? primera._id || primera.id : null
   supervisor.value.dependencia_id = primera ? primera._id || primera.id : null
   dialogo.value = true
 }
@@ -506,13 +507,11 @@ function nuevoSupervisor() {
 function editarSupervisor(fila) {
   supervisor.value = {
     ...fila,
-    dependencia: fila.dependencia_id || fila.dependencia || null,
     dependencia_id: fila.dependencia_id || null,
     apoyo_supervision_id: fila.apoyo_supervision_id || null,
     password: fila.password || '',
   }
 
-  indiceEditar.value = store.supervisores.findIndex((item) => item.documento === fila.documento)
 
   editando.value = true
   errorFormulario.value = ''
@@ -522,25 +521,32 @@ function editarSupervisor(fila) {
 function eliminarSupervisor(item) {
   if (typeof item === 'object' && item !== null) {
     supervisorSeleccionadoEliminar.value = item
-    documentoEliminar.value = item.documento || item._id || ''
+    documentoEliminar.value = item._id || item.documento || ''
   } else {
     documentoEliminar.value = item
     supervisorSeleccionadoEliminar.value =
-      store.supervisores.find((s) => s.documento === item || s._id === item) || null
+      store.supervisores.find((s) => s._id === item || s.documento === item) || null
   }
   dialogoEliminar.value = true
 }
 
-function confirmarEliminar() {
+async function confirmarEliminar() {
   const nombreSup = nombreSupervisorEliminar.value
-  store.eliminar(documentoEliminar.value)
-  documentoEliminar.value = ''
-  supervisorSeleccionadoEliminar.value = null
-  dialogoEliminar.value = false
-  $q.notify({
-    type: 'info',
-    message: `Supervisor "${nombreSup}" desactivado correctamente.`,
-  })
+  const id = supervisorSeleccionadoEliminar.value?._id || documentoEliminar.value
+  try {
+    // Se desactiva la cuenta en el servidor (no se borra: sus contratos conservan el supervisor)
+    await store.desactivar(id)
+    $q.notify({ type: 'info', message: `Supervisor "${nombreSup}" desactivado correctamente.` })
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo desactivar el supervisor en el servidor.',
+    })
+  } finally {
+    documentoEliminar.value = ''
+    supervisorSeleccionadoEliminar.value = null
+    dialogoEliminar.value = false
+  }
 }
 
 function cancelar() {

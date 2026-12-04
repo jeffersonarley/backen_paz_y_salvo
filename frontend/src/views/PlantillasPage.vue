@@ -446,18 +446,8 @@ async function guardarPlantilla() {
 
     const idContrato = contratoSeleccionado.value._id || contratoSeleccionado.value.id
     if (idContrato) {
-      await api.put(`/contratos/${idContrato}/plantilla`, payload).catch((e) => console.warn(e))
-    }
-
-    // Persistencia en localStorage como respaldo para el contratista
-    const numContrato = contratoSeleccionado.value.numero_contrato || contratoSeleccionado.value.numeroContrato
-    if (numContrato) {
-      localStorage.setItem(`plantilla_firmas_${numContrato.toLowerCase().trim()}`, JSON.stringify(payload.filas))
-      localStorage.setItem(`plantilla_tipo_${numContrato.toLowerCase().trim()}`, tipoSeleccionado.value)
-    }
-    if (idContrato) {
-      localStorage.setItem(`plantilla_firmas_${idContrato}`, JSON.stringify(payload.filas))
-      localStorage.setItem(`plantilla_tipo_${idContrato}`, tipoSeleccionado.value)
+      // Si el servidor rechaza el cambio, el error llega al catch y no se informa éxito
+      await api.put(`/contratos/${idContrato}/plantilla`, payload)
     }
 
     await cargarContratos()

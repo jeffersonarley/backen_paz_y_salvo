@@ -8,7 +8,9 @@ const validarCampos = require('../middlewares/validarCampos');
 
 // Los campos deben ser TEXTO (isString): evita inyección NoSQL con objetos como { "$ne": null }
 const validarLogin = [
-  body('correo_institucional').isString().withMessage('Correo institucional inválido.').bail().isEmail().withMessage('Correo institucional inválido.'),
+  // Correo institucional o número de documento (cédula)
+  body('correo_institucional').isString().withMessage('Ingrese su correo o número de documento.').bail()
+    .trim().isLength({ min: 1, max: 254 }).withMessage('Ingrese su correo o número de documento.'),
   body('password').isString().withMessage('La contraseña es obligatoria.').bail().notEmpty().withMessage('La contraseña es obligatoria.'),
   validarCampos
 ];

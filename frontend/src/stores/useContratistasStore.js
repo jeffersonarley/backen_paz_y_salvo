@@ -11,7 +11,8 @@ export const useContratistasStore = defineStore('contratistas', () => {
       const resp = await api.get('/usuarios?rol=Contratista')
       const lista = Array.isArray(resp.data) ? resp.data : resp.data?.usuarios || []
       if (Array.isArray(lista)) {
-        const desdeAtlas = lista.map((u, idx) => ({
+        // Los desactivados no se listan (la cuenta y sus solicitudes se conservan)
+        const desdeAtlas = lista.filter((u) => u.activo !== false).map((u, idx) => ({
           _id: (u._id || u.id || `con_${idx}`).toString(),
           id: (u._id || u.id || `con_${idx}`).toString(),
           documento: u.documento || '',
@@ -66,40 +67,27 @@ export const useContratistasStore = defineStore('contratistas', () => {
     }
   }
 
-  async function editar(indice, datosActualizados) {
-    if (indice !== -1 && indice < contratistas.value.length) {
-      contratistas.value[indice] = datosActualizados
-      try {
-        const idParaApi = datosActualizados._id || datosActualizados.id
-        if (idParaApi) {
-          await api.put(`/usuarios/${idParaApi}`, {
-            nombre_completo: datosActualizados.nombre,
-            telefono: datosActualizados.telefono,
-            numero_contrato: datosActualizados.numeroContrato,
-            contrato: datosActualizados.numeroContrato,
-            supervisor: datosActualizados.supervisor,
-            supervisor_id: datosActualizados.supervisor_id,
-            dependencia: datosActualizados.dependencia,
-            dependencia_id: datosActualizados.dependencia_id,
-            cargo: datosActualizados.cargo,
-          })
-        }
-      } catch (err) {
-        console.warn('Actualización de contratista en Atlas falló, guardado local:', err.message)
-      }
-    }
+  // Guarda en el servidor y luego recarga desde él: la tabla solo muestra lo que quedó guardado
+  async function editar(datos) {
+    const id = datos._id || datos.id
+    if (!id) throw new Error('No se pudo identificar el contratista a actualizar.')
+    await api.put(`/usuarios/${id}`, {
+      nombre_completo: datos.nombre,
+      documento: datos.documento,
+      correo_institucional: datos.correo,
+      telefono: datos.telefono,
+      // Solo si se escribió una nueva contraseña
+      ...(datos.password ? { password: datos.password } : {}),
+      cargo: datos.cargo,
+    })
+    await cargarContratistas()
   }
 
-  async function eliminar(documento) {
-    const itemEncontrado = contratistas.value.find((item) => item.documento === documento)
-    contratistas.value = contratistas.value.filter((item) => item.documento !== documento)
-
-    try {
-      const idParaBorrar = itemEncontrado?._id || itemEncontrado?.id || documento
-      await api.delete(`/usuarios/${idParaBorrar}`)
-    } catch (err) {
-      console.error('Error al eliminar contratista en Atlas:', err)
-    }
+  // Desactiva la cuenta (no la borra) y recarga la lista desde el servidor
+  async function desactivar(id) {
+    if (!id) throw new Error('No se pudo identificar el contratista.')
+    await api.patch(`/usuarios/estado/${id}`, { activo: false })
+    await cargarContratistas()
   }
 
   return {
@@ -108,6 +96,6 @@ export const useContratistasStore = defineStore('contratistas', () => {
     cargarContratistas,
     agregar,
     editar,
-    eliminar,
+    desactivar,
   }
 })

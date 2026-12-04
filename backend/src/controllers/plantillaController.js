@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Contrato = require('../models/Contrato');
+const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const DependenciaArea = require('../models/DependenciaArea');
 const Usuario = require('../models/Usuario');
 const { registrar } = require('../services/auditoriaService');
@@ -71,7 +72,23 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     if (rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId)) {
         throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
     }
-    if (!['Contratista', 'Supervisor', 'Administrador'].includes(rol)) {
+    // El Responsable de Área necesita la plantilla para ver su casilla (y su firma) en el formato:
+    // se le permite solo si tiene un casillero de firma en este contrato.
+    if (rol === 'ResponsableArea') {
+        const dependencias = await DependenciaArea.find({
+            $or: [{ responsable_id: usuarioId }, { responsables_ids: usuarioId }]
+        }).select('_id');
+        const idsDependencias = [req.usuario?.dependencia_id, ...dependencias.map((d) => d._id)]
+            .filter(Boolean)
+            .map(String);
+        const tieneCasillero = await TrazabilidadFirma.exists({
+            contrato_id: contrato._id,
+            $or: [{ area_id: { $in: idsDependencias } }, { firmantes_autorizados: usuarioId }]
+        });
+        if (!tieneCasillero) {
+            throw new AppError('Acceso denegado. Este contrato no está asignado a su área.', 403);
+        }
+    } else if (!['Contratista', 'Supervisor', 'Administrador'].includes(rol)) {
         throw new AppError('Acceso denegado.', 403);
     }
 

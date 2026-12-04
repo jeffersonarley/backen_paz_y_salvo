@@ -102,7 +102,7 @@ const contratoSchema = new mongoose.Schema({
     },
     estado: {
         type: String,
-        enum: ['Borrador', 'EnProceso', 'Pendiente de Firmas', 'Aprobado', 'Rechazado', 'Finalizado'],
+        enum: ['Borrador', 'EnProceso', 'Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Aprobado', 'Rechazado', 'Finalizado'],
         default: 'Borrador'
     },
     observaciones_supervisor: {

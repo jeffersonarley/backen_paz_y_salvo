@@ -143,11 +143,38 @@ describe('Flujo contractual completo (Flujos 2-4)', () => {
     expect(res.body.contrato.estado).toBe('Pendiente de Firmas');
   });
 
-  test('responsable aprueba firma y finaliza (200)', async () => {
+  test('responsable aprueba firma y pasa a firma del contratista (200)', async () => {
     const res = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR}`).send({ contratoId, accion: 'Aprobar' });
     expect(res.status).toBe(200);
     const c = await Contrato.findById(contratoId);
+    expect(c.estado).toBe('Pendiente de Firma del Contratista');
+  });
+
+  test('contratista firma y cierra el paz y salvo (200)', async () => {
+    const res = await request(app).put(`/api/contratos/${contratoId}/firma-contratista`).set('Authorization', `Bearer ${tokenC}`).send({ firma_contratista: PNG_1X1 });
+    expect(res.status).toBe(200);
+    const c = await Contrato.findById(contratoId);
     expect(c.estado).toBe('Finalizado');
+  });
+
+  test('un trámite Finalizado no admite cambios de firma, datos del formato ni adjunto (409)', async () => {
+    const auth = { Authorization: `Bearer ${tokenC}` };
+    const antes = await Contrato.findById(contratoId);
+
+    const firma = await request(app).put(`/api/contratos/${contratoId}/firma-contratista`).set(auth).send({ firma_contratista: null });
+    expect(firma.status).toBe(409);
+    const formato = await request(app).put(`/api/contratos/${contratoId}/formato`).set(auth).send({ ciudad: 'Otra' });
+    expect(formato.status).toBe(409);
+    const adjunto = await request(app).post(`/api/contratos/${contratoId}/adjunto`).set(auth)
+      .send({ nombre: 'x.pdf', archivo_base64: Buffer.from('%PDF-1.4 prueba').toString('base64') });
+    expect(adjunto.status).toBe(409);
+
+    const despues = await Contrato.findById(contratoId);
+    expect(despues.hash_firma_contratista).toBe(antes.hash_firma_contratista);
+    expect(despues.ciudad).toBe(antes.ciudad);
+    // Solo hubo una finalización
+    const finalizaciones = await HistorialAuditoria.countDocuments({ accion: 'FINALIZAR_CONTRATO', 'detalles.contrato_id': antes._id });
+    expect(finalizaciones).toBe(1);
   });
 
   test('contratista consulta sus solicitudes (200)', async () => {
@@ -289,6 +316,9 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     expect((await evaluar(id)).status).toBe(200);
     expect((await firmar(tokenR, id, 'Aprobar', { firma_base64: PNG_1X1 })).status).toBe(200);
     expect((await firmar(tokenR2, id, 'Aprobar', { firma_base64: PNG_1X1 })).status).toBe(200);
+    expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firma del Contratista');
+    // El contratista firma para cerrar el paz y salvo
+    expect((await request(app).put(`/api/contratos/${id}/firma-contratista`).set('Authorization', `Bearer ${tokenC}`).send({ firma_contratista: PNG_1X1 })).status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Finalizado');
     return id;
   };
@@ -332,6 +362,8 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     const rechazo = await firmar(tokenR, id, 'Rechazar', { observacion_rechazo: 'Falta devolver el equipo' });
     expect(rechazo.status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Rechazado');
+    // Las demás áreas ya no ven el casillero como pendiente
+    expect(await TrazabilidadFirma.countDocuments({ contrato_id: id, estado: 'Pendiente' })).toBe(0);
 
     // Aunque otra área quiera aprobar, ya no se puede: el trámite está detenido
     const aprobar = await firmar(tokenR2, id, 'Aprobar');
@@ -372,7 +404,7 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
   // Requiere atomicidad real de findOneAndUpdate (MongoDB la garantiza por documento). Emuladores como
   // FerretDB no la ofrecen: ejecute con MONGO_EMULADO=1 para omitir SOLO esta prueba en ese entorno.
   const testConcurrencia = process.env.MONGO_EMULADO === '1' ? test.skip : test;
-  testConcurrencia('firmas simultáneas: el contrato se finaliza y notifica UNA sola vez', async () => {
+  testConcurrencia('firmas simultáneas: el contrato avanza a la firma del contratista UNA sola vez', async () => {
     const id = await crearContrato('CT-CONC-1');
     expect((await evaluar(id)).status).toBe(200);
 
@@ -381,6 +413,10 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
       firmar(tokenR2, id, 'Aprobar', { firma_base64: PNG_1X1 })
     ]);
     expect([a.status, b.status]).toEqual([200, 200]);
+    expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firma del Contratista');
+
+    // El contratista firma y cierra el paz y salvo (genera PDF + correo UNA sola vez)
+    expect((await request(app).put(`/api/contratos/${id}/firma-contratista`).set('Authorization', `Bearer ${tokenC}`).send({ firma_contratista: PNG_1X1 })).status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Finalizado');
 
     const finalizaciones = await HistorialAuditoria.countDocuments({ accion: 'FINALIZAR_CONTRATO', 'detalles.contrato_id': new mongoose.Types.ObjectId(id) });
@@ -539,9 +575,10 @@ describe('Filtrado por rol y cadena de firmas', () => {
     expect(rechazada.observacion_rechazo).toBe('Falta devolver el equipo');
     expect(rechazada.fecha).toBeTruthy();
 
-    const pendiente = contrato.trazabilidad.find(t => t.estado === 'Pendiente');
-    expect(pendiente).toBeDefined();
-    expect(pendiente.area).toBe('Area Dos');
+    // El casillero que seguía pendiente en la otra área se cancela al rechazar
+    const cancelado = contrato.trazabilidad.find(t => t.area === 'Area Dos');
+    expect(cancelado).toBeDefined();
+    expect(cancelado.estado).toBe('Cancelado');
   });
 
   test('la cadena de firmas completa se recupera con área, estado y fecha', async () => {
@@ -551,7 +588,19 @@ describe('Filtrado por rol y cadena de firmas', () => {
     const segunda = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR2}`)
       .send({ contratoId: idCadena, accion: 'Aprobar', firma_base64: PNG_1X1 });
     expect(segunda.status).toBe(200);
+    expect((await Contrato.findById(idCadena)).estado).toBe('Pendiente de Firma del Contratista');
+    // El contratista firma para cerrar el trámite
+    expect((await request(app).put(`/api/contratos/${idCadena}/firma-contratista`).set('Authorization', `Bearer ${tokenPropio}`).send({ firma_contratista: PNG_1X1 })).status).toBe(200);
     expect((await Contrato.findById(idCadena)).estado).toBe('Finalizado');
+
+    // Las imágenes de firma de las áreas quedan en el servidor: el detalle las devuelve,
+    // los listados no (para no inflar la respuesta)
+    const detalle = await request(app).get(`/api/contratos/${idCadena}`).set('Authorization', `Bearer ${tokenPropio}`);
+    expect(detalle.status).toBe(200);
+    const firmadas = detalle.body.trazabilidad.filter(t => t.estado === 'Aprobado');
+    expect(firmadas.length).toBeGreaterThanOrEqual(2);
+    firmadas.forEach(t => expect(t.firma_imagen).toBeTruthy());
+    expect(detalle.body.contrato.firma_contratista).toBeTruthy();
 
     const res = await request(app).get('/api/contratos/mis-solicitudes').set('Authorization', `Bearer ${tokenPropio}`);
     const contrato = res.body.find(c => String(c._id) === String(idCadena));
@@ -627,13 +676,14 @@ describe('Datos del formato y firma del contratista (T9)', () => {
     expect(res.status).toBe(400);
   });
 
-  test('guarda la firma del contratista con su hash y se devuelve al consultar', async () => {
+  test('la firma del contratista no se acepta mientras las áreas no hayan firmado (409)', async () => {
     const res = await request(app).put(`/api/contratos/${id}/firma-contratista`).set('Authorization', `Bearer ${tokenC}`).send({ firma_contratista: PNG_1X1 });
-    expect(res.status).toBe(200);
-    expect(res.body.contrato.hash_firma_contratista).toMatch(/^[a-f0-9]{64}$/);
+    expect(res.status).toBe(409);
+    expect(res.body.mensaje).toMatch(/todas las dependencias/i);
 
     const det = await request(app).get(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`);
-    expect(det.body.contrato.firma_contratista).toBeTruthy();
+    expect(det.body.contrato.firma_contratista).toBeFalsy();
+    expect(det.body.contrato.estado).toBe('Borrador');
   });
 
   test('el supervisor puede editar datos del formato pero NO firmar (403)', async () => {
@@ -717,5 +767,308 @@ describe('Cambio de contraseña obligatorio (T14)', () => {
     const res = await login(u.correo_institucional);
     expect(res.status).toBe(200);
     expect(res.body.debe_cambiar_password).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Brechas del flujo multi-rol (escenarios E2E con todos los responsables)
+// ---------------------------------------------------------------------------
+describe('Flujo multi-área: brechas cerradas', () => {
+  let tokenC, tokenS, tokenRA, tokenRB, tesoreria, biblioteca, almacen, depSupervision, respA, respB, id;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+  const firmar = (token, extra = {}) => request(app).post('/api/firmas/procesar').set(auth(token))
+    .send({ contratoId: id, accion: 'Aprobar', firma_base64: PNG_1X1, ...extra });
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    respA = await Usuario.create({ nombre_completo: 'Resp Gap A', correo_institucional: 'resp.gap.a@institucion.edu.co', password_hash: hash, rol: 'ResponsableArea' });
+    respB = await Usuario.create({ nombre_completo: 'Resp Gap B', correo_institucional: 'resp.gap.b@institucion.edu.co', password_hash: hash, rol: 'ResponsableArea' });
+    // respA responde por DOS dependencias; respB por una
+    tesoreria = await DependenciaArea.create({ nombre_dependencia: 'Tesoreria Gap', activo: true, responsable_id: respA._id, responsables_ids: [respA._id] });
+    biblioteca = await DependenciaArea.create({ nombre_dependencia: 'Biblioteca Gap', activo: true, responsable_id: respA._id, responsables_ids: [respA._id] });
+    almacen = await DependenciaArea.create({ nombre_dependencia: 'Almacen Gap', activo: true, responsable_id: respB._id, responsables_ids: [respB._id] });
+    await Usuario.updateOne({ _id: respA._id }, { $set: { dependencia_id: tesoreria._id } });
+    await Usuario.updateOne({ _id: respB._id }, { $set: { dependencia_id: almacen._id } });
+    // Dependencia propia del supervisor (fila 14): solo la "firma" un Supervisor
+    depSupervision = await DependenciaArea.create({ nombre_dependencia: 'Supervisor Test - Supervision', activo: true, responsable_id: supervisor._id, responsables_ids: [supervisor._id] });
+
+    // Contratista propio: otro bloque cambia la contraseña del contratista compartido
+    const contGap = await Usuario.create({ nombre_completo: 'Cont Gap', correo_institucional: 'cont.gap@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(contGap.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    tokenRA = (await login(respA.correo_institucional)).body.token;
+    tokenRB = (await login(respB.correo_institucional)).body.token;
+
+    const res = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-GAP-1', telefono: '3000000000', dependencia: almacen._id.toString(),
+      bienes: [{ descripcion: 'Portatil', codigo_inventario: 'INV-GAP-1' }]
+    });
+    expect(res.status).toBe(201);
+    id = res.body.contrato._id;
+  });
+
+  afterAll(async () => {
+    // No alterar otros bloques: estas dependencias coinciden con filas del formato
+    await DependenciaArea.updateMany(
+      { _id: { $in: [tesoreria._id, biblioteca._id, almacen._id, depSupervision._id] } },
+      { $set: { activo: false } }
+    );
+  });
+
+  test('devolver sin observación no se permite (400)', async () => {
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: false, observaciones_supervisor: '  ' });
+    expect(res.status).toBe(400);
+    expect((await Contrato.findById(id)).estado).toBe('Borrador');
+  });
+
+  test('aprobar con un área sin Responsable de Área activo da 409 indicando cuál', async () => {
+    const sinResp = await DependenciaArea.create({ nombre_dependencia: 'Contabilidad Gap', activo: true });
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true });
+    expect(res.status).toBe(409);
+    expect(res.body.mensaje).toMatch(/Contabilidad Gap/);
+    expect((await Contrato.findById(id)).estado).toBe('Borrador');
+    expect(await TrazabilidadFirma.countDocuments({ contrato_id: id })).toBe(0);
+    await DependenciaArea.updateOne({ _id: sinResp._id }, { $set: { activo: false } });
+  });
+
+  test('la dependencia propia del supervisor (fila 14) no abre un casillero imposible de firmar', async () => {
+    const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
+      plantilla_tipo: 'PERSONALIZADA',
+      filas: [{ id_fila: 14, dependencia_id: depSupervision._id.toString(), aplica: true, responsables: [supervisor._id.toString()] }]
+    });
+    expect(plantilla.status).toBe(200);
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true });
+    expect(res.status).toBe(200);
+    const areas = (await TrazabilidadFirma.find({ contrato_id: id })).map((t) => String(t.area_id));
+    expect(areas).not.toContain(String(depSupervision._id));
+    expect(areas.sort()).toEqual([tesoreria._id, biblioteca._id, almacen._id].map(String).sort());
+  });
+
+  test('el contratista no puede firmar mientras faltan firmas de áreas (409)', async () => {
+    const res = await request(app).put(`/api/contratos/${id}/firma-contratista`).set(auth(tokenC)).send({ firma_contratista: PNG_1X1 });
+    expect(res.status).toBe(409);
+  });
+
+  test('un responsable no puede firmar el casillero de otra área indicando dependencia_id (403)', async () => {
+    const res = await firmar(tokenRB, { dependencia_id: tesoreria._id.toString() });
+    expect(res.status).toBe(403);
+    expect((await TrazabilidadFirma.findOne({ contrato_id: id, area_id: tesoreria._id })).estado).toBe('Pendiente');
+  });
+
+  test('el responsable de área ve la trazabilidad del contrato que firma', async () => {
+    const res = await request(app).get(`/api/contratos/${id}`).set(auth(tokenRB));
+    expect(res.status).toBe(200);
+    expect(res.body.trazabilidad).toHaveLength(3);
+
+    // Sin la plantilla el certificado no puede ubicar la firma en su fila (antes respondía 403)
+    const plantilla = await request(app).get(`/api/contratos/${id}/plantilla`).set(auth(tokenRB));
+    expect(plantilla.status).toBe(200);
+    const fila = plantilla.body.filas.find((f) => String(f.dependencia_id) === String(almacen._id));
+    expect(fila && fila.aplica).toBe(true);
+  });
+
+  test('un responsable con dos dependencias firma ambas sin indicar cuál; con la última pasa al contratista', async () => {
+    expect((await firmar(tokenRA)).status).toBe(200);
+    expect((await firmar(tokenRA)).status).toBe(200);
+    expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firmas');
+    expect((await firmar(tokenRB)).status).toBe(200);
+    expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firma del Contratista');
+    expect((await firmar(tokenRA)).status).toBe(409);
+  });
+
+  test('el contratista cierra; su supervisor descarga el PDF y la firma del contratista se verifica públicamente', async () => {
+    const firma = await request(app).put(`/api/contratos/${id}/firma-contratista`).set(auth(tokenC)).send({ firma_contratista: PNG_1X1 });
+    expect(firma.status).toBe(200);
+    expect(firma.body.contrato.estado).toBe('Finalizado');
+
+    const pdf = await request(app).get(`/api/contratos/${id}/pdf`).set(auth(tokenS));
+    expect(pdf.status).toBe(200);
+
+    const hash = (await Contrato.findById(id)).hash_firma_contratista;
+    const verif = await request(app).get(`/api/firmas/verificar/${hash}`);
+    expect(verif.status).toBe(200);
+    expect(verif.body.valido).toBe(true);
+    expect(verif.body.area).toBe('Contratista');
+
+    const otroSupervisor = await Usuario.create({ nombre_completo: 'Sup Ajeno Gap', correo_institucional: 'sup.ajeno.gap@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'Supervisor' });
+    const tokenOtro = (await login(otroSupervisor.correo_institucional)).body.token;
+    expect((await request(app).get(`/api/contratos/${id}/pdf`).set(auth(tokenOtro))).status).toBe(403);
+  });
+
+  test('crear un usuario con una dependencia inexistente no deja el usuario creado (404)', async () => {
+    const res = await request(app).post('/api/usuarios').set(auth(tokenS)).send({
+      nombre_completo: 'Resp Huerfano', correo_institucional: 'huerfano.gap@institucion.edu.co', password: PASS,
+      rol: 'ResponsableArea', dependencia_id: '507f1f77bcf86cd799439099'
+    });
+    expect(res.status).toBe(404);
+    expect(await Usuario.exists({ correo_institucional: 'huerfano.gap@institucion.edu.co' })).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Edición de usuarios: lo editado queda en el servidor (supervisores / contratistas)
+// ---------------------------------------------------------------------------
+describe('Edición y desactivación de usuarios persistidas en el servidor', () => {
+  let tokenA, tokenS, depUno, depDos, supEditable;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    tokenA = (await login(admin.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    depUno = await DependenciaArea.create({ nombre_dependencia: 'Edicion Uno PRUEBA', activo: true });
+    depDos = await DependenciaArea.create({ nombre_dependencia: 'Edicion Dos PRUEBA', activo: true });
+    const res = await request(app).post('/api/usuarios').set(auth(tokenA)).send({
+      nombre_completo: 'Sup Editable', correo_institucional: 'sup.editable@institucion.edu.co',
+      password: PASS, rol: 'Supervisor', documento: '1095999001', dependencia_id: depUno._id.toString()
+    });
+    expect(res.status).toBe(201);
+    supEditable = await Usuario.findOne({ correo_institucional: 'sup.editable@institucion.edu.co' });
+    expect(supEditable.documento).toBe('1095999001');
+  });
+
+  afterAll(async () => {
+    await DependenciaArea.updateMany({ _id: { $in: [depUno._id, depDos._id] } }, { $set: { activo: false } });
+  });
+
+  test('editar documento, teléfono y dependencia persiste y cambia de dependencia', async () => {
+    const res = await request(app).put(`/api/usuarios/${supEditable._id}`).set(auth(tokenA)).send({
+      nombre_completo: 'Sup Editado', documento: '1095999002', telefono: '3001112233',
+      dependencia_id: depDos._id.toString()
+    });
+    expect(res.status).toBe(200);
+
+    const guardado = await Usuario.findById(supEditable._id);
+    expect(guardado.nombre_completo).toBe('Sup Editado');
+    expect(guardado.documento).toBe('1095999002');
+    expect(guardado.telefono).toBe('3001112233');
+    expect(String(guardado.dependencia_id)).toBe(String(depDos._id));
+
+    // Deja de ser responsable de la dependencia anterior y queda en la nueva
+    const uno = await DependenciaArea.findById(depUno._id);
+    const dos = await DependenciaArea.findById(depDos._id);
+    expect(uno.responsables_ids.map(String)).not.toContain(String(supEditable._id));
+    expect(String(uno.responsable_id || '')).not.toBe(String(supEditable._id));
+    expect(dos.responsables_ids.map(String)).toContain(String(supEditable._id));
+  });
+
+  test('una dependencia enviada como objeto {label, value} se rechaza (400) sin cambiar nada', async () => {
+    const res = await request(app).put(`/api/usuarios/${supEditable._id}`).set(auth(tokenA)).send({
+      dependencia_id: { label: 'OTRO', value: depUno._id.toString() }
+    });
+    expect(res.status).toBe(400);
+    expect(String((await Usuario.findById(supEditable._id)).dependencia_id)).toBe(String(depDos._id));
+  });
+
+  test('el supervisor desactiva a su propio contratista, pero no a usuarios ajenos (403)', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const propio = await Usuario.create({ nombre_completo: 'Cont Propio Ed', correo_institucional: 'cont.propio.ed@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    const ajeno = await Usuario.create({ nombre_completo: 'Cont Ajeno Ed', correo_institucional: 'cont.ajeno.ed@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supEditable._id });
+
+    const ok = await request(app).patch(`/api/usuarios/estado/${propio._id}`).set(auth(tokenS)).send({ activo: false });
+    expect(ok.status).toBe(200);
+    expect((await Usuario.findById(propio._id)).activo).toBe(false);
+
+    const ajenoRes = await request(app).patch(`/api/usuarios/estado/${ajeno._id}`).set(auth(tokenS)).send({ activo: false });
+    expect(ajenoRes.status).toBe(403);
+    const supRes = await request(app).patch(`/api/usuarios/estado/${supEditable._id}`).set(auth(tokenS)).send({ activo: false });
+    expect(supRes.status).toBe(403);
+    expect((await Usuario.findById(ajeno._id)).activo).not.toBe(false);
+  });
+});
+
+describe('Edición de correo y contraseña de un usuario', () => {
+  let tokenA, usuarioEd;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    tokenA = (await login(admin.correo_institucional)).body.token;
+    usuarioEd = await Usuario.create({ nombre_completo: 'Cont Correo Ed', correo_institucional: 'cont.correo.ed@empresa.edu', password_hash: await bcrypt.hash(PASS, 8), rol: 'Contratista', supervisor_id: supervisor._id, password_changed_at: new Date(Date.now() - 60000) });
+  });
+
+  test('el correo editado se guarda; uno inválido o duplicado se rechaza (400)', async () => {
+    const ok = await request(app).put(`/api/usuarios/${usuarioEd._id}`).set(auth(tokenA)).send({ correo_institucional: 'Nuevo.Correo.Ed@Empresa.edu' });
+    expect(ok.status).toBe(200);
+    expect((await Usuario.findById(usuarioEd._id)).correo_institucional).toBe('nuevo.correo.ed@empresa.edu');
+
+    expect((await request(app).put(`/api/usuarios/${usuarioEd._id}`).set(auth(tokenA)).send({ correo_institucional: 'no-es-correo' })).status).toBe(400);
+    expect((await request(app).put(`/api/usuarios/${usuarioEd._id}`).set(auth(tokenA)).send({ correo_institucional: admin.correo_institucional })).status).toBe(400);
+  });
+
+  test('la nueva contraseña se guarda, cumple la política y obliga a cambiarla al ingresar', async () => {
+    const debil = await request(app).put(`/api/usuarios/${usuarioEd._id}`).set(auth(tokenA)).send({ password: 'corta' });
+    expect(debil.status).toBe(400);
+
+    const res = await request(app).put(`/api/usuarios/${usuarioEd._id}`).set(auth(tokenA)).send({ password: 'ClaveNueva456!' });
+    expect(res.status).toBe(200);
+    const ingreso = await login('nuevo.correo.ed@empresa.edu', 'ClaveNueva456!');
+    expect(ingreso.status).toBe(200);
+    expect(ingreso.body.debe_cambiar_password).toBe(true);
+    expect((await login('nuevo.correo.ed@empresa.edu', PASS)).status).toBe(401);
+  });
+
+  test('la propia contraseña no se cambia por esta ruta (400)', async () => {
+    const res = await request(app).put(`/api/usuarios/${admin._id}`).set(auth(tokenA)).send({ password: 'OtraClave789!' });
+    expect(res.status).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Documento (cédula) único e inicio de sesión con correo o documento
+// ---------------------------------------------------------------------------
+describe('Documento único e inicio de sesión por documento', () => {
+  let tokenA;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+  const crear = (datos) => request(app).post('/api/usuarios').set(auth(tokenA)).send({ password: PASS, rol: 'Supervisor', ...datos });
+
+  beforeAll(async () => {
+    tokenA = (await login(admin.correo_institucional)).body.token;
+    await Usuario.syncIndexes();
+  });
+
+  test('se guarda normalizado y permite iniciar sesión con el documento (con o sin puntos)', async () => {
+    const res = await crear({ nombre_completo: 'Sup Doc', correo_institucional: 'sup.doc@institucion.edu.co', documento: '1.095.777.001' });
+    expect(res.status).toBe(201);
+    expect((await Usuario.findOne({ correo_institucional: 'sup.doc@institucion.edu.co' })).documento).toBe('1095777001');
+
+    const porDocumento = await login('1095777001');
+    expect(porDocumento.status).toBe(200);
+    expect(porDocumento.body.usuario.correo).toBe('sup.doc@institucion.edu.co');
+    expect(porDocumento.body.usuario.documento).toBe('1095777001');
+    expect((await login('1.095.777.001')).status).toBe(200);
+    expect((await login('1095777001', 'ClaveIncorrecta1!')).status).toBe(401);
+    expect((await login('9999999999')).status).toBe(401);
+  });
+
+  test('no se puede repetir el documento al crear ni al editar (400)', async () => {
+    const repetido = await crear({ nombre_completo: 'Otro', correo_institucional: 'otro.doc@institucion.edu.co', documento: '1095777001' });
+    expect(repetido.status).toBe(400);
+    expect(repetido.body.mensaje).toMatch(/documento/i);
+    expect(await Usuario.exists({ correo_institucional: 'otro.doc@institucion.edu.co' })).toBeNull();
+
+    const segundo = await crear({ nombre_completo: 'Sup Doc Dos', correo_institucional: 'sup.doc2@institucion.edu.co', documento: '1095777002' });
+    expect(segundo.status).toBe(201);
+    const u2 = await Usuario.findOne({ correo_institucional: 'sup.doc2@institucion.edu.co' });
+    const edit = await request(app).put(`/api/usuarios/${u2._id}`).set(auth(tokenA)).send({ documento: '1095 777 001' });
+    expect(edit.status).toBe(400);
+    expect((await Usuario.findById(u2._id)).documento).toBe('1095777002');
+  });
+
+  test('el índice único de MongoDB también impide duplicados escritos directamente', async () => {
+    await expect(Usuario.create({ nombre_completo: 'Directo', correo_institucional: 'directo.doc@institucion.edu.co', password_hash: 'x', rol: 'Contratista', documento: '1095777002' }))
+      .rejects.toMatchObject({ code: 11000 });
+  });
+
+  test('documento con formato inválido u objeto se rechaza (400)', async () => {
+    expect((await crear({ nombre_completo: 'Mal', correo_institucional: 'mal.doc@institucion.edu.co', documento: '12' })).status).toBe(400);
+    expect((await crear({ nombre_completo: 'Mal2', correo_institucional: 'mal2.doc@institucion.edu.co', documento: { $ne: null } })).status).toBe(400);
+    expect((await request(app).post('/api/auth/login').send({ correo_institucional: { $ne: null }, password: PASS })).status).toBe(400);
+  });
+
+  test('varios usuarios sin documento no chocan entre sí, y quitarlo lo deja ausente', async () => {
+    expect((await crear({ nombre_completo: 'Sin Doc 1', correo_institucional: 'sin.doc1@institucion.edu.co' })).status).toBe(201);
+    expect((await crear({ nombre_completo: 'Sin Doc 2', correo_institucional: 'sin.doc2@institucion.edu.co' })).status).toBe(201);
+    const u2 = await Usuario.findOne({ correo_institucional: 'sup.doc2@institucion.edu.co' });
+    expect((await request(app).put(`/api/usuarios/${u2._id}`).set(auth(tokenA)).send({ documento: '' })).status).toBe(200);
+    expect((await Usuario.findById(u2._id)).documento).toBeUndefined();
   });
 });

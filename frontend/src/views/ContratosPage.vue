@@ -56,8 +56,8 @@
           <q-td :props="props">
             <q-badge
               class="q-px-sm"
-              :color="badgeColor(props.row.estado)"
-              :text-color="badgeText(props.row.estado)"
+              :color="colorEstado(props.row.estado)"
+              :text-color="textColorEstado(props.row.estado)"
               >{{ etiquetaEstado(props.row.estado) }}</q-badge
             >
           </q-td>
@@ -263,7 +263,7 @@ import { useQuasar } from 'quasar'
 import api from '../services/api'
 import FirmaPdfPreview from '../components/FirmaPdfPreview.vue'
 import { useAuthStore } from '../stores/authStore'
-import { etiquetaEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -387,38 +387,6 @@ async function guardar() {
     $q.notify({ type: 'negative', message: error.mensaje || 'No se pudo crear la solicitud.' })
   } finally {
     procesando.value = false
-  }
-}
-
-function badgeColor(estado) {
-  switch (estado) {
-    case 'Finalizado':
-    case 'Aprobado':
-      return 'green-1'
-    case 'Rechazado':
-      return 'red-1'
-    case 'En revisión':
-    case 'Pendiente de Firmas':
-    case 'EnProceso':
-      return 'light-blue-1'
-    default:
-      return 'grey-3'
-  }
-}
-
-function badgeText(estado) {
-  switch (estado) {
-    case 'Finalizado':
-    case 'Aprobado':
-      return 'green-9'
-    case 'Rechazado':
-      return 'red-9'
-    case 'En revisión':
-    case 'Pendiente de Firmas':
-    case 'EnProceso':
-      return 'light-blue-9'
-    default:
-      return 'grey-8'
   }
 }
 

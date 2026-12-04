@@ -6,6 +6,7 @@ const normalizarRol = require('../utils/normalizarRol');
 const { registrar } = require('../services/auditoriaService');
 const { ROLES_CREABLES_POR_ROL } = require('../middlewares/authMiddleware');
 const validarPassword = require('../utils/validarPassword');
+const { validarDocumento } = require('../utils/documento');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 
@@ -51,6 +52,7 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         dependencia_id,
         telefono,
         cargo,
+        documento,
         apoyo_supervision_id
     } = req.body;
 
@@ -68,6 +70,14 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         throw new AppError('El correo institucional ya está registrado.', 400);
     }
 
+    // Documento (cédula) único e irrepetible. Opcional para no romper integraciones antiguas.
+    const documentoNormalizado = documento !== undefined && documento !== null && String(documento).trim() !== ''
+        ? validarDocumento(documento)
+        : undefined;
+    if (documentoNormalizado && await Usuario.exists({ documento: documentoNormalizado })) {
+        throw new AppError('Ya existe un usuario registrado con ese número de documento.', 400);
+    }
+
     const password_hash = await hashPassword(password);
 
     const creadorId = usuarioIdActual(req);
@@ -75,6 +85,18 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
 
     if (apoyo_supervision_id && !mongoose.isValidObjectId(apoyo_supervision_id)) {
         throw new AppError('El apoyo de supervisión indicado no es válido.', 400);
+    }
+
+    // La dependencia se valida ANTES de guardar: antes el usuario quedaba creado aunque se respondiera 404
+    let dependencia = null;
+    if (dependencia_id) {
+        if (!mongoose.isValidObjectId(dependencia_id)) {
+            throw new AppError('La dependencia indicada no es válida.', 400);
+        }
+        dependencia = await DependenciaArea.findById(dependencia_id);
+        if (!dependencia) {
+            throw new AppError('La dependencia indicada no existe.', 404);
+        }
     }
 
     const nuevoUsuario = new Usuario({
@@ -86,17 +108,14 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         supervisor_id,
         apoyo_supervision_id: apoyo_supervision_id || null,
         telefono,
-        cargo
+        cargo,
+        documento: documentoNormalizado
     });
 
     await nuevoUsuario.save();
 
     // Si se asignó una dependencia, el usuario queda como responsable de ella
-    if (dependencia_id) {
-        const dependencia = await DependenciaArea.findById(dependencia_id);
-        if (!dependencia) {
-            throw new AppError('La dependencia indicada no existe.', 404);
-        }
+    if (dependencia) {
         const ids = (dependencia.responsables_ids || []).map((id) => String(id));
         if (!ids.includes(String(nuevoUsuario._id))) {
             dependencia.responsables_ids = [...dependencia.responsables_ids, nuevoUsuario._id];
@@ -231,6 +250,9 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         nombre_completo,
         telefono,
         cargo,
+        documento,
+        correo_institucional,
+        password,
         dependencia_id,
         rol,
         apoyo_supervision_id,
@@ -252,14 +274,61 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     if (nombre_completo !== undefined) usuario.nombre_completo = nombre_completo;
     if (telefono !== undefined) usuario.telefono = telefono;
     if (cargo !== undefined) usuario.cargo = cargo;
-    if (dependencia_id !== undefined) {
-        usuario.dependencia_id = dependencia_id || null;
-        // Al asignar una dependencia al responsable, se agrega a la lista de responsables
-        if (dependencia_id) {
-            const dependencia = await DependenciaArea.findById(dependencia_id);
-            if (!dependencia) {
-                throw new AppError('La dependencia indicada no existe.', 404);
+    let dependenciaALiberar = null;
+    // Correo: formato válido y sin duplicados (antes el formulario lo mostraba editable pero se ignoraba)
+    if (correo_institucional !== undefined && correo_institucional !== usuario.correo_institucional) {
+        const correo = typeof correo_institucional === 'string' ? correo_institucional.trim().toLowerCase() : '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+            throw new AppError('Correo institucional inválido.', 400);
+        }
+        if (await Usuario.exists({ correo_institucional: correo, _id: { $ne: usuario._id } })) {
+            throw new AppError('El correo institucional ya está registrado.', 400);
+        }
+        usuario.correo_institucional = correo;
+    }
+
+    // Nueva contraseña asignada por el Administrador o el Supervisor del usuario: misma política que al
+    // crear y se exige cambiarla al ingresar. La propia se cambia en /auth/cambiar-password (pide la actual).
+    if (typeof password === 'string' && password.length > 0) {
+        if (esPropio) {
+            throw new AppError('Para cambiar su propia contraseña use la opción "Cambiar contraseña".', 400);
+        }
+        const politica = validarPassword(password);
+        if (!politica.valida) {
+            throw new AppError(politica.mensaje, 400);
+        }
+        usuario.password_hash = await hashPassword(password);
+        usuario.password_changed_at = null;
+    }
+
+    if (documento !== undefined) {
+        if (documento === null || String(documento).trim() === '') {
+            usuario.documento = undefined; // sin documento: campo ausente (no choca con el índice único)
+        } else {
+            const nuevoDocumento = validarDocumento(documento);
+            if (nuevoDocumento !== usuario.documento
+                && await Usuario.exists({ documento: nuevoDocumento, _id: { $ne: usuario._id } })) {
+                throw new AppError('Ya existe un usuario registrado con ese número de documento.', 400);
             }
+            usuario.documento = nuevoDocumento;
+        }
+    }
+    if (dependencia_id !== undefined) {
+        // Debe ser un id (antes un objeto {label, value} del formulario llegaba tal cual)
+        if (dependencia_id && (typeof dependencia_id !== 'string' || !mongoose.isValidObjectId(dependencia_id))) {
+            throw new AppError('La dependencia indicada no es válida.', 400);
+        }
+        const anterior = usuario.dependencia_id ? String(usuario.dependencia_id) : null;
+        const nueva = dependencia_id ? String(dependencia_id) : null;
+        const dependencia = nueva ? await DependenciaArea.findById(nueva) : null;
+        if (nueva && !dependencia) {
+            throw new AppError('La dependencia indicada no existe.', 404);
+        }
+        // Al cambiar de dependencia deja de ser responsable de la anterior (tras guardar)
+        if (anterior && anterior !== nueva) dependenciaALiberar = anterior;
+        usuario.dependencia_id = nueva;
+        // Al asignar una dependencia al responsable, se agrega a la lista de responsables
+        if (dependencia) {
             const ids = (dependencia.responsables_ids || []).map((id) => String(id));
             if (!ids.includes(String(usuario._id))) {
                 dependencia.responsables_ids = [...dependencia.responsables_ids, usuario._id];
@@ -293,6 +362,14 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
 
     await usuario.save();
 
+    if (dependenciaALiberar) {
+        await DependenciaArea.updateOne({ _id: dependenciaALiberar }, { $pull: { responsables_ids: usuario._id } });
+        await DependenciaArea.updateOne(
+            { _id: dependenciaALiberar, responsable_id: usuario._id },
+            { $set: { responsable_id: null } }
+        );
+    }
+
     // Si es Supervisor y se quedó sin dependencia, se le asigna una propia
     if (usuario.rol === 'Supervisor') {
         await asegurarDependenciaPropia(usuario);
@@ -308,7 +385,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     res.status(200).json({ mensaje: 'Usuario actualizado exitosamente.', usuario });
 });
 
-// Flujo 7: Habilitar/deshabilitar cuenta en tiempo real (Admin)
+// Flujo 7: Habilitar/deshabilitar cuenta en tiempo real (Admin; Supervisor sobre sus propios usuarios)
 exports.cambiarEstadoUsuario = asyncHandler(async (req, res) => {
     const { id } = req.params;
     const { activo } = req.body;
@@ -324,6 +401,14 @@ exports.cambiarEstadoUsuario = asyncHandler(async (req, res) => {
 
     if (String(usuario._id) === String(usuarioIdActual(req))) {
         throw new AppError('No puedes deshabilitar tu propia cuenta.', 400);
+    }
+
+    // El Supervisor solo gestiona las cuentas que él creó (contratistas y responsables de área)
+    if (req.usuario.rol === 'Supervisor') {
+        const esSuyo = String(usuario.supervisor_id) === String(usuarioIdActual(req));
+        if (!esSuyo || !['Contratista', 'ResponsableArea'].includes(usuario.rol)) {
+            throw new AppError('Acceso denegado. Este usuario no te pertenece.', 403);
+        }
     }
 
     usuario.activo = !!activo;

@@ -11,7 +11,8 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
       const resp = await api.get('/usuarios?rol=Supervisor')
       const lista = Array.isArray(resp.data) ? resp.data : resp.data?.usuarios || []
       if (Array.isArray(lista)) {
-        const desdeAtlas = lista.map((u, idx) => ({
+        // Los desactivados no se listan (la cuenta se conserva para sus contratos)
+        const desdeAtlas = lista.filter((u) => u.activo !== false).map((u, idx) => ({
           _id: (u._id || u.id || `sup_${idx}`).toString(),
           id: (u._id || u.id || `sup_${idx}`).toString(),
           documento: u.documento || '',
@@ -52,8 +53,7 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
         documento: nuevo.documento,
         telefono: nuevo.telefono,
         cargo: nuevo.cargo || 'Coordinador de Contratos',
-        dependencia: nuevo.dependencia_nombre || nuevo.dependencia,
-        dependencia_id: nuevo.dependencia_id || nuevo.dependencia || null,
+        dependencia_id: nuevo.dependencia_id || null,
         apoyo_supervision_id: nuevo.apoyo_supervision_id || null,
         password: nuevo.password,
         rol: 'Supervisor',
@@ -65,37 +65,29 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
     }
   }
 
-  async function editar(index, datos) {
-    if (index !== -1 && index < supervisores.value.length) {
-      supervisores.value[index] = { ...datos }
-      try {
-        const idParaApi = datos._id || datos.id
-        if (idParaApi && idParaApi.length === 24) {
-          await api.put(`/usuarios/${idParaApi}`, {
-            nombre_completo: datos.nombre,
-            telefono: datos.telefono,
-            cargo: datos.cargo,
-            dependencia: datos.dependencia_nombre || datos.dependencia,
-            dependencia_id: datos.dependencia_id || datos.dependencia || null,
-            apoyo_supervision_id: datos.apoyo_supervision_id || null,
-          })
-        }
-      } catch (err) {
-        console.warn('Actualización de supervisor en Atlas falló, guardado local:', err.message)
-      }
-    }
+  // Guarda en el servidor y luego recarga desde él: la tabla solo muestra lo que quedó guardado
+  async function editar(datos) {
+    const id = datos._id || datos.id
+    if (!id) throw new Error('No se pudo identificar el supervisor a actualizar.')
+    await api.put(`/usuarios/${id}`, {
+      nombre_completo: datos.nombre,
+      documento: datos.documento,
+      correo_institucional: datos.correo,
+      telefono: datos.telefono,
+      // Solo si se escribió una nueva contraseña
+      ...(datos.password ? { password: datos.password } : {}),
+      cargo: datos.cargo,
+      dependencia_id: datos.dependencia_id || null,
+      apoyo_supervision_id: datos.apoyo_supervision_id || null,
+    })
+    await cargarSupervisores()
   }
 
-  async function eliminar(documento) {
-    const sup = supervisores.value.find((item) => item.documento === documento)
-    supervisores.value = supervisores.value.filter((s) => s.documento !== documento)
-
-    try {
-      const idParaBorrar = sup?._id || sup?.id || documento
-      await api.delete(`/usuarios/${idParaBorrar}`)
-    } catch (err) {
-      console.error('Error al eliminar supervisor en Atlas:', err)
-    }
+  // Desactiva la cuenta (no la borra) y recarga la lista desde el servidor
+  async function desactivar(id) {
+    if (!id) throw new Error('No se pudo identificar el supervisor.')
+    await api.patch(`/usuarios/estado/${id}`, { activo: false })
+    await cargarSupervisores()
   }
 
   return {
@@ -104,6 +96,6 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
     cargarSupervisores,
     agregar,
     editar,
-    eliminar,
+    desactivar,
   }
 })

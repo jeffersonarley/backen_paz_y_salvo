@@ -5,9 +5,8 @@ const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const Usuario = require('../models/Usuario');
 const BienEntregado = require('../models/BienEntregado');
 const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
-const { generarPdf } = require('../services/pdfService');
 const { registrar } = require('../services/auditoriaService');
-const { decodificarFirma } = require('../utils/firma');
+const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/firma');
 const { generarHashFirma, hashCoincide } = require('../utils/firmaHash');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
@@ -84,7 +83,10 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
             ]
         };
 
-    const traz = await TrazabilidadFirma.findOne(filtroCasillero);
+    // Primero el casillero aún Pendiente: un responsable con varias dependencias firma una
+    // tras otra sin indicar cuál (antes se tomaba el ya firmado y respondía "ya realizó su acción").
+    const traz = await TrazabilidadFirma.findOne({ ...filtroCasillero, estado: 'Pendiente' })
+        || await TrazabilidadFirma.findOne(filtroCasillero);
     if (!traz) {
         if (idsDependencias.length === 0) {
             // Se informa quiénes están autorizados a firmar en este contrato
@@ -114,6 +116,14 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
 
     // Si el casillero tiene firmantes autorizados, solo ellos pueden firmar
     const autorizados = (traz.firmantes_autorizados || []).map((id) => String(id));
+
+    // Al indicar dependencia_id el casillero debe ser del usuario: de una de sus dependencias
+    // o con él entre los firmantes autorizados (evita firmar el casillero de otra área).
+    const esSuCasillero = idsDependencias.map(String).includes(String(areaId))
+        || autorizados.includes(String(usuarioId));
+    if (!esSuCasillero) {
+        throw new AppError('Acceso denegado. Este casillero de firma no corresponde a su área.', 403);
+    }
     if (autorizados.length > 0 && !autorizados.includes(String(usuarioId))) {
         const usuarios = await Usuario.find({ _id: { $in: autorizados } }).select('nombre_completo');
         const nombres = usuarios.map((u) => u.nombre_completo).filter(Boolean);
@@ -156,6 +166,13 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
             { $set: { estado: 'Rechazado' } }
         );
 
+        // Los casilleros que seguían pendientes se cancelan: de lo contrario las demás áreas
+        // los verían en su bandeja como pendientes y al intentar firmar recibirían un 409.
+        await TrazabilidadFirma.updateMany(
+            { contrato_id: contrato._id, estado: 'Pendiente' },
+            { $set: { estado: 'Cancelado' } }
+        );
+
         const correo = await enviarCorreo({
             to: contrato.correo_contratista,
             subject: `Paz y Salvo Rechazado - Contrato ${contrato.numero_contrato}`,
@@ -180,7 +197,8 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
 
     // ---------------- APROBACIÓN ----------------
     // La imagen de firma se valida ANTES de cambiar cualquier estado (formato PNG/JPEG y tamaño)
-    const firmaImagen = firma_base64 ? decodificarFirma(firma_base64) : null;
+    // y se conserva en el servidor para mostrarla en el certificado.
+    const firmaImagen = firma_base64 ? decodificarFirma(firma_base64).toString('base64') : null;
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
     const fechaFirma = new Date();
@@ -195,7 +213,7 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
     // Cambio atómico: si dos peticiones llegan a la vez, solo una aprueba el casillero
     const aprobada = await TrazabilidadFirma.findOneAndUpdate(
         { _id: traz._id, estado: 'Pendiente' },
-        { $set: { estado: 'Aprobado', usuario_id: usuarioId, fecha_firma: fechaFirma, hash_verificacion: hash } },
+        { $set: { estado: 'Aprobado', usuario_id: usuarioId, fecha_firma: fechaFirma, hash_verificacion: hash, firma_imagen: firmaImagen } },
         { returnDocument: 'after' }
     );
     if (!aprobada) {
@@ -209,50 +227,34 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         detalles: { contrato_id: contrato._id, area_id: areaId, hash_verificacion: hash }
     });
 
-    // El contrato solo se finaliza cuando TODAS las firmas están aprobadas
+    // Cuando TODAS las áreas firman, el trámite vuelve al contratista para su firma final.
     const noAprobadas = await TrazabilidadFirma.countDocuments({ contrato_id: contrato._id, estado: { $ne: 'Aprobado' } });
     if (noAprobadas > 0) {
         const pendientes = await TrazabilidadFirma.countDocuments({ contrato_id: contrato._id, estado: 'Pendiente' });
         return res.status(200).json({ mensaje: 'Firma aprobada. Aún quedan firmas pendientes.', pendientes });
     }
 
-    // Transición atómica a Finalizado: si dos áreas firman a la vez, solo UNA genera PDF y correo
-    const finalizado = await Contrato.findOneAndUpdate(
+    // Transición atómica: si dos áreas firman a la vez, solo UNA avanza el estado
+    const pendienteContratista = await Contrato.findOneAndUpdate(
         { _id: contrato._id, estado: 'Pendiente de Firmas' },
-        { $set: { estado: 'Finalizado' } },
+        { $set: { estado: 'Pendiente de Firma del Contratista' } },
         { returnDocument: 'after' }
-    ).populate('dependencia', 'nombre_dependencia');
+    );
 
-    if (!finalizado) {
+    if (!pendienteContratista) {
         return res.status(200).json({ mensaje: 'Firma aprobada.', pendientes: 0 });
     }
 
-    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).populate('area_id', 'nombre_dependencia');
-    const pdf = await generarPdf({ contrato: finalizado, bienes, firmas, firma: firmaImagen });
-
-    const correo = await enviarCorreo({
-        to: finalizado.correo_contratista,
-        subject: `Paz y Salvo Finalizado - Contrato ${finalizado.numero_contrato}`,
-        text: 'Su paz y salvo ha finalizado. Adjunto encontrará el documento.',
-        html: plantillaHtml({
-            titulo: 'Paz y Salvo Finalizado',
-            color: '#2e7d32',
-            cuerpo: `Felicitaciones <strong>${escaparHtml(finalizado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo del contrato <strong>${escaparHtml(finalizado.numero_contrato)}</strong> ha sido <strong>finalizado exitosamente</strong>. Adjunto encontrará el documento en PDF.`
-        }),
-        attachments: [{ filename: `pazysalvo_${finalizado._id}.pdf`, content: pdf, contentType: 'application/pdf' }]
-    });
-
     await registrar({
         usuario_id: usuarioId,
-        accion: 'FINALIZAR_CONTRATO',
+        accion: 'FIRMAS_AREAS_COMPLETADAS',
         entidad_afectada: 'contratos_gccon_f088',
-        detalles: { contrato_id: finalizado._id, correo_enviado: correo.ok }
+        detalles: { contrato_id: contrato._id, estado: 'Pendiente de Firma del Contratista' }
     });
 
     return res.status(200).json({
-        mensaje: 'Contrato finalizado, PDF generado y notificación enviada.',
-        contrato: finalizado,
-        correo_enviado: correo.ok
+        mensaje: 'Todas las áreas firmaron. La solicitud vuelve al contratista para su firma final.',
+        contrato: pendienteContratista
     });
 });
 
@@ -265,7 +267,26 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
     const traz = await TrazabilidadFirma.findOne({ hash_verificacion: hash, estado: 'Aprobado' })
         .populate('area_id', 'nombre_dependencia');
     if (!traz) {
-        return res.status(404).json({ valido: false, mensaje: 'No existe una firma con ese hash.' });
+        // También se verifica la firma del contratista (cierre del paz y salvo)
+        const firmado = await Contrato.findOne({ hash_firma_contratista: hash });
+        if (!firmado || !firmado.firma_contratista) {
+            return res.status(404).json({ valido: false, mensaje: 'No existe una firma con ese hash.' });
+        }
+        const recalculadoContratista = calcularHashFirmaContratista(
+            firmado,
+            Buffer.from(firmado.firma_contratista, 'base64')
+        );
+        const validoContratista = hashCoincide(hash, recalculadoContratista);
+        return res.status(200).json({
+            valido: validoContratista,
+            mensaje: validoContratista
+                ? 'La firma del contratista es auténtica y el contenido no ha sido alterado.'
+                : 'El contenido del contrato cambió después de la firma.',
+            numero_contrato: firmado.numero_contrato,
+            area: 'Contratista',
+            fecha_firma: firmado.updatedAt || null,
+            estado_contrato: firmado.estado
+        });
     }
 
     const contrato = await Contrato.findById(traz.contrato_id);

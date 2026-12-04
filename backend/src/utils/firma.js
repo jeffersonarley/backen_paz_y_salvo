@@ -1,4 +1,6 @@
+const crypto = require('crypto');
 const AppError = require('./AppError');
+const { getHashSecret } = require('../config/env');
 
 const MAX_BYTES = 512 * 1024; // 512 KB
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -30,4 +32,14 @@ const decodificarFirma = (valor) => {
   return buffer;
 };
 
-module.exports = { decodificarFirma, MAX_BYTES };
+// HMAC que ata la firma del contratista a su contrato. Se usa al firmar y en la verificación pública.
+const calcularHashFirmaContratista = (contrato, bufferFirma) =>
+  crypto.createHmac('sha256', getHashSecret())
+    .update(JSON.stringify({
+      contrato: String(contrato._id),
+      numero: contrato.numero_contrato,
+      firma_sha256: crypto.createHash('sha256').update(bufferFirma).digest('hex')
+    }))
+    .digest('hex');
+
+module.exports = { decodificarFirma, calcularHashFirmaContratista, MAX_BYTES };

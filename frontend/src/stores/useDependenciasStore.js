@@ -71,12 +71,8 @@ export const useDependenciasStore = defineStore('dependencias', () => {
       await cargarDependencias()
       return { ok: true }
     } catch (err) {
-      console.warn('Registro de dependencia en fallback local:', err.message)
-      const itemAInsertar = {
-        ...nuevaDependencia,
-        _id: `dep_${Date.now()}`,
-      }
-      dependencias.value.unshift(itemAInsertar)
+      // Sin respaldo local: si el servidor no la guardó, no se muestra como creada
+      console.warn('No se pudo registrar la dependencia:', err.message)
       return { ok: false, mensaje: err.response?.data?.mensaje || err.message }
     }
   }

@@ -13,7 +13,7 @@
         icon="add"
         label="Nueva Solicitud"
         unelevated
-        @click="nuevaSolicitud"
+        @click="router.push({ name: 'nueva-solicitud' })"
       />
     </div>
 
@@ -79,7 +79,7 @@
       <template #body-cell-estado="props">
         <q-td :props="props" class="text-center">
           <div class="column items-center q-gutter-xs">
-            <q-badge :color="obtenerColorEstado(props.row.estado)" class="q-pa-xs text-weight-bold">
+            <q-badge :color="colorEstado(props.row.estado)" class="q-pa-xs text-weight-bold">
               {{ etiquetaEstado(props.row.estado) }}
             </q-badge>
 
@@ -171,32 +171,42 @@
             <q-tooltip>Ver Certificado PDF</q-tooltip>
           </q-btn>
 
-          <q-btn flat round dense color="primary" icon="edit" @click="editarSolicitud(props.row)">
-            <q-tooltip>Editar</q-tooltip>
+          <q-btn
+            v-if="esContratista && props.row.estado === 'Borrador'"
+            flat
+            round
+            dense
+            color="primary"
+            icon="edit"
+            @click="editarSolicitud(props.row)"
+          >
+            <q-tooltip>Editar (solo en Borrador)</q-tooltip>
           </q-btn>
 
-          <!-- Acción de Estado (Reactivar si está Rechazado, Desactivar / Rechazar si está en Revisión/Firmado) -->
+          <!-- Evaluación del Supervisor (manual 5.1) -->
           <q-btn
-            v-if="props.row.estado === 'Rechazado'"
+            v-if="esSupervisor && ESTADOS_EVALUABLES.includes(props.row.estado)"
             flat
             round
             dense
             color="positive"
-            icon="replay"
-            @click="abrirDialogoEstado(props.row, 'En revisión')"
+            icon="task_alt"
+            :loading="evaluandoId === props.row._id"
+            @click="aprobarSolicitud(props.row)"
           >
-            <q-tooltip>Reactivar / Enviar a Revisión</q-tooltip>
+            <q-tooltip>Aprobar y enviar a firma de las dependencias</q-tooltip>
           </q-btn>
           <q-btn
-            v-else
+            v-if="esSupervisor && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
             flat
             round
             dense
             color="negative"
-            icon="block"
-            @click="abrirDialogoEstado(props.row, 'Rechazado')"
+            icon="undo"
+            :loading="evaluandoId === props.row._id"
+            @click="devolverSolicitud(props.row)"
           >
-            <q-tooltip>Desactivar / Rechazar</q-tooltip>
+            <q-tooltip>Devolver al contratista con observación (vuelve a Borrador)</q-tooltip>
           </q-btn>
         </q-td>
       </template>
@@ -341,32 +351,6 @@
               stack-label
               :rules="[(val) => !!val || 'La fecha es obligatoria']"
             />
-
-            <q-select
-              outlined
-              dense
-              v-model="solicitud.estado"
-              :options="OPCIONES_ESTADO"
-              label="Estado"
-            />
-
-            <!-- Buzón de Observaciones de Rechazo si el estado es Rechazado -->
-            <q-input
-              v-if="solicitud.estado === 'Rechazado'"
-              v-model="solicitud.observacionRechazo"
-              outlined
-              dense
-              type="textarea"
-              rows="3"
-              label="Buzón de Observaciones de Rechazo / Novedades pendientes *"
-              placeholder="Escriba con exactitud los motivos del rechazo, bienes faltantes o requisitos pendientes por subsanar..."
-              class="q-mt-sm"
-              :rules="[(val) => !!val || 'El motivo de rechazo es obligatorio']"
-            >
-              <template #prepend>
-                <q-icon name="comment" color="negative" />
-              </template>
-            </q-input>
           </q-card-section>
 
           <q-card-actions align="right" class="q-pa-md">
@@ -374,77 +358,6 @@
             <q-btn unelevated type="submit" color="positive" label="Guardar" />
           </q-card-actions>
         </q-form>
-      </q-card>
-    </q-dialog>
-
-    <!-- Diálogo Confirmar Cambio de Estado (Desactivar / Rechazar o Reactivar) -->
-    <q-dialog v-model="dialogoEstado">
-      <q-card style="min-width: 420px; max-width: 90vw">
-        <q-card-section class="row items-center">
-          <q-avatar
-            :icon="nuevoEstadoObjetivo === 'Rechazado' ? 'block' : 'replay'"
-            :color="nuevoEstadoObjetivo === 'Rechazado' ? 'negative' : 'positive'"
-            text-color="white"
-            class="q-mr-sm"
-          />
-          <span class="text-h6 text-weight-bold">
-            {{
-              nuevoEstadoObjetivo === 'Rechazado'
-                ? 'Desactivar / Rechazar Solicitud'
-                : 'Reactivar Solicitud'
-            }}
-          </span>
-        </q-card-section>
-
-        <q-card-section class="q-pt-none text-body2">
-          <div v-if="nuevoEstadoObjetivo === 'Rechazado'">
-            <p>
-              ¿Está seguro de desactivar o rechazar la solicitud
-              <strong>{{
-                solicitudSeleccionada?.numeroSolicitud || solicitudSeleccionada?.numeroContrato
-              }}</strong
-              >?
-            </p>
-            <p class="text-grey-8">
-              El estado de la solicitud cambiará inmediatamente a
-              <q-badge color="negative" class="text-weight-bold">Rechazado</q-badge>.
-            </p>
-            <q-input
-              v-model="motivoEstado"
-              outlined
-              dense
-              type="textarea"
-              rows="2"
-              label="Motivo u observación (opcional)"
-              placeholder="Ej: Documentación incompleta o solicitud cancelada"
-              class="q-mt-sm"
-            />
-          </div>
-          <div v-else>
-            <p>
-              ¿Desea reactivar la solicitud
-              <strong>{{
-                solicitudSeleccionada?.numeroSolicitud || solicitudSeleccionada?.numeroContrato
-              }}</strong
-              >?
-            </p>
-            <p class="text-grey-8">
-              El estado volverá a
-              <q-badge color="primary" class="text-weight-bold">En revisión</q-badge>
-              para continuar con el proceso.
-            </p>
-          </div>
-        </q-card-section>
-
-        <q-card-actions align="right" class="q-pa-md">
-          <q-btn flat label="Cancelar" color="grey-8" v-close-popup />
-          <q-btn
-            unelevated
-            :color="nuevoEstadoObjetivo === 'Rechazado' ? 'negative' : 'positive'"
-            :label="nuevoEstadoObjetivo === 'Rechazado' ? 'Desactivar / Rechazar' : 'Reactivar'"
-            @click="confirmarCambioEstado"
-          />
-        </q-card-actions>
       </q-card>
     </q-dialog>
 
@@ -536,7 +449,7 @@ import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
-import { etiquetaEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -649,12 +562,9 @@ function normalizarTexto(txt) {
     .trim()
 }
 
-const OPCIONES_ESTADO = ['En revisión', 'Firmado', 'Rechazado', 'Finalizado']
-
 const formRef = ref(null)
 const filtro = ref('')
 const dialogo = ref(false)
-const dialogoEstado = ref(false)
 const paginationTable = ref({
   page: 1,
   rowsPerPage: 25,
@@ -735,9 +645,6 @@ function ordenarPorMasReciente(lista) {
 
 const editando = ref(false)
 const codigoEditar = ref(null)
-const solicitudSeleccionada = ref(null)
-const nuevoEstadoObjetivo = ref('')
-const motivoEstado = ref('')
 const dialogoNovedades = ref(false)
 const solicitudSeleccionadaNovedad = ref(null)
 const novedadesSeleccionadas = ref([])
@@ -995,21 +902,54 @@ function metodoFiltro(filas, termino) {
   })
 }
 
-function obtenerColorEstado(estado) {
-  switch (estado) {
-    case 'Pendiente':
-      return 'warning'
-    case 'En revisión':
-      return 'primary'
-    case 'Firmado':
-      return 'positive'
-    case 'Finalizado':
-      return 'teal'
-    case 'Rechazado':
-      return 'negative'
-    default:
-      return 'warning'
-  }
+// Estados en los que el supervisor puede aprobar o devolver (coinciden con el backend)
+const ESTADOS_EVALUABLES = ['Borrador', 'EnProceso', 'Rechazado']
+const ESTADOS_DEVOLVIBLES = [...ESTADOS_EVALUABLES, 'Pendiente de Firmas']
+const evaluandoId = ref(null)
+
+function aprobarSolicitud(fila) {
+  $q.dialog({
+    title: 'Aprobar solicitud',
+    message: `¿Aprobar la solicitud del contrato ${fila.numeroContrato}? Se abrirá un casillero de firma por cada dependencia de la plantilla.`,
+    cancel: { label: 'Cancelar', flat: true },
+    ok: { label: 'Aprobar', color: 'positive', unelevated: true },
+    persistent: true,
+  }).onOk(async () => {
+    evaluandoId.value = fila._id
+    try {
+      const r = await store.evaluarSolicitud(fila._id, true)
+      $q.notify({ type: 'positive', message: r?.mensaje || 'Solicitud aprobada.' })
+    } catch (e) {
+      $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo aprobar la solicitud.' })
+    } finally {
+      evaluandoId.value = null
+    }
+  })
+}
+
+function devolverSolicitud(fila) {
+  $q.dialog({
+    title: 'Devolver al contratista',
+    message: `Indique el motivo. La solicitud del contrato ${fila.numeroContrato} volverá a Borrador para que el contratista la corrija.`,
+    prompt: {
+      model: '',
+      type: 'textarea',
+      isValid: (v) => !!v && v.trim().length > 0 && v.length <= 1000,
+    },
+    cancel: { label: 'Cancelar', flat: true },
+    ok: { label: 'Devolver', color: 'negative', unelevated: true },
+    persistent: true,
+  }).onOk(async (observacion) => {
+    evaluandoId.value = fila._id
+    try {
+      const r = await store.evaluarSolicitud(fila._id, false, observacion.trim())
+      $q.notify({ type: 'warning', message: r?.mensaje || 'Solicitud devuelta a Borrador.' })
+    } catch (e) {
+      $q.notify({ type: 'negative', message: e.response?.data?.mensaje || 'No se pudo devolver la solicitud.' })
+    } finally {
+      evaluandoId.value = null
+    }
+  })
 }
 
 function irAFirmar(fila) {
@@ -1057,7 +997,7 @@ Motivo: "${fila.observacionRechazo || fila.observaciones_supervisor || 'Presenta
     return
   }
   const codigo =
-    fila.numeroSolicitud || fila.solicitud || fila.codigo || fila.numeroContrato || fila.contrato
+    fila._id || fila.numeroContrato
   router.push({
     name: 'firmas',
     query: { codigo: codigo },
@@ -1065,95 +1005,10 @@ Motivo: "${fila.observacionRechazo || fila.observaciones_supervisor || 'Presenta
 }
 
 function verCertificado(fila) {
-  const codigo =
-    fila.numeroSolicitud || fila.solicitud || fila.codigo || fila.numeroContrato || fila.contrato
-
-  if (codigo) {
-    const numCon =
-      fila.numeroContrato ||
-      (fila.contrato && !fila.contrato.includes('/') ? fila.contrato : 'CNT-2026-001')
-    const fchCon =
-      fila.fechaContrato ||
-      (fila.contrato && fila.contrato.includes('/') ? fila.contrato : '18/09/2026')
-
-    let iden =
-      fila.identificacion ||
-      (fila.documentoContratista && fila.documentoContratista !== '—'
-        ? fila.documentoContratista
-        : '') ||
-      (fila.documento && fila.documento !== '—' ? fila.documento : '') ||
-      ''
-
-    const nomCont = (fila.contratista || fila.nombreContratista || '').trim().toLowerCase()
-    if (!iden || iden === '—') {
-      const cMatch = contratistasStore.contratistas?.find(
-        (c) => (c.nombre || '').trim().toLowerCase() === nomCont,
-      )
-      if (cMatch?.documento) {
-        iden = cMatch.documento
-      } else if (
-        auth.usuario?.documento &&
-        (auth.rolUsuario === 'CONTRATISTA' ||
-          (auth.usuario?.nombre || '').trim().toLowerCase() === nomCont)
-      ) {
-        iden = auth.usuario.documento
-      } else if (auth.usuario?.identificacion) {
-        iden = auth.usuario.identificacion
-      }
-    }
-
-    const datosParaPdf = {
-      contratista: fila.contratista || fila.nombreContratista || '',
-      identificacion: iden,
-      ciudad: !fila.ciudad || fila.ciudad === 'Ibagué' ? 'San Gil' : fila.ciudad,
-      regional: !fila.regional || fila.regional === 'Tolima' ? 'Santander' : fila.regional,
-      fecha: fila.fecha || new Date().toLocaleDateString('es-CO'),
-      direccion: (fila.direccion || fila.dependencia || '').replace(
-        /\s*\/\s*Contratista/i,
-        '',
-      ),
-      numeroContrato: numCon,
-      fechaContrato: fchCon,
-      contrato: `${numCon} — ${fchCon}`,
-      causalTerminacion: fila.causalTerminacion || 'LIQUIDACION_MUTUO_ACUERDO',
-      clasificacion: fila.clasificacion || 'Publica',
-      responsable: fila.responsable || fila.supervisor || '',
-      estado: fila.estado || 'En revisión',
-      observacionRechazo: fila.observacionRechazo || fila.observaciones_supervisor || '',
-    }
-    localStorage.setItem(`certificado_datos_${codigo}`, JSON.stringify(datosParaPdf))
-    if (datosParaPdf.identificacion) {
-      localStorage.setItem(`certificado_identificacion_${codigo}`, datosParaPdf.identificacion)
-      localStorage.setItem(`certificado_identificacion_${String(codigo).toLowerCase().trim()}`, datosParaPdf.identificacion)
-      if (numCon) {
-        localStorage.setItem(`certificado_identificacion_${numCon}`, datosParaPdf.identificacion)
-        localStorage.setItem(`certificado_identificacion_${numCon.toLowerCase().trim()}`, datosParaPdf.identificacion)
-      }
-      localStorage.setItem(`certificado_identificacion_${datosParaPdf.identificacion.trim()}`, datosParaPdf.identificacion)
-    }
-    if (fila.contratista) {
-      localStorage.setItem(
-        `certificado_datos_${fila.contratista.toLowerCase().trim()}`,
-        JSON.stringify(datosParaPdf),
-      )
-      if (datosParaPdf.identificacion) {
-        localStorage.setItem(
-          `certificado_identificacion_${fila.contratista.toLowerCase().trim()}`,
-          datosParaPdf.identificacion,
-        )
-      }
-    }
-    if (datosParaPdf.identificacion) {
-      localStorage.setItem(
-        `certificado_datos_${datosParaPdf.identificacion.trim()}`,
-        JSON.stringify(datosParaPdf),
-      )
-    }
-  }
-
+  // El certificado carga todos sus datos desde el servidor a partir del _id
   router.push({
     name: 'certificado-pdf',
-    query: { codigo: codigo },
+    query: { codigo: fila._id || fila.numeroContrato },
   })
 }
 
@@ -1164,115 +1019,26 @@ async function guardarSolicitud() {
   }
 
   const iden = (solicitud.value.identificacion || solicitud.value.documentoContratista || '').trim()
-  const numCon = (solicitud.value.numeroContrato || '').trim()
-  const nomCon = (solicitud.value.contratista || '').trim()
+  const datos = { ...solicitud.value, identificacion: iden, documentoContratista: iden }
 
-  if (iden) {
-    solicitud.value.identificacion = iden
-    solicitud.value.documentoContratista = iden
-    solicitud.value.documento = iden
-    if (numCon) {
-      localStorage.setItem(`certificado_identificacion_${numCon}`, iden)
-      localStorage.setItem(`certificado_identificacion_${numCon.toLowerCase()}`, iden)
+  try {
+    if (editando.value) {
+      // Solo se confirma cuando el servidor guarda (contrato en Borrador)
+      await store.actualizarSolicitud(codigoEditar.value, datos)
+      $q.notify({ type: 'positive', message: 'Solicitud actualizada correctamente.', timeout: 2500 })
+    } else {
+      await store.agregarSolicitud(datos)
+      paginationTable.value.page = 1
+      filtro.value = ''
+      $q.notify({ type: 'positive', message: 'Solicitud registrada correctamente.', timeout: 2500 })
     }
-    if (nomCon) {
-      localStorage.setItem(`certificado_identificacion_${nomCon.toLowerCase()}`, iden)
-    }
-    if (solicitud.value.numeroSolicitud) {
-      localStorage.setItem(`certificado_identificacion_${solicitud.value.numeroSolicitud}`, iden)
-    }
-    localStorage.setItem(`certificado_identificacion_${iden}`, iden)
-  }
-
-  if (editando.value) {
-    const idBusqueda = codigoEditar.value
-    const datosEditados = { ...solicitud.value }
-
-    if (Array.isArray(store.solicitudes)) {
-      const index = store.solicitudes.findIndex(
-        (s) =>
-          (s._id ||
-            s.numeroSolicitud ||
-            s.solicitud ||
-            s.codigo ||
-            s.numeroContrato ||
-            s.contrato ||
-            s.id) === idBusqueda,
-      )
-      if (index !== -1) {
-        store.solicitudes[index] = {
-          ...store.solicitudes[index],
-          ...datosEditados,
-          numeroSolicitud:
-            datosEditados.numeroSolicitud ||
-            store.solicitudes[index].numeroSolicitud ||
-            store.solicitudes[index].solicitud,
-        }
-      }
-    }
-
     limpiarFormulario()
-    $q.notify({ type: 'positive', message: 'Solicitud y estado actualizados correctamente.', timeout: 2500 })
-
-    if (typeof store.actualizarSolicitud === 'function') {
-      store.actualizarSolicitud(idBusqueda, datosEditados).catch((err) => {
-        console.warn('Error al sincronizar actualización:', err.message)
-      })
-    }
-  } else {
-    const datosNuevos = { ...solicitud.value }
-    const num = datosNuevos.numeroContrato || ''
-    const nom = datosNuevos.contratista || ''
-    const u = auth.usuario || {}
-    const claveUser = String(u.id || u._id || u.correo || 'default').trim()
-    const keySesion = `solicitudes_creadas_${claveUser}`
-
-    try {
-      const creadas = JSON.parse(sessionStorage.getItem(keySesion) || '[]')
-      if (num) {
-        creadas.push(num)
-        creadas.push(num.toLowerCase().trim())
-      }
-      if (nom) {
-        creadas.push(nom)
-        creadas.push(nom.toLowerCase().trim())
-      }
-      sessionStorage.setItem(keySesion, JSON.stringify(creadas))
-
-      const creadasOrden = JSON.parse(sessionStorage.getItem('solicitudes_creadas_orden') || '[]')
-      if (num) creadasOrden.unshift({ clave: num, ts: Date.now() })
-      sessionStorage.setItem('solicitudes_creadas_orden', JSON.stringify(creadasOrden))
-    } catch {
-      /* noop */
-    }
-
-    // Cerrar inmediatamente el modal para evitar congelamiento de pantalla
-    limpiarFormulario()
-    paginationTable.value.page = 1
-    filtro.value = ''
-
+  } catch (err) {
     $q.notify({
-      type: 'positive',
-      message: 'Solicitud registrada correctamente.',
-      timeout: 2500,
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo guardar la solicitud en el servidor.',
+      timeout: 4000,
     })
-
-    if (typeof store.agregarSolicitud === 'function') {
-      store.agregarSolicitud(datosNuevos).catch((err) => {
-        $q.notify({
-          type: 'warning',
-          message: 'Aviso al registrar en MongoDB Atlas: ' + (err.message || ''),
-          timeout: 4000,
-        })
-      })
-    } else if (Array.isArray(store.solicitudes)) {
-      store.solicitudes.unshift({
-        ...datosNuevos,
-        recienCreada: true,
-        timestampCreacion: Date.now(),
-        createdAt: new Date().toISOString(),
-      })
-    }
   }
 }
 
@@ -1313,34 +1079,6 @@ function editarSolicitud(fila) {
   codigoEditar.value = codigoExistente
   editando.value = true
   dialogo.value = true
-}
-
-function abrirDialogoEstado(fila, estadoObjetivo) {
-  solicitudSeleccionada.value = fila
-  nuevoEstadoObjetivo.value = estadoObjetivo
-  motivoEstado.value = ''
-  dialogoEstado.value = true
-}
-
-async function confirmarCambioEstado() {
-  if (solicitudSeleccionada.value) {
-    const id =
-      solicitudSeleccionada.value._id ||
-      solicitudSeleccionada.value.numeroContrato ||
-      solicitudSeleccionada.value.numeroSolicitud ||
-      solicitudSeleccionada.value.id ||
-      solicitudSeleccionada.value.solicitud
-
-    const estadoFinal = nuevoEstadoObjetivo.value
-    await store.cambiarEstado(id, estadoFinal, motivoEstado.value)
-
-    $q.notify({
-      type: estadoFinal === 'Rechazado' ? 'warning' : 'positive',
-      message: `Solicitud actualizada a estado "${estadoFinal}" exitosamente.`,
-    })
-  }
-  dialogoEstado.value = false
-  solicitudSeleccionada.value = null
 }
 
 function obtenerSiguienteNumeroContrato(baseContrato) {
@@ -1388,95 +1126,6 @@ function validarNumeroContratoUnico(val) {
     return `El contrato "${val}" ya tiene una solicitud registrada. Ingrese un número diferente (ej. nueva vigencia o consecutivo).`
   }
   return true
-}
-
-function nuevaSolicitud() {
-  limpiarFormulario()
-
-  if (auth.rolUsuario === 'SUPERVISOR') {
-    // Si el usuario autenticado es Supervisor, asignar por defecto su dependencia y a él como responsable
-    const miNombre = auth.usuario?.nombre || 'Ing. Carlos Supervisor'
-    const miDep = auth.usuario?.dependencia || 'Gestión Tecnológica (TIC)'
-    solicitud.value.dependencia = miDep
-    solicitud.value.responsable = miNombre
-
-    // Preseleccionar primer contratista supervisado por él o el primero de la lista
-    const contratistaACargo =
-      (contratistasStore.contratistas || []).find(
-        (c) =>
-          (c.supervisor || '').toLowerCase().includes(miNombre.toLowerCase()) ||
-          miNombre.toLowerCase().includes((c.supervisor || '').toLowerCase()),
-      ) || (contratistasStore.contratistas || [])[0]
-
-    if (contratistaACargo) {
-      solicitud.value.contratista = contratistaACargo.nombre
-      solicitud.value.identificacion = contratistaACargo.documento || ''
-      solicitud.value.documentoContratista = contratistaACargo.documento || ''
-      solicitud.value.numeroContrato = obtenerSiguienteNumeroContrato(
-        contratistaACargo.numeroContrato,
-      )
-    } else {
-      solicitud.value.numeroContrato = obtenerSiguienteNumeroContrato()
-    }
-  } else if (auth.rolUsuario === 'CONTRATISTA' && auth.usuario?.nombre) {
-    // Si el usuario autenticado es Contratista, autoasignar sus datos y contrato único no repetido
-    const miNombre = auth.usuario.nombre
-    solicitud.value.contratista = miNombre
-    const encontrado = (contratistasStore.contratistas || []).find(
-      (c) =>
-        c.nombre.toLowerCase().includes(miNombre.toLowerCase()) ||
-        miNombre.toLowerCase().includes(c.nombre.toLowerCase()),
-    )
-    const doc =
-      encontrado?.documento ||
-      auth.usuario?.documento ||
-      auth.usuario?.identificacion ||
-      '1096543210'
-    solicitud.value.identificacion = doc
-    solicitud.value.documentoContratista = doc
-
-    solicitud.value.numeroContrato = obtenerSiguienteNumeroContrato(
-      encontrado?.numeroContrato || auth.usuario?.numero_contrato,
-    )
-
-    if (encontrado?.dependencia) {
-      solicitud.value.dependencia = encontrado.dependencia
-      solicitud.value.responsable = encontrado.supervisor || 'Ing. Carlos Supervisor'
-    } else if (dependenciasStore.dependencias.length > 0) {
-      const primeraDep =
-        dependenciasStore.dependencias.find((d) => d.estado !== 'Inactiva') ||
-        dependenciasStore.dependencias[0]
-      solicitud.value.dependencia = primeraDep.nombre
-      solicitud.value.responsable = primeraDep.responsable
-    }
-  } else {
-    // Si es Administrador creando, vincular al primer contratista y autoasignar su supervisor y dependencia por defecto
-    if (contratistasStore.contratistas.length > 0) {
-      const primerContratista = contratistasStore.contratistas[0]
-      solicitud.value.contratista = primerContratista.nombre
-      solicitud.value.identificacion = primerContratista.documento || ''
-      solicitud.value.documentoContratista = primerContratista.documento || ''
-      solicitud.value.numeroContrato = obtenerSiguienteNumeroContrato(
-        primerContratista.numeroContrato,
-      )
-      solicitud.value.dependencia = primerContratista.dependencia || 'Gestión Tecnológica (TIC)'
-      solicitud.value.responsable = primerContratista.supervisor || 'Ing. Carlos Supervisor'
-    } else {
-      solicitud.value.numeroContrato = obtenerSiguienteNumeroContrato()
-      if (dependenciasStore.dependencias.length > 0) {
-        const primeraDep =
-          dependenciasStore.dependencias.find((d) => d.estado !== 'Inactiva') ||
-          dependenciasStore.dependencias[0]
-        solicitud.value.dependencia = primeraDep.nombre
-        solicitud.value.responsable = primeraDep.responsable
-      }
-    }
-  }
-
-  const numFinal = solicitud.value.numeroContrato
-  solicitud.value.numeroSolicitud = `SOL-${String(numFinal).replace(/\D/g, '').slice(-4).padStart(4, '0')}`
-  solicitud.value.estado = 'En revisión'
-  dialogo.value = true
 }
 
 function cancelar() {

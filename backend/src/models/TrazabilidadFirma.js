@@ -27,6 +27,13 @@ const trazabilidadFirmaSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Imagen de la firma manuscrita del responsable (PNG/JPEG base64, máx. 512 KB).
+    // select:false para no inflar los listados; se pide explícitamente con '+firma_imagen'.
+    firma_imagen: {
+        type: String,
+        default: null,
+        select: false
+    },
     hash_verificacion: {
         type: String,
         default: ''

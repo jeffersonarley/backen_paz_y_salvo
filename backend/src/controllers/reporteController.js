@@ -15,7 +15,10 @@ exports.descargarPdf = asyncHandler(async (req, res) => {
     const rol = req.usuario?.rol;
     const usuarioId = req.usuario?.id;
 
-    if (rol !== 'Administrador' && String(contrato.usuario) !== String(usuarioId)) {
+    // Dueño del contrato, su supervisor asignado o el administrador
+    const esDueno = String(contrato.usuario) === String(usuarioId);
+    const esSuSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    if (rol !== 'Administrador' && !esDueno && !esSuSupervisor) {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
 

@@ -4,6 +4,7 @@ process.env.JWT_SECRET = 'secreto_de_pruebas_unitarias_con_mas_de_32_caracteres'
 jest.mock('../src/models/Contrato');
 jest.mock('../src/models/DependenciaArea');
 jest.mock('../src/models/TrazabilidadFirma');
+jest.mock('../src/models/Usuario');
 jest.mock('../src/services/emailService', () => ({
   enviarCorreo: jest.fn().mockResolvedValue({ ok: true }),
   plantillaHtml: jest.fn(() => '<html></html>'),
@@ -17,6 +18,7 @@ jest.mock('../src/services/plantillaService', () => ({
 const Contrato = require('../src/models/Contrato');
 const DependenciaArea = require('../src/models/DependenciaArea');
 const TrazabilidadFirma = require('../src/models/TrazabilidadFirma');
+const Usuario = require('../src/models/Usuario');
 const { enviarCorreo } = require('../src/services/emailService');
 const { registrar } = require('../src/services/auditoriaService');
 const { obtenerPlantillaContrato } = require('../src/services/plantillaService');
@@ -55,6 +57,12 @@ beforeEach(() => {
   DependenciaArea.find.mockResolvedValue([
     { _id: ID_AREA, nombre_dependencia: 'TIC', activo: true, responsable_id: 'resp-1', responsables_ids: ['resp-1'] },
   ]);
+  // Por defecto todos los firmantes son Responsables de Área activos
+  Usuario.find.mockImplementation((q) => ({
+    select: jest.fn().mockResolvedValue(
+      q?._id?.$in ? q._id.$in.map((id) => ({ _id: id, rol: 'ResponsableArea', activo: true })) : []
+    ),
+  }));
   TrazabilidadFirma.insertMany.mockResolvedValue([]);
   TrazabilidadFirma.deleteMany.mockResolvedValue({ deletedCount: 0 });
   enviarCorreo.mockResolvedValue({ ok: true });
@@ -129,7 +137,7 @@ describe('supervisionController.evaluarContrato - aprobación', () => {
     expect(res.cuerpo.mensaje).toMatch(/aprobado por el supervisor/i);
     expect(Contrato.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: ID_CONTRATO, estado: { $in: ['Borrador', 'EnProceso', 'Rechazado'] } },
-      { $set: { estado: 'Pendiente de Firmas' } },
+      { $set: { estado: 'Pendiente de Firmas', observaciones_supervisor: null } },
       { returnDocument: 'after' }
     );
     expect(TrazabilidadFirma.deleteMany).toHaveBeenCalledWith({ contrato_id: ID_CONTRATO });
@@ -228,20 +236,20 @@ describe('supervisionController.evaluarContrato - rechazo', () => {
     expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'RECHAZAR_CONTRATO' }));
   });
 
-  test('usa un texto por defecto cuando no hay observaciones', async () => {
+  test('exige observación para devolver la solicitud (400) y no cambia el estado', async () => {
     Contrato.findById.mockResolvedValue(contratoBorrador());
-    Contrato.findOneAndUpdate.mockResolvedValue({ ...contratoBorrador(), estado: 'Borrador' });
 
-    await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: false }));
+    const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: false, observaciones_supervisor: '   ' }));
 
-    expect(Contrato.findOneAndUpdate.mock.calls[0][1].$set.observaciones_supervisor).toMatch(/Rechazado por el supervisor/i);
+    expect(error.statusCode).toBe(400);
+    expect(Contrato.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   test('no cancela casilleros si el contrato no estaba en firma', async () => {
     Contrato.findById.mockResolvedValue(contratoBorrador());
     Contrato.findOneAndUpdate.mockResolvedValue({ ...contratoBorrador(), estado: 'Borrador' });
 
-    await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: false }));
+    await ejecutar(controlador.evaluarContrato, reqDe(undefined, { aprobado: false, observaciones_supervisor: 'Corregir' }));
 
     expect(TrazabilidadFirma.updateMany).not.toHaveBeenCalled();
   });

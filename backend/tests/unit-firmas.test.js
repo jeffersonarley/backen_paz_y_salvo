@@ -224,7 +224,7 @@ describe('firmasController.procesarFirma - aprobación', () => {
     expect(generarPdf).not.toHaveBeenCalled();
   });
 
-  test('finaliza el contrato, genera el PDF y notifica cuando todas las casillas están aprobadas', async () => {
+  test('pasa el contrato a la firma del contratista cuando todas las casillas están aprobadas', async () => {
     Contrato.findById.mockResolvedValue(contratoPendiente());
     TrazabilidadFirma.findOne.mockResolvedValue({
       _id: 't1',
@@ -234,13 +234,11 @@ describe('firmasController.procesarFirma - aprobación', () => {
     });
     TrazabilidadFirma.findOneAndUpdate.mockResolvedValue({ _id: 't1', estado: 'Aprobado' });
     TrazabilidadFirma.countDocuments.mockResolvedValue(0);
-    Contrato.findOneAndUpdate.mockReturnValue({
-      populate: jest.fn().mockResolvedValue({
-        _id: ID_CONTRATO,
-        numero_contrato: 'CNT-1',
-        correo_contratista: 'contratista@x.co',
-        estado: 'Finalizado',
-      }),
+    Contrato.findOneAndUpdate.mockResolvedValue({
+      _id: ID_CONTRATO,
+      numero_contrato: 'CNT-1',
+      correo_contratista: 'contratista@x.co',
+      estado: 'Pendiente de Firma del Contratista',
     });
 
     const { res } = await ejecutar(
@@ -249,13 +247,12 @@ describe('firmasController.procesarFirma - aprobación', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(res.cuerpo.mensaje).toMatch(/finalizado/i);
-    expect(generarPdf).toHaveBeenCalled();
-    expect(enviarCorreo).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: expect.stringContaining('Finalizado') })
-    );
+    expect(res.cuerpo.mensaje).toMatch(/contratista/i);
+    // Ya no se finaliza ni se genera PDF/correo aquí: eso ocurre al firmar el contratista
+    expect(generarPdf).not.toHaveBeenCalled();
+    expect(enviarCorreo).not.toHaveBeenCalled();
     expect(registrar).toHaveBeenCalledWith(
-      expect.objectContaining({ accion: 'FINALIZAR_CONTRATO' })
+      expect.objectContaining({ accion: 'FIRMAS_AREAS_COMPLETADAS' })
     );
   });
 
@@ -338,6 +335,11 @@ describe('firmasController.procesarFirma - rechazo', () => {
     expect(Contrato.updateOne).toHaveBeenCalledWith(
       { _id: ID_CONTRATO, estado: 'Pendiente de Firmas' },
       { $set: { estado: 'Rechazado' } }
+    );
+    // Los casilleros que quedaban pendientes en otras áreas se cancelan
+    expect(TrazabilidadFirma.updateMany).toHaveBeenCalledWith(
+      { contrato_id: ID_CONTRATO, estado: 'Pendiente' },
+      { $set: { estado: 'Cancelado' } }
     );
     expect(enviarCorreo).toHaveBeenCalledWith(
       expect.objectContaining({ subject: expect.stringContaining('Rechazado') })

@@ -404,6 +404,11 @@ describe('casos de borde de supervisionController', () => {
   test('avisa cuando el contrato cambió de estado durante la evaluación', async () => {
     Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, estado: 'Borrador', supervisor: 'sup-1' });
     Contrato.findOneAndUpdate.mockResolvedValue(null);
+    Usuario.find.mockImplementation((q) => ({
+      select: jest.fn().mockResolvedValue(
+        q?._id?.$in ? q._id.$in.map((id) => ({ _id: id, rol: 'ResponsableArea', activo: true })) : []
+      ),
+    }));
     DependenciaArea.find.mockResolvedValue([
       { _id: 'dep-1', nombre_dependencia: 'TIC', activo: true, responsable_id: 'r1', responsables_ids: ['r1'] },
     ]);

@@ -6,6 +6,7 @@ const validarPassword = require('../utils/validarPassword');
 const { hashPassword } = require('../utils/password');
 const { HASH_FALSO, hashToken, generarJwt } = require('../utils/tokens');
 const asyncHandler = require('../utils/asyncHandler');
+const { normalizarDocumento } = require('../utils/documento');
 const AppError = require('../utils/AppError');
 
 const MAX_INTENTOS = 10;
@@ -20,13 +21,21 @@ exports.login = asyncHandler(async (req, res) => {
     const { correo_institucional, password } = req.body;
 
     if (!esTexto(correo_institucional) || !esTexto(password) || !correo_institucional.trim() || !password) {
-        throw new AppError('Por favor, ingrese correo institucional y contraseña.', 400);
+        throw new AppError('Por favor, ingrese su correo o número de documento y la contraseña.', 400);
     }
     if (password.length > LONGITUD_MAX_PASSWORD) {
         throw new AppError('Credenciales inválidas.', 401);
     }
 
-    const usuario = await Usuario.findOne({ correo_institucional: correo_institucional.trim().toLowerCase() });
+    // Se ingresa con el correo institucional o con el número de documento (cédula, único)
+    const identificador = correo_institucional.trim();
+    let usuario = null;
+    if (identificador.includes('@')) {
+        usuario = await Usuario.findOne({ correo_institucional: identificador.toLowerCase() });
+    } else {
+        const documento = normalizarDocumento(identificador);
+        if (documento) usuario = await Usuario.findOne({ documento });
+    }
     if (!usuario) {
         // Se gasta el mismo tiempo que con un usuario real (evita enumerar cuentas por latencia)
         await bcrypt.compare(password, HASH_FALSO);
@@ -78,6 +87,7 @@ exports.login = asyncHandler(async (req, res) => {
             id: usuario._id,
             nombre: usuario.nombre_completo,
             correo: usuario.correo_institucional,
+            documento: usuario.documento || '',
             rol: usuario.rol
         }
     });

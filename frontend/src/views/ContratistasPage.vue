@@ -114,7 +114,6 @@
               label="Documento de Identidad *"
               outlined
               dense
-              :disable="editando"
               :rules="[(val) => !!val || 'El documento es obligatorio']"
             />
 
@@ -483,24 +482,10 @@ async function guardarContratista() {
   }
 
   guardando.value = true
-  const docCon = (contratista.value.documento || '').trim()
-  const nomCon = (contratista.value.nombre || '').trim()
-  const numCon = (contratista.value.numeroContrato || '').trim()
-
-  if (docCon) {
-    if (numCon) {
-      localStorage.setItem(`certificado_identificacion_${numCon}`, docCon)
-      localStorage.setItem(`certificado_identificacion_${numCon.toLowerCase()}`, docCon)
-    }
-    if (nomCon) {
-      localStorage.setItem(`certificado_identificacion_${nomCon.toLowerCase()}`, docCon)
-    }
-    localStorage.setItem(`certificado_identificacion_${docCon}`, docCon)
-  }
-
   try {
     if (editando.value) {
-      store.editar(indiceEditar.value, { ...contratista.value })
+      // Se guarda primero en el servidor; si falla, el error se muestra y el diálogo sigue abierto
+      await store.editar({ ...contratista.value })
       $q.notify({
         type: 'positive',
         message: 'Contratista actualizado correctamente.',
@@ -560,7 +545,6 @@ function nuevoContratista() {
 }
 
 function editarContratista(fila) {
-  const lista = store.contratistas
 
   contratista.value = {
     ...fila,
@@ -570,7 +554,6 @@ function editarContratista(fila) {
     password: fila.password || '',
   }
 
-  indiceEditar.value = lista.findIndex((item) => item.documento === fila.documento)
 
   editando.value = true
   errorFormulario.value = ''
@@ -580,26 +563,32 @@ function editarContratista(fila) {
 function eliminarContratista(item) {
   if (typeof item === 'object' && item !== null) {
     contratistaSeleccionadoEliminar.value = item
-    documentoEliminar.value = item.documento || item._id || ''
+    documentoEliminar.value = item._id || item.documento || ''
   } else {
     documentoEliminar.value = item
     contratistaSeleccionadoEliminar.value =
-      store.contratistas.find((c) => c.documento === item || c._id === item) || null
+      store.contratistas.find((c) => c._id === item || c.documento === item) || null
   }
   dialogoEliminar.value = true
 }
 
-function confirmarEliminar() {
+async function confirmarEliminar() {
   const nombreCon = nombreContratistaEliminar.value
-  store.eliminar(documentoEliminar.value)
-
-  documentoEliminar.value = ''
-  contratistaSeleccionadoEliminar.value = null
-  dialogoEliminar.value = false
-  $q.notify({
-    type: 'info',
-    message: `Contratista "${nombreCon}" desactivado correctamente.`,
-  })
+  const id = contratistaSeleccionadoEliminar.value?._id || documentoEliminar.value
+  try {
+    // Se desactiva la cuenta en el servidor (no se borra: sus solicitudes se conservan)
+    await store.desactivar(id)
+    $q.notify({ type: 'info', message: `Contratista "${nombreCon}" desactivado correctamente.` })
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo desactivar el contratista en el servidor.',
+    })
+  } finally {
+    documentoEliminar.value = ''
+    contratistaSeleccionadoEliminar.value = null
+    dialogoEliminar.value = false
+  }
 }
 
 function cancelar() {

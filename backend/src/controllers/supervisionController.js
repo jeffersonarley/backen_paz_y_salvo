@@ -1,14 +1,17 @@
 const Contrato = require('../models/Contrato');
 const DependenciaArea = require('../models/DependenciaArea');
 const TrazabilidadFirma = require('../models/TrazabilidadFirma');
+const Usuario = require('../models/Usuario');
 const { obtenerPlantillaContrato } = require('../services/plantillaService');
 const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 
-// Estados en los que el supervisor puede evaluar (o re-evaluar tras una corrección / rechazo de área).
-// Un contrato ya en firma o finalizado NO se puede evaluar de nuevo.
+// Estados en los que el supervisor puede evaluar (manual de usuario v1.1, sección 5.1).
+// "Rechazado" (rechazo de un área) se puede re-evaluar: el supervisor lo devuelve a Borrador para
+// que el contratista corrija, o lo re-aprueba cuando el pendiente ya se resolvió.
+// Un contrato en firma, en firma del contratista o finalizado NO se puede evaluar de nuevo.
 const ESTADOS_EVALUABLES = ['Borrador', 'EnProceso', 'Rechazado'];
 const ESTADOS_RECHAZABLES = [...ESTADOS_EVALUABLES, 'Pendiente de Firmas'];
 
@@ -48,12 +51,16 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     const estadoPrevio = contrato.estado;
 
     if (aprobado === false) {
-        // --- RECHAZADO ---
-        const observaciones = typeof observaciones_supervisor === 'string' && observaciones_supervisor.trim()
+        // --- DEVUELTO: vuelve a Borrador con la observación para que el contratista corrija ---
+        // El contratista necesita saber qué corregir: la observación es obligatoria
+        const observaciones = typeof observaciones_supervisor === 'string'
             ? observaciones_supervisor.trim().slice(0, 1000)
-            : 'Rechazado por el supervisor.';
+            : '';
+        if (!observaciones) {
+            throw new AppError('Debe indicar una observación para devolver la solicitud al contratista.', 400);
+        }
 
-        // Transición atómica: solo si el contrato sigue en un estado evaluable
+        // Transición atómica: solo si el contrato sigue en un estado rechazable
         const actualizado = await Contrato.findOneAndUpdate(
             { _id: contrato._id, estado: { $in: ESTADOS_RECHAZABLES } },
             { $set: { estado: 'Borrador', observaciones_supervisor: observaciones } },
@@ -89,7 +96,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         });
 
         return res.status(200).json({
-            mensaje: 'Contrato rechazado exitosamente. Retornado a estado Borrador.',
+            mensaje: 'Contrato rechazado exitosamente. Retornado a estado Borrador para corrección.',
             contrato: actualizado
         });
     }
@@ -135,10 +142,53 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         responsablesPorDependencia.set(String(area._id), [...new Set(idsResponsables)]);
     }
 
+    // Solo un Responsable de Área activo puede firmar un casillero. Las dependencias cuyos únicos
+    // responsables son Supervisores (p. ej. "<nombre> - Supervisión", fila 14) quedan cubiertas por
+    // esta misma aprobación del supervisor y no abren casillero: antes quedaban sin quién firmar y el
+    // trámite se atascaba en "Pendiente de Firmas".
+    const todosLosIds = [...new Set([...responsablesPorDependencia.values()].flat())];
+    const usuariosResponsables = await Usuario.find({ _id: { $in: todosLosIds } }).select('rol activo');
+    const rolPorId = new Map(usuariosResponsables.map((u) => [String(u._id), u]));
+    const puedeFirmar = (id) => {
+        const u = rolPorId.get(String(id));
+        return u && u.rol === 'ResponsableArea' && u.activo !== false;
+    };
+    const esDeSupervision = (ids) => ids.length > 0 && ids.every((id) => rolPorId.get(String(id))?.rol === 'Supervisor');
+
+    // Responsables vinculados solo por su propia dependencia_id (también pueden firmar si el
+    // casillero no restringe firmantes)
+    const vinculados = await Usuario.find({
+        dependencia_id: { $in: areasActivas.map((a) => a._id) },
+        rol: 'ResponsableArea',
+        activo: { $ne: false }
+    }).select('dependencia_id');
+    const areasConVinculado = new Set(vinculados.map((u) => String(u.dependencia_id)));
+
+    const areasConCasillero = areasActivas.filter(
+        (area) => !esDeSupervision(responsablesPorDependencia.get(String(area._id)) || [])
+    );
+    const sinFirmante = areasConCasillero.filter((area) => {
+        const ids = responsablesPorDependencia.get(String(area._id)) || [];
+        // Con firmantes autorizados solo ellos firman; sin ellos, cualquier responsable vinculado
+        return ids.length ? !ids.some(puedeFirmar) : !areasConVinculado.has(String(area._id));
+    });
+    if (sinFirmante.length) {
+        throw new AppError(
+            `Estas dependencias no tienen un Responsable de Área activo que pueda firmar: ${sinFirmante
+                .map((a) => a.nombre_dependencia)
+                .join(', ')}. Asigne un responsable o márquelas como N/A en la plantilla.`,
+            409
+        );
+    }
+    if (areasConCasillero.length === 0) {
+        throw new AppError('No hay dependencias con Responsable de Área para abrir las firmas.', 409);
+    }
+
 
     const actualizado = await Contrato.findOneAndUpdate(
         { _id: contrato._id, estado: { $in: ESTADOS_EVALUABLES } },
-        { $set: { estado: 'Pendiente de Firmas' } },
+        // Al aprobar se limpian las observaciones de devoluciones anteriores (RF-13)
+        { $set: { estado: 'Pendiente de Firmas', observaciones_supervisor: null } },
         { returnDocument: 'after' }
     );
     if (!actualizado) {
@@ -150,7 +200,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         // (antes se duplicaban). La trazabilidad de lo ocurrido queda en historial_auditoria.
         await TrazabilidadFirma.deleteMany({ contrato_id: contrato._id });
 
-        await TrazabilidadFirma.insertMany(areasActivas.map(area => ({
+        await TrazabilidadFirma.insertMany(areasConCasillero.map(area => ({
             contrato_id: contrato._id,
             area_id: area._id,
             estado: 'Pendiente',
@@ -167,7 +217,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         usuario_id: usuarioId,
         accion: 'APROBAR_CONTRATO',
         entidad_afectada: 'contratos_gccon_f088',
-        detalles: { contrato_id: actualizado._id, casilleros_abiertos: areasActivas.length }
+        detalles: { contrato_id: actualizado._id, casilleros_abiertos: areasConCasillero.length }
     });
 
     return res.status(200).json({

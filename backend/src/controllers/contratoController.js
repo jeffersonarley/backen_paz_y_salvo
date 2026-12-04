@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-const crypto = require('crypto');
 const Contrato = require('../models/Contrato');
 const DependenciaArea = require('../models/DependenciaArea');
 const Usuario = require('../models/Usuario');
@@ -8,10 +7,21 @@ const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const AdjuntoContrato = require('../models/AdjuntoContrato');
 const { getFormatoVigente } = require('../services/formatoCache');
 const { registrar } = require('../services/auditoriaService');
-const { getHashSecret } = require('../config/env');
-const { decodificarFirma } = require('../utils/firma');
+const { generarPdf } = require('../services/pdfService');
+const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
+const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/firma');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+
+// Estados en los que el trámite ya está cerrado: el certificado emitido (o el rechazo)
+// no admite cambios en datos del formato, firma del contratista ni adjunto.
+const ESTADOS_CERRADOS = ['Finalizado', 'Rechazado'];
+
+function exigirTramiteAbierto(contrato) {
+    if (ESTADOS_CERRADOS.includes(contrato.estado)) {
+        throw new AppError(`El trámite está cerrado (estado "${contrato.estado}") y no admite modificaciones.`, 409);
+    }
+}
 
 // Helper: resolver la dependencia por su ObjectId o por su nombre
 async function resolverDependencia(valor) {
@@ -59,13 +69,15 @@ function validarRangoFechas(inicio, fin) {
 
 // Cadena de firmas de uno o varios contratos, agrupada por contrato y con
 // el nombre del área resuelto (populate de area_id) y la fecha de la acción.
-async function cargarTrazabilidad(contratoIds) {
+// Con { conImagen: true } incluye la imagen de cada firma (solo para el detalle de un contrato).
+async function cargarTrazabilidad(contratoIds, { conImagen = false } = {}) {
     const ids = (contratoIds || []).filter(Boolean);
     if (ids.length === 0) {
         return new Map();
     }
 
     const trazas = await TrazabilidadFirma.find({ contrato_id: { $in: ids } })
+        .select(conImagen ? '+firma_imagen' : '')
         .populate('area_id', 'nombre_dependencia')
         .populate('usuario_id', 'nombre_completo correo_institucional')
         .sort({ createdAt: 1, _id: 1 })
@@ -318,11 +330,9 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
 
-    // Trazabilidad de firmas: solo para el dueño, su supervisor y el administrador
-    const veTrazabilidad = ['Contratista', 'Supervisor', 'Administrador'].includes(rol);
-    const trazabilidad = veTrazabilidad
-        ? (await cargarTrazabilidad([contrato._id])).get(String(contrato._id)) || []
-        : [];
+    // Trazabilidad de firmas: el acceso ya se validó arriba (dueño, su supervisor, un responsable
+    // con casillero en el contrato o el administrador). Todos ven el mismo formato con sus firmas.
+    const trazabilidad = (await cargarTrazabilidad([contrato._id], { conImagen: true })).get(String(contrato._id)) || [];
 
     res.status(200).json({
         contrato: { ...contrato.toObject(), trazabilidad, firmas: trazabilidad },
@@ -382,6 +392,7 @@ exports.cancelarContrato = asyncHandler(async (req, res) => {
     }
 
     await BienEntregado.deleteMany({ contrato_id: contrato._id });
+    await AdjuntoContrato.deleteMany({ contrato_id: contrato._id });
     await Contrato.findByIdAndDelete(contrato._id);
 
     await registrar({
@@ -482,6 +493,8 @@ exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado.', 403);
     }
 
+    exigirTramiteAbierto(contrato);
+
     const {
         causal_terminacion,
         clasificacion,
@@ -515,7 +528,7 @@ exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
 // RF-11 (T9): guardar la firma del contratista (PNG base64, máx. 512 KB) y su hash de verificación.
 // La firma se conserva (retención) aunque el contrato sea rechazado: solo el contratista la gestiona.
 exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
-    const contrato = await Contrato.findById(req.params.id);
+    let contrato = await Contrato.findById(req.params.id);
     if (!contrato) {
         throw new AppError('Contrato no encontrado.', 404);
     }
@@ -525,14 +538,21 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado. Solo el contratista puede firmar este contrato.', 403);
     }
 
-    const { firma_contratista } = req.body;
+    // La firma del contratista es el paso que CIERRA el trámite: solo se acepta cuando todas las
+    // dependencias ya firmaron ("Pendiente de Firma del Contratista"). Antes no tiene efecto y,
+    // una vez cerrado, alterarla invalidaría el hash del PDF ya emitido.
+    if (contrato.estado !== 'Pendiente de Firma del Contratista') {
+        throw new AppError(
+            ESTADOS_CERRADOS.includes(contrato.estado)
+                ? `No se puede modificar la firma en estado "${contrato.estado}".`
+                : `Podrá firmar cuando todas las dependencias hayan firmado (estado actual: "${contrato.estado}").`,
+            409
+        );
+    }
 
-    // Si llega vacío/null se remueve la firma guardada
+    const { firma_contratista } = req.body;
     if (!firma_contratista) {
-        contrato.firma_contratista = null;
-        contrato.hash_firma_contratista = null;
-        await contrato.save();
-        return res.status(200).json({ mensaje: 'Firma del contratista removida.', contrato });
+        throw new AppError('Debe adjuntar la imagen de la firma.', 400);
     }
 
     // Valida formato PNG/JPEG y tamaño máximo 512 KB
@@ -540,17 +560,19 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
     const base64 = String(firma_contratista).replace(/^data:image\/(png|jpe?g);base64,/i, '').replace(/\s/g, '');
 
     // Hash que ata la firma al contrato (integridad)
-    const hash = crypto.createHmac('sha256', getHashSecret())
-        .update(JSON.stringify({
-            contrato: String(contrato._id),
-            numero: contrato.numero_contrato,
-            firma_sha256: crypto.createHash('sha256').update(bufferFirma).digest('hex')
-        }))
-        .digest('hex');
+    const hash = calcularHashFirmaContratista(contrato, bufferFirma);
 
-    contrato.firma_contratista = base64;
-    contrato.hash_firma_contratista = hash;
-    await contrato.save();
+    // Se guarda la firma y se cierra (Finalizado) en una sola operación atómica:
+    // con doble clic o peticiones simultáneas solo UNA genera PDF y correo.
+    const finalizado = await Contrato.findOneAndUpdate(
+        { _id: contrato._id, estado: 'Pendiente de Firma del Contratista' },
+        { $set: { estado: 'Finalizado', firma_contratista: base64, hash_firma_contratista: hash } },
+        { returnDocument: 'after' }
+    );
+    if (!finalizado) {
+        throw new AppError('El contrato cambió de estado mientras se firmaba. Recargue e intente de nuevo.', 409);
+    }
+    contrato = finalizado;
 
     await registrar({
         usuario_id: usuarioId,
@@ -559,7 +581,35 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
         detalles: { contrato_id: contrato._id, hash_firma_contratista: hash }
     });
 
-    return res.status(200).json({ mensaje: 'Firma del contratista guardada.', contrato });
+    const bienes = await BienEntregado.find({ contrato_id: contrato._id });
+    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).populate('area_id', 'nombre_dependencia');
+    const contratoPopulado = await Contrato.findById(contrato._id).populate('dependencia', 'nombre_dependencia');
+    const pdf = await generarPdf({ contrato: contratoPopulado, bienes, firmas, firma: bufferFirma });
+
+    const correo = await enviarCorreo({
+        to: contratoPopulado.correo_contratista,
+        subject: `Paz y Salvo Finalizado - Contrato ${contratoPopulado.numero_contrato}`,
+        text: 'Su paz y salvo ha finalizado. Adjunto encontrará el documento.',
+        html: plantillaHtml({
+            titulo: 'Paz y Salvo Finalizado',
+            color: '#2e7d32',
+            cuerpo: `Felicitaciones <strong>${escaparHtml(contratoPopulado.nombre_contratista)}</strong>,<br/><br/>Su paz y salvo del contrato <strong>${escaparHtml(contratoPopulado.numero_contrato)}</strong> ha sido <strong>finalizado exitosamente</strong>. Adjunto encontrará el documento en PDF.`
+        }),
+        attachments: [{ filename: `pazysalvo_${contratoPopulado._id}.pdf`, content: pdf, contentType: 'application/pdf' }]
+    });
+
+    await registrar({
+        usuario_id: usuarioId,
+        accion: 'FINALIZAR_CONTRATO',
+        entidad_afectada: 'contratos_gccon_f088',
+        detalles: { contrato_id: contrato._id, correo_enviado: correo.ok }
+    });
+
+    return res.status(200).json({
+        mensaje: 'Paz y salvo cerrado: firma del contratista registrada y certificado PDF generado.',
+        contrato: contratoPopulado,
+        correo_enviado: correo.ok
+    });
 });
 
 // RF-06 / T13: subir el adjunto PDF (máx. 5 MB)
@@ -574,6 +624,7 @@ exports.subirAdjunto = asyncHandler(async (req, res) => {
     if (String(contrato.usuario) !== String(req.usuario?.id)) {
         throw new AppError('Acceso denegado. Solo el contratista puede adjuntar archivos.', 403);
     }
+    exigirTramiteAbierto(contrato);
 
     const { nombre, archivo_base64 } = req.body;
     if (!archivo_base64 || typeof archivo_base64 !== 'string') {
@@ -650,6 +701,7 @@ exports.eliminarAdjunto = asyncHandler(async (req, res) => {
     if (String(contrato.usuario) !== String(req.usuario?.id)) {
         throw new AppError('Acceso denegado. Solo el contratista puede eliminar el adjunto.', 403);
     }
+    exigirTramiteAbierto(contrato);
     const adjunto = await AdjuntoContrato.findOneAndDelete({ contrato_id: contrato._id });
     if (!adjunto) {
         throw new AppError('Este contrato no tiene un adjunto.', 404);

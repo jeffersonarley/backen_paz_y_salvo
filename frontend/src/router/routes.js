@@ -114,7 +114,8 @@ const routes = [
         component: () => import('@/views/NuevaSolicitudPage.vue'),
         meta: {
           titulo: 'Nueva Solicitud GCCON-F-088',
-          roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA'],
+          // Solo el contratista radica solicitudes (el backend rechaza a los demás roles con 403)
+          roles: ['CONTRATISTA'],
         },
       },
       {
