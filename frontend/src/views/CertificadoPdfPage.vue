@@ -2660,9 +2660,11 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 
 /* ===================== IMPRESIÓN OFICIAL 1 HOJA GCCON-F-088 ===================== */
 @media print {
+  /* Margen 0: el navegador no imprime su encabezado/pie (URL y fecha); el margen real
+     lo da el padding de .page-formato */
   @page {
     size: letter portrait;
-    margin: 5mm 7mm;
+    margin: 0;
   }
 
   *,
@@ -2688,6 +2690,11 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
     display: none !important;
   }
 
+  /* Sombra del menú lateral abierto (pantallas angostas): no debe salir en el papel */
+  :global(.q-drawer__backdrop) {
+    display: none !important;
+  }
+
   .only-print {
     display: inline-block !important;
   }
@@ -2708,7 +2715,7 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 
   .page-formato {
     background: #ffffff !important;
-    padding: 0 !important;
+    padding: 7mm 8mm !important;
     margin: 0 !important;
     min-height: auto !important;
     height: auto !important;
@@ -2723,9 +2730,11 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
     width: 100% !important;
   }
 
+  /* Ocupa exactamente el ancho imprimible: así el navegador no reduce la hoja para que quepa
+     (al reducirla se perdían las líneas de 1px de la tabla de dependencias) */
   .documento {
     width: 100% !important;
-    max-width: 820px !important;
+    max-width: none !important;
     min-width: 0 !important;
     margin: 0 auto !important;
     border: 1.5px solid #000000 !important;
@@ -2738,7 +2747,34 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   }
 
   .tr-row {
-    min-height: 25px !important;
+    min-height: 26px !important;
+  }
+
+  /* Líneas de la tabla de dependencias más firmes: las de 1px desaparecían en la vista previa
+     y al imprimir con escala */
+  .tr-head,
+  .tr-row,
+  .th-resp-top {
+    border-bottom-width: 1.3px !important;
+  }
+  .tr-row:last-child {
+    border-bottom: none !important;
+  }
+  .th-dep,
+  .th-nombres,
+  .td-dep,
+  .td-nombres {
+    border-right-width: 1.3px !important;
+  }
+  .th-marca,
+  .td-marca {
+    border-right-width: 1.5px !important;
+  }
+
+  /* Firmas de las dependencias legibles en papel */
+  .img-firma-tabla {
+    max-width: 150px !important;
+    max-height: 24px !important;
   }
 
   .td-dep,
