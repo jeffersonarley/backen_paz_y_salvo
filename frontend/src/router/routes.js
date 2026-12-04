@@ -55,7 +55,7 @@ const routes = [
     children: [
       {
         path: '',
-        redirect: 'solicitudes',
+        redirect: 'dashboard',
       },
       {
         path: 'dashboard',

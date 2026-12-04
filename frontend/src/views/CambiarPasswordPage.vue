@@ -123,7 +123,7 @@ async function actualizar() {
     // Guarda el token nuevo y quita la bandera de cambio obligatorio
     auth.marcarPasswordCambiada(data.token)
     $q.notify({ type: 'positive', message: 'Contraseña actualizada correctamente.' })
-    router.push('/app/solicitudes')
+    router.push('/app/dashboard')
   } catch (error) {
     $q.notify({ type: 'negative', message: error.mensaje || 'No se pudo cambiar la contraseña.' })
   } finally {

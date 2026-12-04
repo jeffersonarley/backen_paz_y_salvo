@@ -1,113 +1,127 @@
 <template>
-  <q-page class="login-page">
-    <q-card class="login-card">
-      <img :src="logoSena" class="logo" alt="Logo SENA" />
-
-      <q-form @submit.prevent="ingresar" class="q-gutter-y-sm">
-        <!-- Selector de Rol -->
-        <q-select
-          v-model="rolSeleccionado"
-          :options="opcionesRoles"
-          option-label="label"
-          outlined
-          dense
-          label="Seleccionar Tipo de Usuario / Rol *"
-          class="q-mb-md"
-          @update:model-value="alCambiarRol"
-        >
-          <template #prepend>
-            <q-icon
-              :name="rolSeleccionado ? rolSeleccionado.icon : 'account_circle'"
-              color="positive"
-            />
-          </template>
-
-          <template #option="scope">
-            <q-item v-bind="scope.itemProps">
-              <q-item-section avatar>
-                <q-icon :name="scope.opt.icon" color="positive" />
-              </q-item-section>
-              <q-item-section>
-                <q-item-label class="text-weight-bold">{{ scope.opt.label }}</q-item-label>
-                <q-item-label caption>{{ scope.opt.descripcion }}</q-item-label>
-              </q-item-section>
-            </q-item>
-          </template>
-        </q-select>
-
-        <!-- Campo Credencial -->
-        <q-input
-          v-model="credencial"
-          id="email"
-          for="email"
-          name="email"
-          type="text"
-          autocomplete="username"
-          data-testid="username-input"
-          outlined
-          dense
-          label="Correo o Documento de Identidad *"
-          class="q-mb-md"
-          :rules="[(val) => !!val || 'El correo o documento es requerido']"
-        >
-          <template #prepend>
-            <q-icon name="person" />
-          </template>
-        </q-input>
-
-        <!-- Campo Contraseña -->
-        <q-input
-          v-model="password"
-          id="password"
-          for="password"
-          name="password"
-          :type="verPassword ? 'text' : 'password'"
-          autocomplete="current-password"
-          data-testid="password-input"
-          outlined
-          dense
-          label="Contraseña *"
-          class="q-mb-lg"
-          :rules="[(val) => !!val || 'La contraseña es requerida']"
-        >
-          <template #prepend>
-            <q-icon name="lock" />
-          </template>
-          <template #append>
-            <q-icon
-              :name="verPassword ? 'visibility_off' : 'visibility'"
-              class="cursor-pointer"
-              @click="verPassword = !verPassword"
-            />
-          </template>
-        </q-input>
-
-        <q-btn
-          id="btn-login"
-          name="submit"
-          data-testid="login-button"
-          type="submit"
-          color="positive"
-          label="Iniciar sesión"
-          class="full-width boton"
-          unelevated
-          :loading="cargando"
-        />
-
-        <div class="row justify-center q-mt-sm">
-          <q-btn
-            flat
-            no-caps
-            dense
-            color="primary"
-            label="¿Olvidó su contraseña?"
-            :to="{ name: 'recuperar' }"
-          />
+  <q-page class="login">
+    <!-- Panel institucional -->
+    <section class="login-marca">
+      <div class="marca-contenido">
+        <div class="marca-logo">
+          <img :src="logoSena" alt="Logo SENA" />
         </div>
-      </q-form>
+        <div class="marca-codigo">GCCON-F-088</div>
+        <h1 class="marca-titulo">Paz y Salvo Contractual</h1>
+        <p class="marca-texto">
+          Gestione en línea la solicitud, la revisión y las firmas del paz y salvo de terminación de
+          contratos de prestación de servicios.
+        </p>
 
-      <div class="texto-footer">Servicio Nacional de Aprendizaje - SENA</div>
-    </q-card>
+        <ol class="flujo">
+          <li v-for="(p, i) in pasos" :key="p.titulo">
+            <span class="flujo-num">{{ i + 1 }}</span>
+            <div>
+              <div class="flujo-titulo">{{ p.titulo }}</div>
+              <div class="flujo-texto">{{ p.texto }}</div>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <div class="marca-pie">Servicio Nacional de Aprendizaje · SENA</div>
+    </section>
+
+    <!-- Formulario -->
+    <section class="login-form">
+      <div class="form-caja">
+        <div class="form-logo-movil">
+          <img :src="logoSena" alt="Logo SENA" />
+          <div>
+            <div class="text-weight-bold text-primary">GCCON-F-088</div>
+            <div class="text-caption text-grey-7">Paz y Salvo Contractual</div>
+          </div>
+        </div>
+
+        <h2 class="form-titulo">Iniciar sesión</h2>
+        <p class="form-subtitulo">Ingrese con su correo institucional o su número de documento.</p>
+
+        <q-form class="q-gutter-y-md" @submit.prevent="ingresar">
+          <q-input
+            v-model="credencial"
+            id="email"
+            name="email"
+            type="text"
+            autocomplete="username"
+            data-testid="username-input"
+            outlined
+            autofocus
+            label="Correo o número de documento"
+            hint="Ejemplo: nombre@sena.edu.co o 1095123456"
+            :rules="[(val) => !!String(val || '').trim() || 'Escriba su correo o documento']"
+            lazy-rules
+          >
+            <template #prepend><q-icon name="person_outline" /></template>
+          </q-input>
+
+          <q-input
+            v-model="password"
+            id="password"
+            name="password"
+            :type="verPassword ? 'text' : 'password'"
+            autocomplete="current-password"
+            data-testid="password-input"
+            outlined
+            label="Contraseña"
+            :rules="[(val) => !!val || 'Escriba su contraseña']"
+            lazy-rules
+            @keyup="detectarMayusculas"
+          >
+            <template #prepend><q-icon name="lock_outline" /></template>
+            <template #append>
+              <q-btn
+                flat
+                round
+                dense
+                :icon="verPassword ? 'visibility_off' : 'visibility'"
+                :aria-label="verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="verPassword = !verPassword"
+              />
+            </template>
+          </q-input>
+
+          <div v-if="mayusculas" class="text-caption text-warning row items-center q-gutter-x-xs">
+            <q-icon name="keyboard_capslock" /> <span>Bloq Mayús está activado</span>
+          </div>
+
+          <q-banner v-if="mensajeError" dense rounded class="bg-red-1 text-negative" role="alert">
+            <template #avatar><q-icon name="error_outline" color="negative" /></template>
+            {{ mensajeError }}
+          </q-banner>
+
+          <div class="row justify-end">
+            <router-link :to="{ name: 'recuperar' }" class="enlace">¿Olvidó su contraseña?</router-link>
+          </div>
+
+          <q-btn
+            id="btn-login"
+            name="submit"
+            data-testid="login-button"
+            type="submit"
+            color="primary"
+            label="Ingresar"
+            icon-right="arrow_forward"
+            class="full-width boton"
+            unelevated
+            no-caps
+            :loading="cargando"
+          />
+        </q-form>
+
+        <div class="form-ayuda">
+          <q-icon name="info_outline" size="18px" />
+          <span>
+            Las cuentas las crea el administrador o su supervisor. Si no tiene acceso, solicítelo a su
+            coordinador.
+          </span>
+        </div>
+      </div>
+      <div class="form-pie">© {{ anio }} SENA · Sistema de gestión del formato GCCON-F-088</div>
+    </section>
   </q-page>
 </template>
 
@@ -121,156 +135,248 @@ import logoSena from '../images/logo-sena.png'
 const router = useRouter()
 const auth = useAuthStore()
 
-const rolSeleccionado = ref(null)
 const credencial = ref('')
 const password = ref('')
 const verPassword = ref(false)
 const cargando = ref(false)
+const mensajeError = ref('')
+const mayusculas = ref(false)
+const anio = new Date().getFullYear()
 
-const opcionesRoles = [
-  {
-    label: 'Administrador',
-    value: 'ADMINISTRADOR',
-    icon: 'admin_panel_settings',
-    descripcion: 'Gestión global y supervisores',
-  },
-  {
-    label: 'Supervisor',
-    value: 'SUPERVISOR',
-    icon: 'supervisor_account',
-    descripcion: 'Gestión de contratistas y dependencias',
-  },
-  {
-    label: 'Contratista',
-    value: 'CONTRATISTA',
-    icon: 'person',
-    descripcion: 'Registro de contrato y solicitud',
-  },
-  {
-    label: 'Responsable de Área',
-    value: 'RESPONSABLE_AREA',
-    icon: 'draw',
-    descripcion: 'Validación de bienes y firma de área',
-  },
+const pasos = [
+  { titulo: 'El contratista registra su solicitud', texto: 'Datos del contrato e inventario a cargo.' },
+  { titulo: 'El supervisor la revisa', texto: 'La aprueba o la devuelve con observaciones.' },
+  { titulo: 'Las áreas firman', texto: 'Cada dependencia verifica y firma su casilla.' },
+  { titulo: 'El contratista firma', texto: 'Se genera el paz y salvo con verificación.' },
 ]
 
-function alCambiarRol(opcion) {
-  if (opcion) {
-    // No autocompletar credenciales de prueba/demostración
-    credencial.value = ''
-    password.value = ''
-  }
-}
-
-const normalizarRol = (valor) => {
-  const v = String(valor || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[\s_-]+/g, '')
-  if (v.includes('ADMIN')) return 'ADMINISTRADOR'
-  if (v.includes('SUPER')) return 'SUPERVISOR'
-  if (v.includes('RESPONSABLE')) return 'RESPONSABLE_AREA'
-  if (v.includes('CONTRAT')) return 'CONTRATISTA'
-  return v
+function detectarMayusculas(e) {
+  mayusculas.value = !!e.getModifierState?.('CapsLock')
 }
 
 async function ingresar() {
-  if (!credencial.value || !password.value) return
-
+  if (!credencial.value || !password.value || cargando.value) return
   cargando.value = true
+  mensajeError.value = ''
 
-  const resultado = await auth.login(credencial.value, password.value)
+  const resultado = await auth.login(String(credencial.value).trim(), password.value)
 
   if (!resultado.success) {
     cargando.value = false
-    Notify.create({
-      type: 'negative',
-      icon: 'error',
-      message: resultado.message || 'Credenciales inválidas',
-      position: 'top-right',
-    })
+    mensajeError.value = resultado.message || 'Credenciales inválidas.'
     return
   }
 
-  const rolSeleccionadoReal = normalizarRol(
-    resultado.user?.rol || rolSeleccionado.value?.value || 'ADMINISTRADOR',
-  )
-  rolSeleccionado.value =
-    opcionesRoles.find((rol) => normalizarRol(rol.value) === rolSeleccionadoReal) || null
+  Notify.create({
+    type: 'positive',
+    icon: 'check_circle',
+    message: `Bienvenido, ${resultado.user?.nombre || 'usuario'}`,
+    position: 'top-right',
+  })
 
   try {
-    Notify.create({
-      type: 'positive',
-      icon: 'check_circle',
-      message: `Inicio de sesión exitoso: ${resultado.user?.nombre || 'Usuario'}`,
-      position: 'top-right',
-    })
+    await router.push({ name: 'dashboard' })
   } catch {
-    // Ignorar si la notificación falla
+    window.location.assign('/app/dashboard')
   }
-
-  try {
-    await router.push('/app/solicitudes')
-  } catch {
-    // Fallback: recarga completa a la ruta destino (modo history, no hash)
-    window.location.assign('/app/solicitudes')
-  }
-
   cargando.value = false
 }
 </script>
 
 <style scoped>
-.login-page {
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  position: relative;
-  background-color: #ffffff;
+.login {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(380px, 46%) 1fr;
+  background: #f6f8f5;
 }
 
-.login-card {
+/* ---- Panel institucional ---- */
+.login-marca {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 48px 56px 28px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 85% 10%, rgba(255, 255, 255, 0.14) 0, transparent 38%),
+    radial-gradient(circle at 10% 95%, rgba(0, 0, 0, 0.18) 0, transparent 45%),
+    linear-gradient(150deg, #39a900 0%, #2b8a00 55%, #1f6b00 100%);
+}
+.login-marca::after {
+  /* Trazo decorativo */
+  content: '';
+  position: absolute;
+  right: -120px;
+  bottom: -120px;
+  width: 360px;
+  height: 360px;
+  border-radius: 50%;
+  border: 46px solid rgba(255, 255, 255, 0.07);
+}
+.marca-contenido {
   position: relative;
   z-index: 1;
-  width: 480px;
-  max-width: 92vw;
-  padding: 48px 42px;
+  max-width: 480px;
+}
+.marca-logo {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  margin-bottom: 28px;
+}
+.marca-logo img {
+  width: 58px;
+}
+.marca-codigo {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.marca-titulo {
+  font-size: 2.4rem;
+  line-height: 1.15;
+  font-weight: 700;
+  margin: 14px 0 12px;
+}
+.marca-texto {
+  font-size: 1rem;
+  line-height: 1.55;
+  opacity: 0.92;
+  margin: 0 0 32px;
+}
+.flujo {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.flujo li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+}
+.flujo-num {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  background: #fff;
+  color: #2b8a00;
+}
+.flujo-titulo {
+  font-weight: 600;
+}
+.flujo-texto {
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+.marca-pie {
+  position: relative;
+  z-index: 1;
+  font-size: 0.8rem;
+  opacity: 0.8;
+  margin-top: 24px;
+}
+
+/* ---- Formulario ---- */
+.login-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px 20px;
+}
+.form-caja {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
   border-radius: 18px;
-  text-align: center;
-  background: #ffffff;
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.35);
+  padding: 40px 36px 32px;
+  box-shadow: 0 12px 40px rgba(31, 107, 0, 0.1);
 }
-
-.logo {
-  display: block;
-  width: 95px;
-  margin: 0 auto 12px;
+.form-logo-movil {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
 }
-
-.titulo {
-  color: #39a900;
-  margin: 0 0 4px 0;
-  font-weight: bold;
-  font-size: 1.6rem;
+.form-logo-movil img {
+  width: 48px;
 }
-
-.subtitulo {
-  color: #757575;
-  margin-bottom: 22px;
-  font-size: 0.95rem;
+.form-titulo {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1f2d1a;
+  margin: 0 0 6px;
+  line-height: 1.2;
 }
-
+.form-subtitulo {
+  color: #6b6b6b;
+  margin: 0 0 26px;
+}
+.enlace {
+  color: #2b8a00;
+  font-weight: 500;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.enlace:hover,
+.enlace:focus-visible {
+  text-decoration: underline;
+}
 .boton {
-  height: 44px;
-  font-weight: bold;
-  font-size: 0.95rem;
-  border-radius: 8px;
+  height: 48px;
+  font-weight: 600;
+  font-size: 1rem;
+  border-radius: 10px;
+}
+.form-ayuda {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #eee;
+  color: #757575;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+.form-pie {
+  margin-top: 24px;
+  color: #9e9e9e;
+  font-size: 0.75rem;
+  text-align: center;
 }
 
-.texto-footer {
-  margin-top: 25px;
-  color: #888;
-  font-size: 11px;
+/* ---- Pantallas pequeñas: solo el formulario ---- */
+@media (max-width: 900px) {
+  .login {
+    grid-template-columns: 1fr;
+  }
+  .login-marca {
+    display: none;
+  }
+  .form-logo-movil {
+    display: flex;
+  }
+  .form-caja {
+    padding: 32px 24px 26px;
+  }
 }
 </style>
