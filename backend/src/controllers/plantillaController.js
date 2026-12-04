@@ -70,12 +70,12 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     if (rol === 'Contratista' && String(contrato.usuario) !== String(usuarioId)) {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
-    if (rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
-    }
+    // El Supervisor ve la plantilla de sus contratos; la de otros solo si tiene casillero en ellos
+    // (cuando además responde por una dependencia del formato).
+    const supervisorAjeno = rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId);
     // El Responsable de Área necesita la plantilla para ver su casilla (y su firma) en el formato:
     // se le permite solo si tiene un casillero de firma en este contrato.
-    if (rol === 'ResponsableArea') {
+    if (rol === 'ResponsableArea' || supervisorAjeno) {
         const dependencias = await DependenciaArea.find({
             $or: [{ responsable_id: usuarioId }, { responsables_ids: usuarioId }]
         }).select('_id');

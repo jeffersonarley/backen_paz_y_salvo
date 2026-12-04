@@ -82,6 +82,15 @@ function validarRangoFechas(inicio, fin) {
     }
 }
 
+// Contratos donde el usuario tiene un casillero de firma (por sus dependencias o como firmante
+// autorizado). Lo usa el Supervisor que además responde por una dependencia del formato.
+async function contratosConCasilleroDe(usuarioId, dependenciaId, contratoId = null) {
+    const idsDependencias = await obtenerIdsDependenciasVinculadas(usuarioId, dependenciaId);
+    const filtro = { $or: [{ area_id: { $in: idsDependencias } }, { firmantes_autorizados: usuarioId }] };
+    if (contratoId) filtro.contrato_id = contratoId;
+    return TrazabilidadFirma.find(filtro).distinct('contrato_id');
+}
+
 // Contratos (de una lista) que ya tienen el certificado de Mi Inventario adjunto
 async function idsConAdjunto(contratoIds) {
     const ids = (contratoIds || []).filter(Boolean);
@@ -278,7 +287,11 @@ exports.listarContratos = asyncHandler(async (req, res) => {
     if (rol === 'Contratista') {
         filtro = { usuario: usuarioId };
     } else if (rol === 'Supervisor') {
-        filtro = { supervisor: usuarioId };
+        // Sus contratos y, si responde por alguna dependencia, los que tienen casillero de ella
+        const conCasillero = await contratosConCasilleroDe(usuarioId, req.usuario?.dependencia_id);
+        filtro = conCasillero.length
+            ? { $or: [{ supervisor: usuarioId }, { _id: { $in: conCasillero } }] }
+            : { supervisor: usuarioId };
     } else if (rol === 'ResponsableArea') {
         const idsDependencias = await obtenerIdsDependenciasVinculadas(
             usuarioId,
@@ -329,7 +342,10 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     }
 
     if (rol === 'Supervisor' && String(contrato.supervisor?._id || contrato.supervisor) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
+        const conCasillero = await contratosConCasilleroDe(usuarioId, req.usuario?.dependencia_id, contrato._id);
+        if (conCasillero.length === 0) {
+            throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
+        }
     }
 
     // ResponsableArea: solo los contratos donde su dependencia tiene un casillero de firma

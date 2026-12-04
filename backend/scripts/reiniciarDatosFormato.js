@@ -53,7 +53,6 @@ const DEPENDENCIAS = [
 const RESPONSABLES = [
     ['Franklin Rolando Chacon Lopez', 'franklin.chacon@sena.edu.co', 'Gestión de TIC'],
     ['Hilda Lucia Ramirez Alvarado', 'hilda.ramirez@sena.edu.co', 'Administración de Documentos'],
-    ['Johon Fredy Sanabria Muñoz', 'johon.sanabria@sena.edu.co', 'Secretaría General / Coordinación Académica'],
     // El formato no trae nombre para Almacén: cuenta genérica para que la fila tenga quién firme
     ['Responsable Almacén e Inventarios', 'almacen.inventarios@sena.edu.co', 'Almacén e Inventarios'],
     ['Juan David Silva Guierrez', 'juan.silva@sena.edu.co', 'Servicios Generales, Adquisiciones'],
@@ -68,9 +67,9 @@ const RESPONSABLES = [
     ['Karen Andrea Garcia Carreño', 'karen.garcia@sena.edu.co', 'Apoyo Etapa Productiva'],
 ];
 
-// Fila 14: Supervisor de contrato. Un usuario tiene un solo rol, por eso Johon Fredy
-// tiene una cuenta como Responsable de Área y otra como Supervisor.
-const SUPERVISOR = ['Johon Fredy Sanabria Muñoz', 'johon.sanabria.supervisor@sena.edu.co', 'Supervisor de Contrato'];
+// Fila 14: Supervisor de contrato. Johon Fredy usa una sola cuenta: es el Supervisor y además
+// responde por Entrega Carné / Secretaría General y Coordinación Académica (firma esas filas).
+const SUPERVISOR = ['Johon Fredy Sanabria Muñoz', 'johon.sanabria@sena.edu.co', 'Supervisor de Contrato / Secretaría General / Coordinación Académica'];
 
 // Contratistas de PRUEBA (datos ficticios)
 const CONTRATISTAS = [1, 2, 3, 4, 5].map((n) => [
@@ -143,7 +142,7 @@ async function main() {
         process.exit(1);
     }
 
-    console.log(`Se crearán ${DEPENDENCIAS.length} dependencias, ${RESPONSABLES.length} responsables, 1 supervisor y ${CONTRATISTAS.length} contratistas.`);
+    console.log(`Se crearán ${DEPENDENCIAS.length} dependencias, ${RESPONSABLES.length} responsables, 1 supervisor (también responsable de 2 dependencias) y ${CONTRATISTAS.length} contratistas.`);
 
     if (!CONFIRMAR) {
         await conexion.close();
@@ -188,6 +187,7 @@ async function main() {
         ids[correo] = (await usuarios.insertOne(base(nombre, correo, cargo, 'ResponsableArea'))).insertedId;
     }
     const supervisorId = (await usuarios.insertOne(base(...SUPERVISOR, 'Supervisor'))).insertedId;
+    ids[SUPERVISOR[1]] = supervisorId;
     for (const [nombre, correo, cargo] of CONTRATISTAS) {
         await usuarios.insertOne({ ...base(nombre, correo, cargo, 'Contratista'), supervisor_id: supervisorId });
     }

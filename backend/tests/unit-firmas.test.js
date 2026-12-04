@@ -74,10 +74,10 @@ describe('firmasController.procesarFirma - validaciones', () => {
     expect(error.message).toMatch(/Acción no reconocida/i);
   });
 
-  test('solo permite ResponsibleArea y Administrador', async () => {
+  test('solo firman el Responsable de Área y el Supervisor con dependencia (un contratista no)', async () => {
     const error = await ejecutarEsperandoError(
       controlador.procesarFirma,
-      reqDe({ id: 'sup-1', rol: 'Supervisor' }, { contratoId: ID_CONTRATO, accion: 'Aprobar' })
+      reqDe({ id: 'cont-1', rol: 'Contratista' }, { contratoId: ID_CONTRATO, accion: 'Aprobar' })
     );
     expect(error.statusCode).toBe(403);
   });

@@ -1306,3 +1306,83 @@ describe('Certificado de Mi Inventario', () => {
     expect((await request(app).get(`/api/contratos/${id}/adjunto`).set(auth(tokenOtroResp))).status).toBe(403);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Un Supervisor que además responde por una dependencia del formato (una sola cuenta)
+// ---------------------------------------------------------------------------
+describe('Supervisor que también es responsable de una dependencia', () => {
+  let tokenC, tokenS, tokenDual, tokenSupSinDep, depDual, dual, id;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    dual = await Usuario.create({ nombre_completo: 'Sup Dual', correo_institucional: 'sup.dual@institucion.edu.co', password_hash: hash, rol: 'Supervisor' });
+    const supSinDep = await Usuario.create({ nombre_completo: 'Sup Sin Dep', correo_institucional: 'sup.sindep@institucion.edu.co', password_hash: hash, rol: 'Supervisor' });
+    depDual = await DependenciaArea.create({ nombre_dependencia: 'Secretaria General Dual', activo: true, responsable_id: dual._id, responsables_ids: [dual._id] });
+    const cont = await Usuario.create({ nombre_completo: 'Cont Dual', correo_institucional: 'cont.dual@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    tokenDual = (await login(dual.correo_institucional)).body.token;
+    tokenSupSinDep = (await login(supSinDep.correo_institucional)).body.token;
+
+    const res = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-DUAL-1', telefono: '3000000000', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Monitor', codigo_inventario: 'INV-DUAL-1' }]
+    });
+    id = res.body.contrato._id;
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
+    // Fila 3 (Secretaría General) a cargo del Supervisor "dual"
+    const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
+      plantilla_tipo: 'PERSONALIZADA',
+      filas: [{ id_fila: 3, dependencia_id: depDual._id.toString(), aplica: true, responsables: [dual._id.toString()] }]
+    });
+    expect(plantilla.status).toBe(200);
+  });
+
+  afterAll(async () => {
+    await DependenciaArea.updateOne({ _id: depDual._id }, { $set: { activo: false } });
+  });
+
+  test('al aprobar se abre el casillero de su dependencia, con él como firmante', async () => {
+    const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
+    expect(res.status).toBe(200);
+    const casillero = await TrazabilidadFirma.findOne({ contrato_id: id, area_id: depDual._id });
+    expect(casillero).toBeTruthy();
+    expect(casillero.firmantes_autorizados.map(String)).toEqual([String(dual._id)]);
+  });
+
+  test('ve el contrato (aunque lo supervise otro) y su casillero pendiente', async () => {
+    const lista = await request(app).get('/api/contratos').set(auth(tokenDual));
+    expect(lista.status).toBe(200);
+    expect(lista.body.some((c) => String(c._id) === String(id))).toBe(true);
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenDual))).status).toBe(200);
+    expect((await request(app).get(`/api/contratos/${id}/plantilla`).set(auth(tokenDual))).status).toBe(200);
+    const pend = await request(app).get('/api/firmas/pendientes').set(auth(tokenDual));
+    expect(pend.status).toBe(200);
+    expect(pend.body.some((p) => String(p.contrato_id?._id) === String(id))).toBe(true);
+  });
+
+  test('un Supervisor sin dependencias no ve contratos ajenos ni tiene casilleros', async () => {
+    const pend = await request(app).get('/api/firmas/pendientes').set(auth(tokenSupSinDep));
+    expect(pend.status).toBe(200);
+    expect(pend.body).toEqual([]);
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenSupSinDep))).status).toBe(403);
+    const firma = await request(app).post('/api/firmas/procesar').set(auth(tokenSupSinDep))
+      .send({ contratoId: id, accion: 'Aprobar', firma_base64: PNG_1X1, dependencia_id: depDual._id.toString() });
+    expect(firma.status).toBe(403);
+  });
+
+  test('firma su casillero; no puede firmar el de otra área', async () => {
+    const otra = await TrazabilidadFirma.findOne({ contrato_id: id, area_id: { $ne: depDual._id } });
+    if (otra) {
+      const ajena = await request(app).post('/api/firmas/procesar').set(auth(tokenDual))
+        .send({ contratoId: id, accion: 'Aprobar', firma_base64: PNG_1X1, dependencia_id: String(otra.area_id) });
+      expect(ajena.status).toBe(403);
+    }
+    const res = await request(app).post('/api/firmas/procesar').set(auth(tokenDual))
+      .send({ contratoId: id, accion: 'Aprobar', firma_base64: PNG_1X1, dependencia_id: depDual._id.toString() });
+    expect(res.status).toBe(200);
+    const casillero = await TrazabilidadFirma.findOne({ contrato_id: id, area_id: depDual._id });
+    expect(casillero.estado).toBe('Aprobado');
+  });
+});

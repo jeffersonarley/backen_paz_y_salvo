@@ -42,8 +42,10 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         throw new AppError('Acción no reconocida. Use "Aprobar" o "Rechazar".', 400);
     }
 
+    // Firma el Responsable de Área y también el Supervisor que es responsable de una dependencia
+    // del formato (p. ej. Secretaría General o Coordinación Académica): solo en sus casilleros.
     const rol = req.usuario?.rol;
-    if (rol !== 'ResponsableArea') {
+    if (rol !== 'ResponsableArea' && rol !== 'Supervisor') {
         throw new AppError('Acceso denegado. Solo el Responsable de Área puede aprobar o rechazar casilleros de firma.', 403);
     }
 
@@ -108,6 +110,10 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
                 );
             }
             throw new AppError('No se pudo identificar el área del usuario.', 403);
+        }
+        if (rol === 'Supervisor') {
+            // El Supervisor solo firma casillas de dependencias a su cargo
+            throw new AppError('Acceso denegado. No tiene una casilla de firma de dependencia en este contrato.', 403);
         }
         throw new AppError('No existe un registro de firma para esta área y contrato.', 400);
     }
@@ -350,6 +356,8 @@ exports.listarPendientes = asyncHandler(async (req, res) => {
             req.usuario?.id,
             req.usuario?.dependencia_id
         );
+        // Un Supervisor sin dependencias a cargo simplemente no tiene casilleros
+        if (ids.length === 0 && rol === 'Supervisor') return res.status(200).json([]);
         if (ids.length === 0) {
             throw new AppError(
                 'No tienes ninguna dependencia asignada. Solicita que te asignen una dependencia para ver tus casilleros de firma.',
@@ -376,6 +384,7 @@ exports.listarHistorial = asyncHandler(async (req, res) => {
             req.usuario?.id,
             req.usuario?.dependencia_id
         );
+        if (ids.length === 0 && rol === 'Supervisor') return res.status(200).json([]);
         if (ids.length === 0) {
             throw new AppError(
                 'No tienes ninguna dependencia asignada. Solicita que te asignen una dependencia para ver tus casilleros de firma.',

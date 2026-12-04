@@ -116,8 +116,10 @@ describe('plantillaController.obtenerPlantilla', () => {
     expect(error.message).toMatch(/no te pertenece/i);
   });
 
-  test('el Supervisor no puede ver la plantilla de un contrato que no supervisa', async () => {
+  test('el Supervisor no puede ver la plantilla de un contrato que no supervisa (sin casillero en él)', async () => {
     Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, supervisor: 'otro-sup' });
+    DependenciaArea.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
+    TrazabilidadFirma.exists.mockResolvedValue(null);
 
     const error = await ejecutarEsperandoError(
       controlador.obtenerPlantilla,

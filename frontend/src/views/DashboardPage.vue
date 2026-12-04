@@ -298,6 +298,8 @@ async function cargar() {
     peticiones.pendientes = api.get('/firmas/pendientes')
     peticiones.historial = api.get('/firmas/historial')
   }
+  // El Supervisor que responde por una dependencia del formato también firma casillas
+  if (esSupervisor.value) peticiones.pendientes = api.get('/firmas/pendientes')
 
   const claves = Object.keys(peticiones)
   const resultados = await Promise.allSettled(Object.values(peticiones))
@@ -308,7 +310,14 @@ async function cargar() {
       return
     }
     const clave = claves[i]
-    if (clave === 'contratos') contratos.value = lista(r.value.data, 'contratos')
+    if (clave === 'contratos') {
+      const todos = lista(r.value.data, 'contratos')
+      // Supervisor: los indicadores son de los contratos que él supervisa
+      const miId = String(auth.usuario?.id || auth.usuario?._id || '')
+      contratos.value = esSupervisor.value
+        ? todos.filter((c) => String(c.supervisor?._id || c.supervisor || '') === miId)
+        : todos
+    }
     if (clave === 'usuarios') usuarios.value = lista(r.value.data, 'usuarios')
     if (clave === 'dependencias') dependencias.value = lista(r.value.data, 'dependencias')
     if (clave === 'pendientes') pendientes.value = lista(r.value.data, 'pendientes')
@@ -541,6 +550,9 @@ const tarjetas = computed(() => {
   if (esSupervisor.value) {
     return [
       { titulo: 'Por revisar', cantidad: porRevisar.value.length, icono: 'rate_review', color: 'warning', descripcion: 'Esperan su aprobación', to: { name: 'solicitudes' } },
+      ...(pendientes.value.length
+        ? [{ titulo: 'Por firmar (sus dependencias)', cantidad: pendientes.value.length, icono: 'draw', color: 'warning', descripcion: 'Casillas de las dependencias a su cargo', to: { name: 'firmas' } }]
+        : []),
       { titulo: 'En firmas de áreas', cantidad: contar(['Pendiente de Firmas']), icono: 'groups', to: { name: 'solicitudes' } },
       { titulo: 'Esperando al contratista', cantidad: contar(['Pendiente de Firma del Contratista']), icono: 'draw', color: 'purple', to: { name: 'solicitudes' } },
       { titulo: 'Finalizados', cantidad: contar(['Finalizado']), icono: 'verified', color: 'positive', to: { name: 'reportes' } },
@@ -619,12 +631,22 @@ const bandeja = computed(() => {
           to: { name: 'firmas', query: { codigo: c._id } },
         }
       })
+    // Casillas de las dependencias a su cargo (p. ej. Secretaría General, Coordinación Académica)
+    const porFirmar = pendientes.value.map((p) => ({
+      id: p._id,
+      icono: 'draw',
+      color: 'warning',
+      titulo: p.contrato_id?.nombre_contratista || 'Contratista',
+      detalle: `Contrato ${p.contrato_id?.numero_contrato || ''} · firmar la casilla de ${p.area_id?.nombre_dependencia || 'su dependencia'}`,
+      accion: 'Firmar',
+      to: { name: 'certificado-pdf', query: { codigo: p.contrato_id?._id || p.contrato_id } },
+    }))
     return {
       titulo: 'Requieren su atención',
-      subtitulo: 'Solicitudes por aprobar y trámites en firmas de áreas.',
+      subtitulo: 'Solicitudes por aprobar, casillas por firmar y trámites en firmas de áreas.',
       vacio: 'No hay solicitudes pendientes de revisión.',
       verTodo: { label: 'Ver solicitudes', to: { name: 'solicitudes' } },
-      items: [...revisar, ...enFirmas].slice(0, 8),
+      items: [...revisar, ...porFirmar, ...enFirmas].slice(0, 8),
     }
   }
 

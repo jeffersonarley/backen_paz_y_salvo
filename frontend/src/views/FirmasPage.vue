@@ -510,7 +510,7 @@
             </div>
 
             <!-- Acciones para RESPONSABLE DE ÁREA -->
-            <div v-else-if="esResponsableArea" class="q-mt-lg column q-gutter-sm">
+            <div v-else-if="firmaComoArea" class="q-mt-lg column q-gutter-sm">
               <!-- Botón Firmar / Dictamen Positivo de Área -->
               <q-btn
                 color="positive"
@@ -753,6 +753,11 @@ const esResponsableArea = computed(() => auth.rolUsuario === 'RESPONSABLE_AREA')
 const esSupervisorOAdmin = computed(
   () => auth.rolUsuario === 'SUPERVISOR' || auth.rolUsuario === 'ADMINISTRADOR',
 )
+// Firma como área: el Responsable de Área, o el Supervisor con una casilla pendiente de una
+// dependencia a su cargo en esta solicitud
+const firmaComoArea = computed(
+  () => esResponsableArea.value || (auth.rolUsuario === 'SUPERVISOR' && casillaPendiente.value),
+)
 
 function normalizarTexto(txt) {
   return (txt || '')
@@ -795,25 +800,9 @@ const solicitudesParaBandeja = computed(() => {
     })
   }
 
-  // 2. Si es SUPERVISOR: Solo solicitudes bajo su supervisión
-  if (rol === 'SUPERVISOR') {
-    const u = auth.usuario
-    const miNombre = normalizarTexto(u.nombre || u.nombre_completo)
-    const miCorreo = normalizarTexto(u.correo || u.correo_institucional)
-    const miDep = normalizarTexto(u.dependencia)
-
-    return lista.filter((s) => {
-      const resp = normalizarTexto(s.responsable || s.supervisor)
-      const dep = normalizarTexto(s.dependencia)
-      const cor = normalizarTexto(s.correoSupervisor || s.correo_supervisor)
-
-      if (miNombre && resp && (resp.includes(miNombre) || miNombre.includes(resp))) return true
-      if (miCorreo && cor && miCorreo === cor) return true
-      if (miDep && dep && (dep.includes(miDep) || miDep.includes(dep))) return true
-
-      return false
-    })
-  }
+  // 2. Si es SUPERVISOR: el servidor ya devuelve solo sus solicitudes y aquellas donde
+  // firma por una dependencia a su cargo
+  if (rol === 'SUPERVISOR') return lista
 
   // 3. Si es RESPONSABLE_AREA: ve solicitudes de su área / pendientes de firma
   if (rol === 'RESPONSABLE_AREA') {
@@ -972,7 +961,7 @@ async function cargarBienes(contratoId) {
   try {
     const { data } = await api.get(`/contratos/${contratoId}`)
     bienesServidor.value = Array.isArray(data?.bienes) ? data.bienes : []
-    if (esResponsableArea.value) {
+    if (esResponsableArea.value || auth.rolUsuario === 'SUPERVISOR') {
       const { data: pendientes } = await api.get('/firmas/pendientes')
       casillaPendiente.value = (Array.isArray(pendientes) ? pendientes : []).some(
         (p) => String(p.contrato_id?._id || p.contrato_id) === String(contratoId),
@@ -1202,7 +1191,7 @@ async function confirmarFirma() {
   procesandoFirma.value = true
   try {
     let mensaje
-    if (esResponsableArea.value) {
+    if (firmaComoArea.value) {
       // Dictamen de aprobación del área (RF-008): firma e imagen quedan en el servidor
       const resp = await api.post('/firmas/procesar', {
         contratoId,

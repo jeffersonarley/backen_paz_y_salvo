@@ -239,7 +239,7 @@
 
           <!-- Evaluación del Supervisor (manual 5.1) -->
           <q-btn
-            v-if="esSupervisor && ESTADOS_EVALUABLES.includes(props.row.estado)"
+            v-if="esSupervisor && esMiContrato(props.row) && ESTADOS_EVALUABLES.includes(props.row.estado)"
             flat
             round
             dense
@@ -251,7 +251,7 @@
             <q-tooltip>Aprobar y enviar a firma de las dependencias</q-tooltip>
           </q-btn>
           <q-btn
-            v-if="esSupervisor && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
+            v-if="esSupervisor && esMiContrato(props.row) && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
             flat
             round
             dense
@@ -687,6 +687,10 @@ const puedeFirmar = computed(() => auth.tienePermiso(['RESPONSABLE_AREA']))
 
 const esContratista = computed(() => auth.tienePermiso(['CONTRATISTA']))
 const esSupervisor = computed(() => auth.tienePermiso(['SUPERVISOR']))
+// El Supervisor también ve solicitudes de otros supervisores donde firma por una dependencia:
+// aprobar o devolver solo aplica a las que él supervisa
+const esMiContrato = (fila) =>
+  String(fila?.supervisor_id?._id || fila?.supervisor_id || '') === String(auth.usuario?.id || auth.usuario?._id || '')
 const esResponsableArea = computed(() => auth.tienePermiso(['RESPONSABLE_AREA']))
 const esAdmin = computed(() => auth.tienePermiso(['ADMINISTRADOR']))
 

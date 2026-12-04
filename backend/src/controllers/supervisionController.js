@@ -168,21 +168,31 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     const rolPorId = new Map(usuariosResponsables.map((u) => [String(u._id), u]));
     const puedeFirmar = (id) => {
         const u = rolPorId.get(String(id));
-        return u && u.rol === 'ResponsableArea' && u.activo !== false;
+        return u && ['ResponsableArea', 'Supervisor'].includes(u.rol) && u.activo !== false;
     };
-    const esDeSupervision = (ids) => ids.length > 0 && ids.every((id) => rolPorId.get(String(id))?.rol === 'Supervisor');
+    // Exentas: dependencias propias de supervisión (fila 14 o sin fila del formato) cuyos únicos
+    // responsables son Supervisores. Si un Supervisor responde por una fila 1 a 13 (p. ej.
+    // Secretaría General), esa fila sí abre casillero y la firma él.
+    const filaDeArea = (area) => dependenciasFirmantes.find(
+        (f) => f.dependencia_id && String(f.dependencia_id) === String(area._id)
+    );
+    const esDeSupervision = (area, ids) => {
+        const fila = filaDeArea(area);
+        if (fila && Number(fila.id_fila ?? fila.id) !== 14) return false;
+        return ids.length > 0 && ids.every((id) => rolPorId.get(String(id))?.rol === 'Supervisor');
+    };
 
     // Responsables vinculados solo por su propia dependencia_id (también pueden firmar si el
     // casillero no restringe firmantes)
     const vinculados = await Usuario.find({
         dependencia_id: { $in: areasActivas.map((a) => a._id) },
-        rol: 'ResponsableArea',
+        rol: { $in: ['ResponsableArea', 'Supervisor'] },
         activo: { $ne: false }
     }).select('dependencia_id');
     const areasConVinculado = new Set(vinculados.map((u) => String(u.dependencia_id)));
 
     const areasConCasillero = areasActivas.filter(
-        (area) => !esDeSupervision(responsablesPorDependencia.get(String(area._id)) || [])
+        (area) => !esDeSupervision(area, responsablesPorDependencia.get(String(area._id)) || [])
     );
     const sinFirmante = areasConCasillero.filter((area) => {
         const ids = responsablesPorDependencia.get(String(area._id)) || [];

@@ -978,9 +978,19 @@ const supervisionAprobada = computed(() =>
   ),
 )
 
-// Fila 14: el Supervisor del contrato la firma al aprobar (solo ve sus propios contratos)
+// Supervisor asignado a este contrato (un Supervisor también puede ver contratos de otros
+// supervisores cuando responde por una dependencia del formato y tiene casilla en ellos)
+const supervisorIdContrato = ref('')
+const esSupervisorDelContrato = computed(
+  () =>
+    auth.rolUsuario === 'SUPERVISOR' &&
+    !!supervisorIdContrato.value &&
+    supervisorIdContrato.value === String(auth.usuario?.id || auth.usuario?._id || ''),
+)
+
+// Fila 14: el Supervisor del contrato la firma al aprobar
 const puedeFirmarSupervision = computed(
-  () => auth.rolUsuario === 'SUPERVISOR' && datosSolicitud.value.estado === 'EnProceso',
+  () => esSupervisorDelContrato.value && datosSolicitud.value.estado === 'EnProceso',
 )
 
 function abrirFirmaSupervision(fila) {
@@ -1013,11 +1023,6 @@ function puedeFirmarFila(fila) {
 
   const idFila = Number(fila.id)
 
-  // Filas 1 a 13: solo firma un Responsable de Área (el backend rechaza cualquier otro rol).
-  // Una misma persona puede tener cuenta de Supervisor y de Responsable con el mismo nombre:
-  // con la cuenta de Supervisor no debe ofrecerse "+ firmar" en sus filas de dependencia.
-  if (idFila !== 14 && !esResponsableArea.value) return false
-
   const nombreUsuario = normalizarTexto(u.nombre || u.nombre_completo)
   const correoUsuario = normalizarTexto(u.correo || u.correo_institucional)
   const depUsuario = normalizarTexto(u.dependencia)
@@ -1036,14 +1041,20 @@ function puedeFirmarFila(fila) {
 
   // Si la fila tiene responsables asignados (desde el backend), solo ellos pueden firmar
   const responsablesFila = Array.isArray(fila.responsables) ? fila.responsables : []
-  // Con responsables identificados por cuenta, se compara la cuenta (id o correo), no el nombre
-  if (responsablesFila.some((r) => r.id || r._id)) {
-    return responsablesFila.some((r) => {
-      const idResp = String(r.id || r._id || '')
-      const correoResp = normalizarTexto(r.correo || r.correo_institucional || '')
-      return (idUsuario && idResp === idUsuario) || (correoUsuario && correoResp === correoUsuario)
-    })
+  const esResponsableDeLaFila = responsablesFila.some((r) => {
+    const idResp = String(r.id || r._id || '')
+    const correoResp = normalizarTexto(r.correo || r.correo_institucional || '')
+    return (idUsuario && idResp === idUsuario) || (correoUsuario && correoResp === correoUsuario)
+  })
+  // Filas 1 a 13: firma el Responsable de Área, o el Supervisor que responde por esa dependencia
+  // (p. ej. Secretaría General o Coordinación Académica). Se compara la cuenta, no el nombre.
+  // Las casillas de las dependencias solo existen tras la aprobación del supervisor
+  if (idFila !== 14 && datosSolicitud.value.estado !== 'Pendiente de Firmas') return false
+  if (idFila !== 14 && !esResponsableArea.value) {
+    return rol === 'SUPERVISOR' && esResponsableDeLaFila
   }
+  // Con responsables identificados por cuenta, solo ellos firman
+  if (responsablesFila.some((r) => r.id || r._id)) return esResponsableDeLaFila
   if (responsablesFila.length) {
     const coincideResp = responsablesFila.some((r) => {
       const idResp = String(r.id || r._id || '')
@@ -1739,7 +1750,7 @@ const puedeEditarFormato = computed(() => {
   if (!contratoActualId.value) return false
   const estado = datosSolicitud.value.estado || 'Borrador'
   if (auth.rolUsuario === 'CONTRATISTA') return ['Borrador', 'Rechazado'].includes(estado)
-  if (['SUPERVISOR', 'ADMINISTRADOR'].includes(auth.rolUsuario)) {
+  if (auth.rolUsuario === 'ADMINISTRADOR' || esSupervisorDelContrato.value) {
     return ['Borrador', 'EnProceso', 'Rechazado'].includes(estado)
   }
   return false
@@ -1767,6 +1778,7 @@ function aDataUrl(base64) {
 async function cargarDesdeServidor(id) {
   const { data } = await api.get(`/contratos/${id}`)
   const c = data?.contrato || {}
+  supervisorIdContrato.value = String(c.supervisor?._id || c.supervisor || '')
   const trazabilidad = Array.isArray(data?.trazabilidad) ? data.trazabilidad : []
   const rechazos = trazabilidad.filter((t) => t.estado === 'Rechazado' && t.observacion_rechazo)
   const ultimoRechazo = rechazos[rechazos.length - 1]
