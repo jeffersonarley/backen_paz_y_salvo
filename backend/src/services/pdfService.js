@@ -93,11 +93,11 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('CIUDAD:');
-  doc.font('Helvetica').fontSize(10).text(contrato.ciudad || 'N/A');
+  doc.font('Helvetica').fontSize(10).text(contrato.ciudad || 'San Gil');
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('REGIONAL:');
-  doc.font('Helvetica').fontSize(10).text(contrato.regional || 'N/A');
+  doc.font('Helvetica').fontSize(10).text(contrato.regional || 'Santander');
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('FECHA DE EXPEDICIÓN:');

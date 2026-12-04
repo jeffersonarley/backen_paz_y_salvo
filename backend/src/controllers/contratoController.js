@@ -12,6 +12,7 @@ const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailS
 const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/firma');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { normalizarTelefono, validarFechasContrato, exigirHorarioOficina, siguienteNumeroContrato } = require('../utils/reglasContrato');
 const {
     ESTADOS_EDITABLES_CONTRATISTA,
     ESTADOS_ANTES_DE_APROBAR,
@@ -76,12 +77,6 @@ async function obtenerIdsDependenciasVinculadas(usuarioId, dependenciaId) {
 }
 
 // La fecha de fin no puede ser anterior a la de inicio
-function validarRangoFechas(inicio, fin) {
-    if (inicio && fin && new Date(fin) < new Date(inicio)) {
-        throw new AppError('La fecha de fin no puede ser anterior a la fecha de inicio.', 400);
-    }
-}
-
 // Contratos donde el usuario tiene un casillero de firma (por sus dependencias o como firmante
 // autorizado). Lo usa el Supervisor que además responde por una dependencia del formato.
 async function contratosConCasilleroDe(usuarioId, dependenciaId, contratoId = null) {
@@ -129,20 +124,30 @@ async function cargarTrazabilidad(contratoIds, { conImagen = false } = {}) {
     return porContrato;
 }
 
+// Vista previa del número que se asignará a la próxima solicitud de la vigencia
+exports.siguienteNumero = asyncHandler(async (req, res) => {
+    res.status(200).json({ numero: await siguienteNumeroContrato(Contrato, req.query.vigencia) });
+});
+
 // Diagrama 2: Registro contractual e inventario (transacción atómica + fallback)
 exports.crearContrato = asyncHandler(async (req, res) => {
-    const { numero, telefono, dependencia, bienes, objeto_contractual, fecha_inicio, fecha_fin, adjunto_nombre } = req.body;
+    const { numero, vigencia, dependencia, bienes, objeto_contractual, fecha_inicio, fecha_fin, adjunto_nombre } = req.body;
 
     const usuarioId = req.usuario?.id;
     if (!usuarioId) {
         throw new AppError('No se pudo identificar al usuario autenticado.', 401);
     }
 
-    if (!numero || !telefono || !dependencia) {
-        throw new AppError('Todos los campos obligatorios del contrato (numero, telefono, dependencia) deben estar diligenciados.', 400);
+    if (!req.body.telefono || !dependencia) {
+        throw new AppError('Todos los campos obligatorios del contrato (telefono, dependencia) deben estar diligenciados.', 400);
     }
+    const telefono = normalizarTelefono(req.body.telefono);
 
-    validarRangoFechas(fecha_inicio, fecha_fin);
+    validarFechasContrato({ inicio: fecha_inicio, fin: fecha_fin });
+
+    // El número de contrato lo asigna el sistema (consecutivo por vigencia). Solo integraciones
+    // antiguas lo envían explícito.
+    const numeroManual = numero ? String(numero).trim() : null;
 
     // Sin supervisor activo nadie podría revisar la solicitud y el trámite quedaría atascado
     const supervisorAsignado = await obtenerSupervisorActivo(req.usuario.supervisor_id);
@@ -151,7 +156,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
     }
 
     // Duplicado explícito: da un 400 claro en lugar de un 500 genérico
-    if (await Contrato.exists({ numero_contrato: String(numero).trim() })) {
+    if (numeroManual && await Contrato.exists({ numero_contrato: numeroManual })) {
         throw new AppError('Ya existe un contrato con ese número.', 400);
     }
 
@@ -183,66 +188,82 @@ exports.crearContrato = asyncHandler(async (req, res) => {
     // La plantilla la define el Supervisor (Coordinador): se toma su predeterminada
     const plantillaPredeterminada = supervisorAsignado.plantilla_predeterminada || 'COMPLETA';
 
-    const nuevoContrato = new Contrato({
-        numero_contrato: numero,
-        nombre_contratista: req.usuario.nombre || req.usuario.nombre_completo || 'Contratista',
-        correo_contratista: req.usuario.correo || req.usuario.correo_institucional || req.usuario.email,
-        telefono,
-        dependencia: dependenciaArea._id,
-        usuario: usuarioId,
-        supervisor: supervisorAsignado._id,
-        objeto_contractual: objeto_contractual || null,
-        fecha_inicio: fecha_inicio || null,
-        fecha_fin: fecha_fin || null,
-        adjunto_nombre: adjunto_nombre || null,
-        estado: 'Borrador',
-        version_formato: versionFormato,
-        plantilla_tipo: plantillaPredeterminada
-    });
-
-    const bienesConContrato = bienes.map(bien => ({
-        descripcion: bien.descripcion || bien.nombre,
-        codigo_inventario: bien.codigo_inventario || bien.codigo || bien.placa,
-        cantidad: bien.cantidad || 1,
-        estado_bien: bien.estado_bien || 'Bueno',
-        contrato_id: nuevoContrato._id
-    }));
-
-    // Intentar transacción atómica (requiere replica set en MongoDB)
-    const session = await mongoose.startSession();
-    let creado = false;
-
-    try {
-        await session.withTransaction(async () => {
-            await nuevoContrato.save({ session });
-            await BienEntregado.insertMany(bienesConContrato, { session });
+    const crearConBienes = async (numeroContrato) => {
+        const nuevoContrato = new Contrato({
+            numero_contrato: numeroContrato,
+            nombre_contratista: req.usuario.nombre || req.usuario.nombre_completo || 'Contratista',
+            correo_contratista: req.usuario.correo || req.usuario.correo_institucional || req.usuario.email,
+            telefono,
+            dependencia: dependenciaArea._id,
+            usuario: usuarioId,
+            supervisor: supervisorAsignado._id,
+            objeto_contractual: objeto_contractual || null,
+            fecha_inicio: fecha_inicio || null,
+            fecha_fin: fecha_fin || null,
+            adjunto_nombre: adjunto_nombre || null,
+            estado: 'Borrador',
+            version_formato: versionFormato,
+            plantilla_tipo: plantillaPredeterminada
         });
-        creado = true;
-    } catch (txError) {
-        // Un duplicado o un error de validación NO es un problema de transacciones: se informa tal cual
-        if (txError.code === 11000 || txError.name === 'ValidationError') {
-            throw txError;
-        }
-        console.warn('Transacción fallida o no soportada, intentando fallback:', txError.message);
-    } finally {
-        try { await session.endSession(); } catch (e) { /* noop */ }
-    }
 
-    // Fallback secuencial con compensación manual (MongoDB standalone, sin replica set)
-    if (!creado) {
+        const bienesConContrato = bienes.map(bien => ({
+            descripcion: bien.descripcion || bien.nombre,
+            codigo_inventario: bien.codigo_inventario || bien.codigo || bien.placa,
+            cantidad: bien.cantidad || 1,
+            estado_bien: bien.estado_bien || 'Bueno',
+            contrato_id: nuevoContrato._id
+        }));
+
+        // Intentar transacción atómica (requiere replica set en MongoDB)
+        const session = await mongoose.startSession();
+        let creado = false;
+
         try {
-            nuevoContrato.isNew = true;
-            await nuevoContrato.save();
-            await BienEntregado.insertMany(bienesConContrato);
-        } catch (fallbackErr) {
-            // Compensación: no se deja un contrato a medias (ni contrato sin bienes ni bienes huérfanos)
-            await BienEntregado.deleteMany({ contrato_id: nuevoContrato._id }).catch(() => {});
-            await Contrato.findByIdAndDelete(nuevoContrato._id).catch(() => {});
-            if (fallbackErr.code === 11000 || fallbackErr.name === 'ValidationError') {
-                throw fallbackErr;
+            await session.withTransaction(async () => {
+                await nuevoContrato.save({ session });
+                await BienEntregado.insertMany(bienesConContrato, { session });
+            });
+            creado = true;
+        } catch (txError) {
+            // Un duplicado o un error de validación NO es un problema de transacciones: se informa tal cual
+            if (txError.code === 11000 || txError.name === 'ValidationError') {
+                throw txError;
             }
-            console.error('Error creando contrato (fallback):', fallbackErr);
-            throw new AppError('Error interno del servidor al procesar el contrato.', 500);
+            console.warn('Transacción fallida o no soportada, intentando fallback:', txError.message);
+        } finally {
+            try { await session.endSession(); } catch (e) { /* noop */ }
+        }
+
+        // Fallback secuencial con compensación manual (MongoDB standalone, sin replica set)
+        if (!creado) {
+            try {
+                nuevoContrato.isNew = true;
+                await nuevoContrato.save();
+                await BienEntregado.insertMany(bienesConContrato);
+            } catch (fallbackErr) {
+                // Compensación: no se deja un contrato a medias (ni contrato sin bienes ni bienes huérfanos)
+                await BienEntregado.deleteMany({ contrato_id: nuevoContrato._id }).catch(() => {});
+                await Contrato.findByIdAndDelete(nuevoContrato._id).catch(() => {});
+                if (fallbackErr.code === 11000 || fallbackErr.name === 'ValidationError') {
+                    throw fallbackErr;
+                }
+                console.error('Error creando contrato (fallback):', fallbackErr);
+                throw new AppError('Error interno del servidor al procesar el contrato.', 500);
+            }
+        }
+        return { nuevoContrato, creado };
+    };
+
+    let nuevoContrato;
+    let creado = false;
+    for (let intento = 1; ; intento++) {
+        const numeroContrato = numeroManual || await siguienteNumeroContrato(Contrato, vigencia);
+        try {
+            ({ nuevoContrato, creado } = await crearConBienes(numeroContrato));
+            break;
+        } catch (err) {
+            const choqueConsecutivo = !numeroManual && err.code === 11000 && /numero_contrato/.test(String(err.message)) && intento < 5;
+            if (!choqueConsecutivo) throw err;
         }
     }
 
@@ -250,7 +271,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
         usuario_id: usuarioId,
         accion: 'CREAR_CONTRATO',
         entidad_afectada: 'contratos_gccon_f088',
-        detalles: { contrato_id: nuevoContrato._id, numero_contrato: numero, modo: creado ? 'transaccion' : 'fallback' }
+        detalles: { contrato_id: nuevoContrato._id, numero_contrato: nuevoContrato.numero_contrato, modo: creado ? 'transaccion' : 'fallback' }
     });
 
     res.status(201).json({
@@ -399,18 +420,21 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
 
     exigirEditableContratista(contrato);
 
-    const { numero, telefono, dependencia, objeto_contractual, fecha_inicio, fecha_fin } = req.body;
-    if (numero !== undefined) contrato.numero_contrato = numero;
-    if (telefono !== undefined) contrato.telefono = telefono;
+    // El número de contrato lo asigna el sistema al crear la solicitud y no se modifica
+    const { telefono, dependencia, objeto_contractual, fecha_inicio, fecha_fin } = req.body;
+    if (telefono !== undefined) contrato.telefono = normalizarTelefono(telefono);
     if (dependencia !== undefined) {
         const dependenciaArea = await resolverDependencia(dependencia);
         contrato.dependencia = dependenciaArea._id;
     }
     if (objeto_contractual !== undefined) contrato.objeto_contractual = objeto_contractual;
     if (fecha_inicio !== undefined) contrato.fecha_inicio = fecha_inicio || null;
+    const finAnterior = contrato.fecha_fin ? new Date(contrato.fecha_fin).toISOString().slice(0, 10) : null;
     if (fecha_fin !== undefined) contrato.fecha_fin = fecha_fin || null;
+    const finNuevo = contrato.fecha_fin ? new Date(contrato.fecha_fin).toISOString().slice(0, 10) : null;
 
-    validarRangoFechas(contrato.fecha_inicio, contrato.fecha_fin);
+    // La terminación "no pasada" solo se exige si se cambia (un borrador viejo se puede seguir corrigiendo)
+    validarFechasContrato({ inicio: contrato.fecha_inicio, fin: contrato.fecha_fin, validarFinFutura: finNuevo !== finAnterior });
 
     await contrato.save();
     res.status(200).json({ mensaje: 'Contrato actualizado exitosamente.', contrato });
@@ -429,6 +453,7 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
     exigirEditableContratista(contrato);
+    exigirHorarioOficina();
 
     const supervisor = await obtenerSupervisorActivo(contrato.supervisor);
     if (!supervisor) {

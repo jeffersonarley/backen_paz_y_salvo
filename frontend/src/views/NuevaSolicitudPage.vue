@@ -28,7 +28,7 @@
                 <q-icon name="info" color="primary" />
               </template>
               <div>
-                <strong>Vigencia y Contrato Anual:</strong> Los contratistas van cambiando el número de contrato por año (vigencia fiscal). Seleccione el año de vigencia y verifique el número de contrato e identificación para el certificado oficial GCCON-F-088.
+                <strong>Vigencia y Contrato Anual:</strong> Seleccione el año de vigencia. El número de contrato lo asigna el sistema de forma consecutiva al guardar la solicitud. Verifique su identificación para el certificado oficial GCCON-F-088.
               </div>
             </q-banner>
 
@@ -54,10 +54,10 @@
                   v-model="form.numeroContrato"
                   outlined
                   dense
-                  label="Número de Contrato *"
-                  placeholder="Ej. CNT-2026-014"
-                  hint="Contrato del año a liquidar"
-                  :rules="[(val) => !!val || 'El número de contrato es obligatorio']"
+                  readonly
+                  label="Número de Contrato"
+                  placeholder="Se asigna al guardar"
+                  hint="Consecutivo asignado por el sistema"
                 >
                   <template #prepend>
                     <q-icon name="description" color="primary" />
@@ -120,9 +120,11 @@
                   v-model="form.telefono"
                   outlined
                   dense
+                  type="tel"
+                  maxlength="15"
                   label="Teléfono de Contacto *"
-                  hint="Requerido para el registro"
-                  :rules="[(val) => !!val || 'El teléfono es obligatorio']"
+                  hint="Mínimo 10 dígitos, solo números"
+                  :rules="reglasTelefono"
                 >
                   <template #prepend>
                     <q-icon name="phone" color="primary" />
@@ -168,22 +170,58 @@
                   v-model="form.fechaInicio"
                   outlined
                   dense
-                  type="date"
+                  readonly
                   label="Fecha de Inicio *"
                   stack-label
-                  :rules="[(val) => !!val || 'Seleccione la fecha inicial']"
-                />
+                  hint="De lunes a viernes"
+                  :rules="reglasFechaInicio"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                        <q-date
+                          v-model="form.fechaInicio"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaInicio"
+                          today-btn
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
               </div>
               <div class="col-12 col-sm-6">
                 <q-input
                   v-model="form.fechaFin"
                   outlined
                   dense
-                  type="date"
+                  readonly
                   label="Fecha de Terminación *"
                   stack-label
-                  :rules="[(val) => !!val || 'Seleccione la fecha final']"
-                />
+                  hint="Hoy o posterior, de lunes a viernes"
+                  :rules="reglasFechaFin"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                        <q-date
+                          v-model="form.fechaFin"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaFin"
+                          today-btn
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
               </div>
             </div>
 
@@ -366,8 +404,7 @@ const opcionesVigencia = ref(['2024', '2025', '2026', '2027', '2028'])
 
 const form = ref({
   vigencia: String(anioActual),
-  numeroContrato:
-    auth.usuario?.numeroContrato || `CNT-${anioActual}-000`,
+  numeroContrato: '', // lo asigna el servidor; aquí solo se muestra la vista previa
   contratista: auth.usuario?.nombre || '',
   identificacion: auth.usuario?.documento || auth.usuario?.identificacion || '',
   telefono: auth.usuario?.telefono || '',
@@ -398,20 +435,67 @@ function agregarBien() {
 }
 
 
+// Vista previa del número consecutivo que asignará el servidor para la vigencia elegida
+async function cargarSiguienteNumero() {
+  try {
+    const { data } = await api.get('/contratos/siguiente-numero', {
+      params: { vigencia: form.value.vigencia },
+    })
+    form.value.numeroContrato = data?.numero || ''
+  } catch (e) {
+    console.warn('No se pudo consultar el siguiente número de contrato:', e.message)
+    form.value.numeroContrato = ''
+  }
+}
+
 function alCambiarVigencia(nuevoAnio) {
   form.value.vigencia = String(nuevoAnio)
-  if (form.value.numeroContrato) {
-    if (/CNT-\d{4}-/i.test(form.value.numeroContrato)) {
-      form.value.numeroContrato = form.value.numeroContrato.replace(/CNT-\d{4}-/i, `CNT-${nuevoAnio}-`)
-    } else if (/^\d{4}-/i.test(form.value.numeroContrato)) {
-      form.value.numeroContrato = form.value.numeroContrato.replace(/^\d{4}-/i, `${nuevoAnio}-`)
-    } else {
-      const consecutivo = form.value.numeroContrato.replace(/\D/g, '').slice(-3) || '014'
-      form.value.numeroContrato = `CNT-${nuevoAnio}-${consecutivo}`
-    }
-  } else {
-    form.value.numeroContrato = `CNT-${nuevoAnio}-000`
-  }
+  cargarSiguienteNumero()
+}
+
+// ---- Validaciones: teléfono, fechas (días hábiles) y horario de oficina (hora de Colombia) ----
+const telefonoLimpio = (val) => String(val || '').replace(/[\s-]/g, '')
+const telefonoValido = (val) => /^\+?\d{10,15}$/.test(telefonoLimpio(val))
+const reglasTelefono = [
+  (val) => !!String(val || '').trim() || 'El teléfono es obligatorio',
+  (val) => telefonoValido(val) || 'Mínimo 10 dígitos, solo números',
+]
+
+// Fecha y hora actuales en Colombia (UTC-5), expresadas en los campos UTC de un Date
+const ahoraColombia = () => new Date(Date.now() - 5 * 60 * 60 * 1000)
+const hoyISO = () => ahoraColombia().toISOString().slice(0, 10)
+// q-date entrega las fechas como 'YYYY/MM/DD'
+const aISO = (fecha) => String(fecha || '').replace(/\//g, '-').slice(0, 10)
+const esFinDeSemana = (fecha) => {
+  const dia = new Date(`${aISO(fecha)}T12:00:00Z`).getUTCDay()
+  return dia === 0 || dia === 6
+}
+
+const opcionesFechaInicio = (fecha) =>
+  !esFinDeSemana(fecha) && (!form.value.fechaFin || aISO(fecha) <= form.value.fechaFin)
+const opcionesFechaFin = (fecha) =>
+  !esFinDeSemana(fecha) &&
+  aISO(fecha) >= hoyISO() &&
+  (!form.value.fechaInicio || aISO(fecha) >= form.value.fechaInicio)
+
+const reglasFechaInicio = [
+  (val) => !!val || 'Seleccione la fecha inicial',
+  (val) => !esFinDeSemana(val) || 'No puede ser sábado ni domingo',
+]
+const reglasFechaFin = [
+  (val) => !!val || 'Seleccione la fecha final',
+  (val) => !esFinDeSemana(val) || 'No puede ser sábado ni domingo',
+  (val) => aISO(val) >= hoyISO() || 'No puede ser un día pasado',
+  (val) =>
+    !form.value.fechaInicio || aISO(val) >= form.value.fechaInicio || 'Debe ser posterior al inicio',
+]
+
+// Lunes a viernes de 8:00 a. m. a 6:00 p. m. (el servidor también lo valida)
+const enHorarioOficina = () => {
+  const ahora = ahoraColombia()
+  const dia = ahora.getUTCDay()
+  const hora = ahora.getUTCHours()
+  return dia >= 1 && dia <= 5 && hora >= 8 && hora < 18
 }
 
 const opcionesDependencias = computed(() =>
@@ -461,15 +545,7 @@ onMounted(async () => {
   if (!form.value.identificacion && (auth.usuario?.documento || auth.usuario?.identificacion)) {
     form.value.identificacion = auth.usuario?.documento || auth.usuario?.identificacion
   }
-  if (form.value.numeroContrato) {
-    const match = String(form.value.numeroContrato).match(/CNT-(\d{4})-/i)
-    if (match && match[1]) {
-      form.value.vigencia = match[1]
-      if (!opcionesVigencia.value.includes(match[1])) {
-        opcionesVigencia.value.unshift(match[1])
-      }
-    }
-  }
+  cargarSiguienteNumero()
   try {
     await dependenciasStore.cargarDependencias()
   } catch (err) {
@@ -487,15 +563,21 @@ function leerArchivoBase64(file) {
 }
 
 async function guardarSolicitud() {
-  const numContrato = (form.value.numeroContrato || '').trim()
-  const telefono = (form.value.telefono || '').trim()
+  const telefono = telefonoLimpio(form.value.telefono)
 
-  if (!numContrato) {
-    Notify.create({ type: 'warning', message: 'El número de contrato es obligatorio.' })
+  if (!telefonoValido(telefono)) {
+    Notify.create({
+      type: 'warning',
+      message: 'El teléfono de contacto debe tener mínimo 10 dígitos (solo números).',
+    })
     return
   }
-  if (!telefono) {
-    Notify.create({ type: 'warning', message: 'El teléfono de contacto es obligatorio.' })
+  const errorFecha = [
+    ...reglasFechaInicio.map((r) => r(form.value.fechaInicio)),
+    ...reglasFechaFin.map((r) => r(form.value.fechaFin)),
+  ].find((r) => r !== true)
+  if (errorFecha) {
+    Notify.create({ type: 'warning', message: errorFecha })
     return
   }
   if (!form.value.dependencia) {
@@ -519,9 +601,9 @@ async function guardarSolicitud() {
     typeof form.value.supervisor === 'object' ? form.value.supervisor?.id : form.value.supervisor
 
   // Payload alineado con el backend (POST /contratos): numero, telefono, dependencia, bienes
+  // El número de contrato lo asigna el servidor (consecutivo de la vigencia)
   const nuevaSolicitud = {
-    numero: numContrato,
-    numeroContrato: numContrato,
+    vigencia: form.value.vigencia,
     telefono,
     dependencia: form.value.dependencia, // ObjectId de la dependencia
     bienes: form.value.bienes.map((b) => ({
@@ -534,7 +616,7 @@ async function guardarSolicitud() {
     // Datos del formato GCCON-F-088 (se guardan vía PUT /:id/formato)
     identificacion: docContratista,
     documentoContratista: docContratista,
-    // Ciudad y regional se diligencian en "Editar Formato" del certificado (sin valores fijos)
+    // Ciudad y regional: San Gil / Santander por defecto (editables en "Editar Formato" del certificado)
     direccion: form.value.dependencia
       ? dependenciaSeleccionada.value?.nombre || ''
       : '',
@@ -583,7 +665,16 @@ async function guardarSolicitud() {
 
     // Siguiente paso del trámite: enviarla al supervisor (ahora o después desde Solicitudes).
     // Sin el certificado de Mi Inventario no se puede enviar todavía.
-    if (contratoId && !certificadoSubido) {
+    if (contratoId && certificadoSubido && !enHorarioOficina()) {
+      Notify.create({
+        type: 'info',
+        message:
+          'La solicitud quedó en Borrador. Podrá enviarla a su supervisor en horario de oficina: lunes a viernes, de 8:00 a. m. a 6:00 p. m.',
+        position: 'top-right',
+        timeout: 8000,
+      })
+      router.push({ name: 'solicitudes' })
+    } else if (contratoId && !certificadoSubido) {
       Notify.create({
         type: 'info',
         message: 'Para enviarla a su supervisor, adjunte el certificado de Mi Inventario desde Solicitudes.',

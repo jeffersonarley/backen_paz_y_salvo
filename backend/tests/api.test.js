@@ -135,7 +135,7 @@ describe('Flujo contractual completo (Flujos 2-4)', () => {
 
   test('rechaza bien sin código (400)', async () => {
     const res = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({
-      numero: 'CT-TEST-002', telefono: '300', dependencia: area._id.toString(),
+      numero: 'CT-TEST-002', telefono: '3000000000', dependencia: area._id.toString(),
       bienes: [{ descripcion: 'Sin código' }]
     });
     expect(res.status).toBe(400);
@@ -691,7 +691,7 @@ describe('Datos del formato y firma del contratista (T9)', () => {
     tokenC = (await login(cont.correo_institucional)).body.token;
     tokenS = (await login(supervisor.correo_institucional)).body.token;
     const res = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({
-      numero: 'CT-FORMATO-1', telefono: '300', dependencia: area._id.toString(),
+      numero: 'CT-FORMATO-1', telefono: '3000000000', dependencia: area._id.toString(),
       bienes: [{ descripcion: 'Laptop', codigo_inventario: 'INV-F1' }]
     });
     id = res.body.contrato._id;
@@ -745,7 +745,7 @@ describe('Adjunto PDF (T13)', () => {
     const cont = await Usuario.create({ nombre_completo: 'Cont Adjunto', correo_institucional: 'cont.adjunto@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
     tokenC = (await login(cont.correo_institucional)).body.token;
     const res = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({
-      numero: 'CT-ADJUNTO-1', telefono: '300', dependencia: area._id.toString(),
+      numero: 'CT-ADJUNTO-1', telefono: '3000000000', dependencia: area._id.toString(),
       bienes: [{ descripcion: 'Laptop', codigo_inventario: 'INV-A1' }]
     });
     id = res.body.contrato._id;
@@ -1384,5 +1384,93 @@ describe('Supervisor que también es responsable de una dependencia', () => {
     expect(res.status).toBe(200);
     const casillero = await TrazabilidadFirma.findOne({ contrato_id: id, area_id: depDual._id });
     expect(casillero.estado).toBe('Aprobado');
+  });
+});
+
+describe('Reglas de la solicitud: número consecutivo, teléfono, fechas y horario', () => {
+  const { dentroHorarioOficina } = require('../src/utils/reglasContrato');
+  let tokenC;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+  // Próximo lunes (al menos 7 días adelante) en formato YYYY-MM-DD
+  const lunesFuturo = () => {
+    const d = new Date(Date.now() + 7 * 86400000);
+    while (d.getUTCDay() !== 1) d.setTime(d.getTime() + 86400000);
+    return d.toISOString().slice(0, 10);
+  };
+  const crear = (extra = {}) => request(app).post('/api/contratos').set(auth(tokenC)).send({
+    vigencia: 2031, telefono: '3001234567', dependencia: area._id.toString(),
+    bienes: [{ descripcion: 'Portátil PRUEBA', codigo_inventario: 'INV-REG' }], ...extra
+  });
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Reglas', correo_institucional: 'cont.reglas@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+  });
+
+  test('el sistema asigna el número consecutivo de la vigencia y lo anticipa', async () => {
+    const previa = await request(app).get('/api/contratos/siguiente-numero?vigencia=2031').set(auth(tokenC));
+    expect(previa.status).toBe(200);
+    expect(previa.body.numero).toBe('CNT-2031-001');
+    const a = await crear();
+    const b = await crear();
+    expect(a.status).toBe(201);
+    expect(a.body.contrato.numero_contrato).toBe('CNT-2031-001');
+    expect(b.body.contrato.numero_contrato).toBe('CNT-2031-002');
+    expect((await request(app).get('/api/contratos/siguiente-numero?vigencia=2031').set(auth(tokenC))).body.numero).toBe('CNT-2031-003');
+  });
+
+  test('dos solicitudes simultáneas reciben números distintos', async () => {
+    const [a, b] = await Promise.all([crear({ vigencia: 2032 }), crear({ vigencia: 2032 })]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(new Set([a.body.contrato.numero_contrato, b.body.contrato.numero_contrato]).size).toBe(2);
+  });
+
+  test('el contratista no puede cambiar el número asignado al editar', async () => {
+    const id = (await crear({ vigencia: 2033 })).body.contrato._id;
+    const res = await request(app).put(`/api/contratos/${id}`).set(auth(tokenC)).send({ numero: 'OTRO-1' });
+    expect(res.status).toBe(200);
+    expect((await Contrato.findById(id)).numero_contrato).toBe('CNT-2033-001');
+  });
+
+  test('ciudad y regional quedan San Gil / Santander por defecto', async () => {
+    const res = await crear({ vigencia: 2034 });
+    expect(res.body.contrato.ciudad).toBe('San Gil');
+    expect(res.body.contrato.regional).toBe('Santander');
+  });
+
+  test('el teléfono exige mínimo 10 dígitos numéricos', async () => {
+    expect((await crear({ telefono: '300123' })).status).toBe(400);
+    expect((await crear({ telefono: '300-ABC-4567' })).status).toBe(400);
+    const ok = await crear({ telefono: '300 123 4567', vigencia: 2035 });
+    expect(ok.status).toBe(201);
+    expect(ok.body.contrato.telefono).toBe('3001234567');
+  });
+
+  test('fecha de terminación: no pasada ni fin de semana; inicio: no fin de semana', async () => {
+    const pasada = await crear({ fecha_inicio: '2025-01-06', fecha_fin: '2025-02-03' });
+    expect(pasada.status).toBe(400);
+    expect(pasada.body.mensaje).toMatch(/pasado/i);
+    const lunes = lunesFuturo();
+    const sabado = new Date(new Date(`${lunes}T12:00:00Z`).getTime() + 5 * 86400000).toISOString().slice(0, 10);
+    expect((await crear({ fecha_fin: sabado })).body.mensaje).toMatch(/sábado ni domingo/i);
+    expect((await crear({ fecha_inicio: '2026-01-03', fecha_fin: lunes })).body.mensaje).toMatch(/inicio no puede caer/i);
+    expect((await crear({ vigencia: 2036, fecha_inicio: '2026-01-05', fecha_fin: lunes })).status).toBe(201);
+  });
+
+  test('fuera del horario de oficina no se puede enviar la solicitud', async () => {
+    const id = (await crear({ vigencia: 2037 })).body.contrato._id;
+    process.env.HORARIO_OFICINA = 'on';
+    try {
+      const res = await enviarConCertificado(id, tokenC);
+      if (dentroHorarioOficina()) {
+        expect(res.status).toBe(200);
+      } else {
+        expect(res.status).toBe(409);
+        expect(res.body.mensaje).toMatch(/horario de oficina/i);
+      }
+    } finally {
+      delete process.env.HORARIO_OFICINA;
+    }
   });
 });

@@ -22,7 +22,9 @@ const validarFechas = [
 // Validación de entrada del registro contractual (Flujo 2)
 // isString() evita que lleguen objetos donde se esperan textos.
 const validarContrato = [
-  body('numero').isString().withMessage('El número de contrato debe ser texto.').bail().trim().notEmpty().withMessage('El número de contrato es obligatorio.').isLength({ max: 100 }).withMessage('El número de contrato es demasiado largo.'),
+  // El número lo asigna el sistema (consecutivo de la vigencia); solo integraciones antiguas lo envían
+  body('numero').optional({ values: 'falsy' }).isString().withMessage('El número de contrato debe ser texto.').bail().trim().isLength({ max: 100 }).withMessage('El número de contrato es demasiado largo.'),
+  body('vigencia').optional({ values: 'falsy' }).isInt({ min: 2000, max: 2100 }).withMessage('La vigencia no es válida.'),
   body('telefono').isString().withMessage('El teléfono debe ser texto.').bail().trim().notEmpty().withMessage('El teléfono es obligatorio.').isLength({ max: 30 }).withMessage('El teléfono es demasiado largo.'),
   body('dependencia').isString().withMessage('La dependencia debe ser texto.').bail().trim().notEmpty().withMessage('La dependencia es obligatoria.'),
   body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }).withMessage('El objeto contractual es demasiado largo.'),
@@ -73,6 +75,9 @@ router.post('/', verificarToken, verificarRol('Contratista'), validarContrato, c
 router.post('/nuevo', verificarToken, verificarRol('Contratista'), validarContrato, contratoController.crearContrato);
 
 // RF-005: consultar mis solicitudes (Contratista)
+// Vista previa del número de contrato que se asignará (consecutivo de la vigencia)
+router.get('/siguiente-numero', verificarToken, verificarRol('Contratista'), contratoController.siguienteNumero);
+
 router.get('/mis-solicitudes', verificarToken, verificarRol('Contratista'), contratoController.misSolicitudes);
 
 // RF-010: descargar PDF (Contratista dueño / Admin)

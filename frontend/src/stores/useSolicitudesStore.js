@@ -55,8 +55,8 @@ function mapearContrato(c, idx) {
     createdAt: c.createdAt || new Date().toISOString(),
     updatedAt: c.updatedAt || new Date().toISOString(),
     bienes: Array.isArray(c.bienes) ? c.bienes : [],
-    ciudad: c.ciudad || '',
-    regional: c.regional || '',
+    ciudad: c.ciudad || 'San Gil',
+    regional: c.regional || 'Santander',
     direccion: c.direccion_oficina || c.direccion || dep,
     objeto: c.objeto_contractual || '',
     objeto_contractual: c.objeto_contractual || '',
@@ -109,7 +109,9 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     const bienes = Array.isArray(payload.bienes) ? payload.bienes : []
 
     const resp = await api.post('/contratos', {
-      numero,
+      // El número lo asigna el servidor; solo se envía si viene explícito
+      ...(numero ? { numero } : {}),
+      vigencia: payload.vigencia || undefined,
       telefono,
       dependencia,
       bienes,

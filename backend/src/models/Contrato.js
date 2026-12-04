@@ -59,12 +59,12 @@ const contratoSchema = new mongoose.Schema({
     ciudad: {
         type: String,
         trim: true,
-        default: null
+        default: 'San Gil'
     },
     regional: {
         type: String,
         trim: true,
-        default: null
+        default: 'Santander'
     },
     identificacion_contratista: {
         type: String,
