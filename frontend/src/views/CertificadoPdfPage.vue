@@ -299,6 +299,13 @@
                 <span v-else-if="supervisionAprobada" class="text-positive text-weight-bold">
                   ✓ Aprobado por el Supervisor
                 </span>
+                <div
+                  v-else-if="puedeFirmarSupervision"
+                  class="btn-firmar-fila no-print cursor-pointer"
+                  @click.stop="abrirFirmaSupervision(fila)"
+                >
+                  <span class="texto-firmar-fila">+ firmar y aprobar</span>
+                </div>
                 <span v-else class="texto-pendiente-fila">Pendiente de aprobación del Supervisor</span>
               </div>
               <img
@@ -971,6 +978,17 @@ const supervisionAprobada = computed(() =>
   ),
 )
 
+// Fila 14: el Supervisor del contrato la firma al aprobar (solo ve sus propios contratos)
+const puedeFirmarSupervision = computed(
+  () => auth.rolUsuario === 'SUPERVISOR' && datosSolicitud.value.estado === 'EnProceso',
+)
+
+function abrirFirmaSupervision(fila) {
+  if (!puedeFirmarSupervision.value) return
+  filaParaFirmar.value = fila
+  dialogoFirma.value = true
+}
+
 function puedeFirmarFila(fila) {
   if (!fila) return false
   if (esFilaSupervision(fila)) return false
@@ -994,6 +1012,12 @@ function puedeFirmarFila(fila) {
   }
 
   const idFila = Number(fila.id)
+
+  // Filas 1 a 13: solo firma un Responsable de Área (el backend rechaza cualquier otro rol).
+  // Una misma persona puede tener cuenta de Supervisor y de Responsable con el mismo nombre:
+  // con la cuenta de Supervisor no debe ofrecerse "+ firmar" en sus filas de dependencia.
+  if (idFila !== 14 && !esResponsableArea.value) return false
+
   const nombreUsuario = normalizarTexto(u.nombre || u.nombre_completo)
   const correoUsuario = normalizarTexto(u.correo || u.correo_institucional)
   const depUsuario = normalizarTexto(u.dependencia)
@@ -1012,6 +1036,14 @@ function puedeFirmarFila(fila) {
 
   // Si la fila tiene responsables asignados (desde el backend), solo ellos pueden firmar
   const responsablesFila = Array.isArray(fila.responsables) ? fila.responsables : []
+  // Con responsables identificados por cuenta, se compara la cuenta (id o correo), no el nombre
+  if (responsablesFila.some((r) => r.id || r._id)) {
+    return responsablesFila.some((r) => {
+      const idResp = String(r.id || r._id || '')
+      const correoResp = normalizarTexto(r.correo || r.correo_institucional || '')
+      return (idUsuario && idResp === idUsuario) || (correoUsuario && correoResp === correoUsuario)
+    })
+  }
   if (responsablesFila.length) {
     const coincideResp = responsablesFila.some((r) => {
       const idResp = String(r.id || r._id || '')
@@ -1301,6 +1333,10 @@ function alHacerClicFirmaFila(fila) {
   }
 
   if (esFilaSupervision(fila)) {
+    if (puedeFirmarSupervision.value) {
+      abrirFirmaSupervision(fila)
+      return
+    }
     $q.notify({
       type: 'info',
       icon: 'info',
@@ -1432,7 +1468,17 @@ async function guardarFirmaCertificado() {
 
   guardandoFirma.value = true
   try {
-    if (filaParaFirmar.value) {
+    if (filaParaFirmar.value && esFilaSupervision(filaParaFirmar.value)) {
+      // Fila 14: el Supervisor firma y con eso aprueba la solicitud (abre las firmas de las áreas)
+      await store.evaluarSolicitud(contratoId, true, '', dataUrl)
+      filaParaFirmar.value = null
+      await recargarDesdeServidor()
+      $q.notify({
+        type: 'positive',
+        message: 'Solicitud aprobada con su firma. Se habilitaron las firmas de las dependencias.',
+        icon: 'verified',
+      })
+    } else if (filaParaFirmar.value) {
       // Firma de un Responsable de Área en su casilla: solo se muestra si el servidor la registró
       const fila = filaParaFirmar.value
       const ok = await registrarFirmaCasillero(fila, dataUrl)
