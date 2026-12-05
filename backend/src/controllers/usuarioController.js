@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const Usuario = require('../models/Usuario');
 const DependenciaArea = require('../models/DependenciaArea');
+const Contrato = require('../models/Contrato');
+const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const { hashPassword } = require('../utils/password');
 const normalizarRol = require('../utils/normalizarRol');
 const { registrar } = require('../services/auditoriaService');
@@ -218,13 +220,31 @@ exports.eliminarUsuario = asyncHandler(async (req, res) => {
         throw new AppError('No puede eliminar su propia cuenta.', 400);
     }
 
-    await Usuario.findByIdAndDelete(usuario._id);
+    // Borrar una cuenta con historial rompe sus vínculos (firmas, solicitudes, dependencias a cargo,
+    // apoyo de supervisión): en ese caso se desactiva (PATCH /usuarios/estado/:id), no se borra.
+    const id = usuario._id;
+    const [contratos, firmas, dependencias, usuariosVinculados] = await Promise.all([
+        Contrato.exists({ $or: [{ usuario: id }, { supervisor: id }, { firmante_supervisor: id }, { 'plantilla_firmantes.responsables': id }] }),
+        TrazabilidadFirma.exists({ $or: [{ usuario_id: id }, { firmantes_autorizados: id }] }),
+        DependenciaArea.exists({ $or: [{ responsable_id: id }, { responsables_ids: id }] }),
+        Usuario.exists({ $or: [{ supervisor_id: id }, { apoyo_supervision_id: id }] })
+    ]);
+    if (contratos || firmas || dependencias || usuariosVinculados) {
+        throw new AppError('Este usuario tiene historial (solicitudes, firmas, dependencias a cargo o usuarios vinculados) y no se puede eliminar. Desactívelo: su historial se conserva y puede reactivarlo.', 409);
+    }
+
+    await Usuario.findByIdAndDelete(id);
 
     await registrar({
         usuario_id: actualId,
         accion: 'ELIMINAR_USUARIO',
         entidad_afectada: 'usuarios',
-        detalles: { usuario_eliminado: usuario._id, correo: usuario.correo_institucional }
+        detalles: {
+            usuario_eliminado: id,
+            correo: usuario.correo_institucional,
+            nombre: usuario.nombre_completo,
+            rol: usuario.rol
+        }
     });
 
     res.status(200).json({ mensaje: 'Usuario eliminado exitosamente.' });

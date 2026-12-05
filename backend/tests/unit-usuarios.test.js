@@ -3,6 +3,8 @@ process.env.JWT_SECRET = 'secreto_de_pruebas_unitarias_con_mas_de_32_caracteres'
 
 jest.mock('../src/models/Usuario');
 jest.mock('../src/models/DependenciaArea');
+jest.mock('../src/models/Contrato');
+jest.mock('../src/models/TrazabilidadFirma');
 jest.mock('../src/services/auditoriaService', () => ({ registrar: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../src/utils/password', () => ({
   hashPassword: jest.fn().mockResolvedValue('hash_fake'),
@@ -10,6 +12,8 @@ jest.mock('../src/utils/password', () => ({
 
 const Usuario = require('../src/models/Usuario');
 const DependenciaArea = require('../src/models/DependenciaArea');
+const Contrato = require('../src/models/Contrato');
+const TrazabilidadFirma = require('../src/models/TrazabilidadFirma');
 const { registrar } = require('../src/services/auditoriaService');
 const { hashPassword } = require('../src/utils/password');
 const controlador = require('../src/controllers/usuarioController');
@@ -289,7 +293,31 @@ describe('usuarioController.eliminarUsuario', () => {
     expect(error.message).toMatch(/su propia cuenta/i);
   });
 
-  test('elimina el usuario y lo audita', async () => {
+  const sinHistorial = () => {
+    Contrato.exists = jest.fn().mockResolvedValue(null);
+    TrazabilidadFirma.exists = jest.fn().mockResolvedValue(null);
+    DependenciaArea.exists = jest.fn().mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
+  };
+
+  test('no elimina una cuenta con historial: pide desactivarla', async () => {
+    sinHistorial();
+    TrazabilidadFirma.exists = jest.fn().mockResolvedValue({ _id: 'firma-1' });
+    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));
+    Usuario.findByIdAndDelete.mockResolvedValue({ acknowledged: true });
+
+    const error = await ejecutarEsperandoError(
+      controlador.eliminarUsuario,
+      reqDe({ id: 'admin-1', rol: 'Administrador' }, {}, { id: 'otro' })
+    );
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toMatch(/Desactívelo/);
+    expect(Usuario.findByIdAndDelete).not.toHaveBeenCalled();
+  });
+
+  test('elimina el usuario sin historial y lo audita', async () => {
+    sinHistorial();
     Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));
     Usuario.findByIdAndDelete.mockResolvedValue({ acknowledged: true });
 

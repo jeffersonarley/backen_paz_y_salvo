@@ -1030,6 +1030,27 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
     expect(supRes.status).toBe(403);
     expect((await Usuario.findById(ajeno._id)).activo).not.toBe(false);
   });
+  test('no se elimina una cuenta con historial (409): se desactiva y se reactiva sin perder vínculos', async () => {
+    // supEditable es responsable de depDos (prueba anterior)
+    const borrar = await request(app).delete(`/api/usuarios/${supEditable._id}`).set(auth(tokenA));
+    expect(borrar.status).toBe(409);
+    expect(await Usuario.findById(supEditable._id)).not.toBeNull();
+
+    const off = await request(app).patch(`/api/usuarios/estado/${supEditable._id}`).set(auth(tokenA)).send({ activo: false });
+    expect(off.status).toBe(200);
+    const on = await request(app).patch(`/api/usuarios/estado/${supEditable._id}`).set(auth(tokenA)).send({ activo: true });
+    expect(on.status).toBe(200);
+    expect((await Usuario.findById(supEditable._id)).activo).toBe(true);
+    expect((await DependenciaArea.findById(depDos._id)).responsables_ids.map(String)).toContain(String(supEditable._id));
+  });
+
+  test('una cuenta sin historial sí se puede eliminar', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const suelto = await Usuario.create({ nombre_completo: 'Cuenta Errada PRUEBA', correo_institucional: 'cuenta.errada@empresa.edu', password_hash: hash, rol: 'Contratista' });
+    const borrar = await request(app).delete(`/api/usuarios/${suelto._id}`).set(auth(tokenA));
+    expect(borrar.status).toBe(200);
+    expect(await Usuario.findById(suelto._id)).toBeNull();
+  });
 });
 
 describe('Edición de correo y contraseña de un usuario', () => {

@@ -61,21 +61,33 @@
         </q-td>
       </template>
 
+      <template #body-cell-estado="props">
+        <q-td :props="props" class="text-center">
+          <q-badge
+            :color="props.row.activo ? 'positive' : 'grey-6'"
+            class="q-pa-xs text-weight-bold"
+          >
+            {{ props.row.activo ? 'Activo' : 'Inactivo' }}
+          </q-badge>
+        </q-td>
+      </template>
+
       <template #body-cell-acciones="props">
         <q-td :props="props">
           <q-btn flat round dense color="primary" icon="edit" @click="editarUsuario(props.row)">
             <q-tooltip>Editar Usuario</q-tooltip>
           </q-btn>
 
+          <!-- Desactivar no borra nada: la cuenta y su historial se conservan y se puede reactivar -->
           <q-btn
             flat
             round
             dense
-            color="negative"
-            icon="person_off"
-            @click="eliminarUsuario(props.row)"
+            :color="props.row.activo ? 'negative' : 'positive'"
+            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
+            @click="pedirCambioEstado(props.row)"
           >
-            <q-tooltip>Desactivar Usuario</q-tooltip>
+            <q-tooltip>{{ props.row.activo ? 'Desactivar usuario' : 'Activar usuario' }}</q-tooltip>
           </q-btn>
         </q-td>
       </template>
@@ -100,8 +112,9 @@
               label="Documento de Identidad *"
               outlined
               dense
-              :disable="editando"
-              :rules="[(val) => !!val || 'El documento es obligatorio']"
+              :disable="editando && !!rows[indiceEditar]?.documento"
+              :hint="editando && !rows[indiceEditar]?.documento ? 'Este usuario no tiene documento: puede registrarlo' : ''"
+              :rules="[(val) => editando || !!val || 'El documento es obligatorio']"
             />
 
             <q-input
@@ -189,23 +202,41 @@
       </q-card>
     </q-dialog>
 
-    <!-- Diálogo Confirmar Desactivación -->
-    <q-dialog v-model="dialogoEliminar">
-      <q-card style="min-width: 350px">
-        <q-card-section class="row items-center">
-          <q-avatar icon="person_off" color="negative" text-color="white" class="q-mr-sm" />
-          <span class="text-h6">Confirmar desactivación</span>
+    <!-- Diálogo Confirmar Desactivar / Activar -->
+    <q-dialog v-model="dialogoEstado">
+      <q-card style="min-width: 350px; max-width: 460px">
+        <q-card-section class="row items-center no-wrap">
+          <q-avatar
+            :icon="usuarioEstado?.activo ? 'person_off' : 'person_add_alt'"
+            :color="usuarioEstado?.activo ? 'negative' : 'positive'"
+            text-color="white"
+            class="q-mr-sm"
+          />
+          <span class="text-h6">
+            {{ usuarioEstado?.activo ? 'Desactivar usuario' : 'Activar usuario' }}
+          </span>
         </q-card-section>
 
         <q-card-section class="q-pt-none text-body1">
-          ¿Está seguro de desactivar al usuario
-          <strong>{{ usuarioEliminar?.nombre || documentoEliminar }}</strong
-          >?
+          <template v-if="usuarioEstado?.activo">
+            <strong>{{ usuarioEstado?.nombre }}</strong> no podrá iniciar sesión. Su cuenta y su
+            historial (firmas, solicitudes y dependencias a cargo) se conservan y puede volver a
+            activarla cuando quiera.
+          </template>
+          <template v-else>
+            <strong>{{ usuarioEstado?.nombre }}</strong> podrá volver a iniciar sesión.
+          </template>
         </q-card-section>
 
         <q-card-actions align="right">
           <q-btn flat label="Cancelar" color="grey-8" v-close-popup />
-          <q-btn unelevated color="negative" label="Desactivar" @click="confirmarEliminar" />
+          <q-btn
+            unelevated
+            :color="usuarioEstado?.activo ? 'negative' : 'positive'"
+            :label="usuarioEstado?.activo ? 'Desactivar' : 'Activar'"
+            :loading="cambiandoEstado"
+            @click="confirmarCambioEstado"
+          />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -224,6 +255,7 @@ const columns = [
     name: 'documento',
     label: 'Documento',
     field: 'documento',
+    format: (v) => v || '—',
     align: 'left',
     sortable: true,
   },
@@ -249,6 +281,13 @@ const columns = [
     sortable: true,
   },
   {
+    name: 'estado',
+    label: 'Estado',
+    field: (row) => (row.activo ? 'Activo' : 'Inactivo'),
+    align: 'center',
+    sortable: true,
+  },
+  {
     name: 'acciones',
     label: 'Acciones',
     field: 'acciones',
@@ -259,8 +298,9 @@ const columns = [
 const rows = ref([])
 const filtro = ref('')
 const dialogo = ref(false)
-const dialogoEliminar = ref(false)
-const documentoEliminar = ref('')
+const dialogoEstado = ref(false)
+const usuarioEstado = ref(null)
+const cambiandoEstado = ref(false)
 const editando = ref(false)
 const indiceEditar = ref(null)
 const mostrarPassword = ref(false)
@@ -304,7 +344,6 @@ function normalizarRolParaUI(rolBackend) {
   return rolBackend || 'Contratista'
 }
 
-const usuarioEliminar = ref(null)
 
 async function cargarUsuarios() {
   cargando.value = true
@@ -314,11 +353,12 @@ async function cargarUsuarios() {
     if (Array.isArray(lista)) {
       rows.value = lista.map((u, idx) => ({
         id: (u._id || u.id || `usr_${idx}`).toString(),
-        documento: u.documento || u.telefono || `DOC-${idx + 1}`,
+        documento: u.documento || '',
         nombre: u.nombre_completo || u.nombre || '—',
         correo: u.correo_institucional || u.correo || '—',
-        telefono: u.telefono || '—',
+        telefono: u.telefono || '',
         rol: normalizarRolParaUI(u.rol),
+        activo: u.activo !== false,
       }))
     }
   } catch (err) {
@@ -417,6 +457,9 @@ async function guardarUsuario() {
       if (uEditado?.id) {
         await api.patch(`/usuarios/${uEditado.id}`, {
           nombre_completo: usuario.value.nombre,
+          ...(String(usuario.value.documento || '').trim()
+            ? { documento: String(usuario.value.documento).trim() }
+            : {}),
           telefono: usuario.value.telefono,
           rol: rolBackend,
           ...(usuario.value.password ? { password: usuario.value.password } : {}),
@@ -476,31 +519,32 @@ function editarUsuario(fila) {
   dialogo.value = true
 }
 
-function eliminarUsuario(fila) {
-  usuarioEliminar.value = fila
-  documentoEliminar.value = fila.documento || fila.nombre || ''
-  dialogoEliminar.value = true
+function pedirCambioEstado(fila) {
+  usuarioEstado.value = fila
+  dialogoEstado.value = true
 }
 
-async function confirmarEliminar() {
+async function confirmarCambioEstado() {
+  const fila = usuarioEstado.value
+  if (!fila?.id) return
+  const activar = !fila.activo
+  cambiandoEstado.value = true
   try {
-    const idParaBorrar =
-      usuarioEliminar.value?.id || usuarioEliminar.value?._id || documentoEliminar.value
-    const nom = usuarioEliminar.value?.nombre || 'Usuario'
-    await api.delete(`/usuarios/${idParaBorrar}`)
+    await api.patch(`/usuarios/estado/${fila.id}`, { activo: activar })
     $q.notify({
-      type: 'info',
-      message: `Usuario "${nom}" desactivado correctamente.`,
+      type: activar ? 'positive' : 'info',
+      message: `Usuario "${fila.nombre}" ${activar ? 'activado' : 'desactivado'}.`,
     })
+    dialogoEstado.value = false
     await cargarUsuarios()
   } catch (err) {
-    console.error('Error al desactivar:', err)
     $q.notify({
       type: 'negative',
-      message: 'Error al desactivar usuario en base de datos.',
+      message: err.response?.data?.mensaje || 'No se pudo cambiar el estado del usuario.',
     })
+  } finally {
+    cambiandoEstado.value = false
   }
-  dialogoEliminar.value = false
 }
 
 function cancelar() {
