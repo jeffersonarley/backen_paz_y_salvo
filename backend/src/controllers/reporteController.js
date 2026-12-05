@@ -4,6 +4,7 @@ const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const { generarPdf } = require('../services/pdfService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { actuaComoSupervisor } = require('../utils/apoyoSupervision');
 
 // RF-010: Generar y descargar el PDF oficial GCCON-F-088 (se genera en memoria, sin archivos temporales)
 exports.descargarPdf = asyncHandler(async (req, res) => {
@@ -17,7 +18,7 @@ exports.descargarPdf = asyncHandler(async (req, res) => {
 
     // Dueño del contrato, su supervisor asignado o el administrador
     const esDueno = String(contrato.usuario) === String(usuarioId);
-    const esSuSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    const esSuSupervisor = actuaComoSupervisor(req.usuario, contrato);
     if (rol !== 'Administrador' && !esDueno && !esSuSupervisor) {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
@@ -30,6 +31,7 @@ exports.descargarPdf = asyncHandler(async (req, res) => {
     const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).populate('area_id', 'nombre_dependencia');
 
     await contrato.populate('supervisor', 'nombre_completo');
+    await contrato.populate('firmante_supervisor', 'nombre_completo');
     const pdf = await generarPdf({ contrato, bienes, firmas, firma: null });
 
     // El número de contrato viene del usuario: se sanea para el nombre de archivo

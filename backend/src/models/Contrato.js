@@ -103,6 +103,13 @@ const contratoSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    // Quién firmó la fila 14: el Coordinador o su apoyo de supervisión (null en solicitudes antiguas:
+    // en ese caso firmó el supervisor asignado)
+    firmante_supervisor: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Usuario',
+        default: null
+    },
     usuario: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Usuario',

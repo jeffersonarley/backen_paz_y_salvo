@@ -73,10 +73,20 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
   test('exige rol Supervisor o Administrador', async () => {
     const error = await ejecutarEsperandoError(
       controlador.evaluarContrato,
-      reqDe({ id: 'resp-1', rol: 'ResponsableArea' }, { aprobado: true, firma_supervisor: PNG_FIRMA })
+      reqDe({ id: 'cont-1', rol: 'Contratista' }, { aprobado: true, firma_supervisor: PNG_FIRMA })
     );
     expect(error.statusCode).toBe(403);
     expect(error.message).toMatch(/Se requiere rol de Supervisor o Administrador/i);
+  });
+
+  test('un Responsable de Área solo evalúa si es apoyo de supervisión del coordinador', async () => {
+    Contrato.findById.mockResolvedValue(contratoBorrador());
+    const error = await ejecutarEsperandoError(
+      controlador.evaluarContrato,
+      reqDe({ id: 'resp-1', rol: 'ResponsableArea', coordinadores_apoyados: ['otro-coordinador'] }, { aprobado: true, firma_supervisor: PNG_FIRMA })
+    );
+    expect(error.statusCode).toBe(403);
+    expect(error.message).toMatch(/No estás asignado como supervisor/i);
   });
 
   test('exige que "aprobado" sea booleano', async () => {

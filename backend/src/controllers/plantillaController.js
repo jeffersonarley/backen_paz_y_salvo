@@ -13,6 +13,7 @@ const {
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { ESTADOS_ANTES_DE_APROBAR } = require('../utils/flujo');
+const { actuaComoSupervisor } = require('../utils/apoyoSupervision');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -72,10 +73,12 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     }
     // El Supervisor ve la plantilla de sus contratos; la de otros solo si tiene casillero en ellos
     // (cuando además responde por una dependencia del formato).
-    const supervisorAjeno = rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId);
+    // El coordinador asignado y su apoyo de supervisión la ven siempre
+    const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
+    const supervisorAjeno = rol === 'Supervisor' && !puedeSupervisar;
     // El Responsable de Área necesita la plantilla para ver su casilla (y su firma) en el formato:
     // se le permite solo si tiene un casillero de firma en este contrato.
-    if (rol === 'ResponsableArea' || supervisorAjeno) {
+    if ((rol === 'ResponsableArea' && !puedeSupervisar) || supervisorAjeno) {
         const dependencias = await DependenciaArea.find({
             $or: [{ responsable_id: usuarioId }, { responsables_ids: usuarioId }]
         }).select('_id');
@@ -89,7 +92,7 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
         if (!tieneCasillero) {
             throw new AppError('Acceso denegado. Este contrato no está asignado a su área.', 403);
         }
-    } else if (!['Contratista', 'Supervisor', 'Administrador'].includes(rol)) {
+    } else if (!['Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'].includes(rol)) {
         throw new AppError('Acceso denegado.', 403);
     }
 
@@ -107,10 +110,12 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     const rol = req.usuario?.rol;
     const usuarioId = usuarioIdActual(req);
 
-    if (rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId)) {
+    // El coordinador asignado o su apoyo de supervisión (cualquiera sea su rol)
+    const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
+    if (rol === 'Supervisor' && !puedeSupervisar) {
         throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
     }
-    if (!['Supervisor', 'Administrador'].includes(rol)) {
+    if (rol !== 'Administrador' && !puedeSupervisar) {
         throw new AppError('Acceso denegado. Solo el Supervisor o el Administrador puede configurar la plantilla.', 403);
     }
     // Una vez aprobada, los casilleros de firma ya se abrieron con esta plantilla

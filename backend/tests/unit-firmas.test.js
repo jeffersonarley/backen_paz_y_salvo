@@ -356,7 +356,12 @@ describe('firmasController.verificarFirma', () => {
       populate: jest.fn().mockResolvedValue(null),
     });
     // Ni firma del supervisor ni del contratista con ese hash
-    Contrato.findOne.mockReturnValue({ populate: jest.fn().mockResolvedValue(null) });
+    // La consulta de la firma del supervisor encadena dos populate (supervisor y firmante)
+    const sinResultado = { populate: jest.fn() };
+    sinResultado.populate.mockReturnValueOnce(sinResultado).mockResolvedValue(null);
+    Contrato.findOne
+      .mockReturnValueOnce(sinResultado)
+      .mockReturnValue({ populate: jest.fn().mockResolvedValue(null) });
 
     const { res } = await ejecutar(controlador.verificarFirma, { params: { hash: 'abc' } });
 

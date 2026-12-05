@@ -49,6 +49,9 @@ function mapearContrato(c, idx) {
     responsable: sup,
     supervisor: sup,
     supervisor_id: c.supervisor?._id || c.supervisor || null,
+    // Lo calcula el servidor: el coordinador asignado o su apoyo de supervisión
+    puedeSupervisar: c.puede_supervisar === true,
+    comoApoyoSupervision: c.como_apoyo_supervision === true,
     estado: c.estado || 'Borrador',
     fecha: fch,
     fechaSolicitud: fch,

@@ -311,6 +311,9 @@
                   alt="Firma del Supervisor"
                   class="img-firma-tabla"
                 />
+                <div v-if="supervisionAprobada && firmanteApoyo" class="texto-firmante-apoyo">
+                  Firmó {{ firmanteApoyo }} (apoyo de supervisión)
+                </div>
                 <span v-else-if="supervisionAprobada" class="text-positive text-weight-bold">
                   ✓ Aprobado por el Supervisor
                 </span>
@@ -1004,11 +1007,16 @@ const supervisionAprobada = computed(() =>
 // Supervisor asignado a este contrato (un Supervisor también puede ver contratos de otros
 // supervisores cuando responde por una dependencia del formato y tiene casilla en ellos)
 const supervisorIdContrato = ref('')
+const puedeSupervisarContrato = ref(false)
+const firmanteApoyo = ref('')
+// El coordinador asignado o su apoyo de supervisión (que actúa en su nombre: revisa, ajusta la
+// plantilla, aprueba firmando la fila 14 o devuelve)
 const esSupervisorDelContrato = computed(
   () =>
-    auth.rolUsuario === 'SUPERVISOR' &&
-    !!supervisorIdContrato.value &&
-    supervisorIdContrato.value === String(auth.usuario?.id || auth.usuario?._id || ''),
+    puedeSupervisarContrato.value ||
+    (auth.rolUsuario === 'SUPERVISOR' &&
+      !!supervisorIdContrato.value &&
+      supervisorIdContrato.value === String(auth.usuario?.id || auth.usuario?._id || '')),
 )
 
 // Fila 14: el Supervisor del contrato la firma al aprobar
@@ -1830,6 +1838,12 @@ async function cargarDesdeServidor(id) {
   const { data } = await api.get(`/contratos/${id}`)
   const c = data?.contrato || {}
   supervisorIdContrato.value = String(c.supervisor?._id || c.supervisor || '')
+  // El servidor indica si este usuario actúa como supervisor (coordinador asignado o su apoyo)
+  puedeSupervisarContrato.value = c.puede_supervisar === true
+  // Si la fila 14 la firmó el apoyo de supervisión en nombre del coordinador
+  const firmanteId = String(c.firmante_supervisor?._id || c.firmante_supervisor || '')
+  firmanteApoyo.value =
+    firmanteId && firmanteId !== supervisorIdContrato.value ? c.firmante_supervisor?.nombre_completo || '' : ''
   const trazabilidad = Array.isArray(data?.trazabilidad) ? data.trazabilidad : []
   const rechazos = trazabilidad.filter((t) => t.estado === 'Rechazado' && t.observacion_rechazo)
   const ultimoRechazo = rechazos[rechazos.length - 1]
@@ -2861,5 +2875,10 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
     padding: 6px 10px;
     margin-bottom: 8px;
   }
+}
+.texto-firmante-apoyo {
+  font-size: 7px;
+  color: #555;
+  line-height: 1.1;
 }
 </style>

@@ -239,7 +239,7 @@
 
           <!-- Evaluación del Supervisor (manual 5.1) -->
           <q-btn
-            v-if="esSupervisor && esMiContrato(props.row) && ESTADOS_EVALUABLES.includes(props.row.estado)"
+            v-if="esMiContrato(props.row) && ESTADOS_EVALUABLES.includes(props.row.estado)"
             flat
             round
             dense
@@ -251,7 +251,7 @@
             <q-tooltip>Aprobar y enviar a firma de las dependencias</q-tooltip>
           </q-btn>
           <q-btn
-            v-if="esSupervisor && esMiContrato(props.row) && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
+            v-if="esMiContrato(props.row) && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
             flat
             round
             dense
@@ -688,9 +688,13 @@ const puedeFirmar = computed(() => auth.tienePermiso(['RESPONSABLE_AREA']))
 const esContratista = computed(() => auth.tienePermiso(['CONTRATISTA']))
 const esSupervisor = computed(() => auth.tienePermiso(['SUPERVISOR']))
 // El Supervisor también ve solicitudes de otros supervisores donde firma por una dependencia:
-// aprobar o devolver solo aplica a las que él supervisa
+// aprobar o devolver solo aplica a las que él supervisa, o a las del coordinador al que apoya
+// en la supervisión (puedeSupervisar lo calcula el servidor)
 const esMiContrato = (fila) =>
-  String(fila?.supervisor_id?._id || fila?.supervisor_id || '') === String(auth.usuario?.id || auth.usuario?._id || '')
+  fila?.puedeSupervisar === true ||
+  (esSupervisor.value &&
+    String(fila?.supervisor_id?._id || fila?.supervisor_id || '') ===
+      String(auth.usuario?.id || auth.usuario?._id || ''))
 const esResponsableArea = computed(() => auth.tienePermiso(['RESPONSABLE_AREA']))
 const esAdmin = computed(() => auth.tienePermiso(['ADMINISTRADOR']))
 
@@ -899,6 +903,8 @@ const rows = computed(() => {
     const miId = String(u.id || u._id || '').trim()
 
     const filtradas = lista.filter((s) => {
+      // Las suyas y las del coordinador al que apoya (el servidor ya filtró)
+      if (s.puedeSupervisar) return true
       const resp = normalizarTexto(s.responsable || s.supervisor)
       const supId = String(s.supervisor_id || s.supervisor?._id || '').trim()
       const cor = normalizarTexto(s.correoSupervisor || s.correo_supervisor)
@@ -932,6 +938,8 @@ const rows = computed(() => {
     const miDep = normalizarTexto(u.dependencia)
     if (miDep) {
       const filtradas = lista.filter((s) => {
+        // Las del coordinador al que apoya en la supervisión
+        if (s.puedeSupervisar) return true
         const dep = normalizarTexto(s.dependencia)
         if (dep && (dep.includes(miDep) || miDep.includes(dep))) return true
         if (Array.isArray(s.firmas)) {

@@ -297,6 +297,8 @@ async function cargar() {
   if (esResponsable.value) {
     peticiones.pendientes = api.get('/firmas/pendientes')
     peticiones.historial = api.get('/firmas/historial')
+    // Si apoya a un coordinador en la supervisión, también revisa sus solicitudes
+    peticiones.apoyo = api.get('/contratos')
   }
   // El Supervisor que responde por una dependencia del formato también firma casillas
   if (esSupervisor.value) peticiones.pendientes = api.get('/firmas/pendientes')
@@ -305,17 +307,26 @@ async function cargar() {
   const resultados = await Promise.allSettled(Object.values(peticiones))
   let fallos = 0
   resultados.forEach((r, i) => {
+    const clave = claves[i]
     if (r.status !== 'fulfilled') {
-      fallos++
+      // La consulta de apoyo es opcional: sin área ni coordinador apoyado el servidor responde 403
+      if (clave !== 'apoyo') fallos++
       return
     }
-    const clave = claves[i]
+    if (clave === 'apoyo') {
+      porRevisarApoyo.value = lista(r.value.data, 'contratos').filter(
+        (c) => c.puede_supervisar === true && c.estado === 'EnProceso',
+      )
+    }
     if (clave === 'contratos') {
       const todos = lista(r.value.data, 'contratos')
       // Supervisor: los indicadores son de los contratos que él supervisa
       const miId = String(auth.usuario?.id || auth.usuario?._id || '')
+      // (y los del coordinador al que apoya en la supervisión)
       contratos.value = esSupervisor.value
-        ? todos.filter((c) => String(c.supervisor?._id || c.supervisor || '') === miId)
+        ? todos.filter(
+            (c) => c.puede_supervisar === true || String(c.supervisor?._id || c.supervisor || '') === miId,
+          )
         : todos
     }
     if (clave === 'usuarios') usuarios.value = lista(r.value.data, 'usuarios')
@@ -584,6 +595,19 @@ const claseColumna = computed(() => {
 
 // ---------- Bandeja de tareas ----------
 const porRevisar = computed(() => contratos.value.filter((c) => c.estado === 'EnProceso'))
+// Responsable de Área que apoya a un coordinador: solicitudes de ese coordinador por revisar
+const porRevisarApoyo = ref([])
+const itemRevisar = (c) => ({
+  id: c._id,
+  icono: 'rate_review',
+  color: 'warning',
+  titulo: c.nombre_contratista || 'Contratista',
+  detalle: `Contrato ${c.numero_contrato} · enviada el ${formatearFecha(c.updatedAt)} · espera su aprobación${
+    c.como_apoyo_supervision ? ` (apoyo de ${c.supervisor?.nombre_completo || 'supervisión'})` : ''
+  }`,
+  accion: 'Revisar',
+  to: { name: 'certificado-pdf', query: { codigo: c._id } },
+})
 
 const bandeja = computed(() => {
   if (esResponsable.value) {
@@ -592,7 +616,7 @@ const bandeja = computed(() => {
       subtitulo: 'Verifique con su área y firme o rechace la casilla.',
       vacio: 'No tiene firmas pendientes. ¡Todo al día!',
       verTodo: { label: 'Ir a Firmas', to: { name: 'firmas' } },
-      items: pendientes.value.slice(0, 8).map((p) => {
+      items: [...porRevisarApoyo.value.map(itemRevisar), ...pendientes.value.slice(0, 8).map((p) => {
         const c = p.contrato_id || {}
         return {
           id: p._id,
@@ -603,7 +627,7 @@ const bandeja = computed(() => {
           accion: 'Firmar',
           to: { name: 'firmas', query: { codigo: c._id || c } },
         }
-      }),
+      })],
     }
   }
 

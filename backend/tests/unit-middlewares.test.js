@@ -106,6 +106,8 @@ describe('authMiddleware.verificarToken', () => {
   test('carga el usuario de la base de datos y deja avanzar la petición', async () => {
     const token = jwt.sign({ id: ID_USUARIO }, process.env.JWT_SECRET, { algorithm: 'HS256' });
     Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: ID_USUARIO, rol: 'Supervisor' }));
+    // Coordinadores a los que apoya (apoyo de supervisión)
+    Usuario.find.mockReturnValue({ select: () => ({ lean: () => Promise.resolve([{ _id: 'coord-1' }]) }) });
     const res = crearRes();
     const next = jest.fn();
     const req = { headers: { authorization: `Bearer ${token}` }, header: () => undefined };
@@ -115,6 +117,7 @@ describe('authMiddleware.verificarToken', () => {
 
     expect(next).toHaveBeenCalled();
     expect(req.usuario.rol).toBe('Supervisor');
+    expect(req.usuario.coordinadores_apoyados).toEqual(['coord-1']);
   });
 });
 

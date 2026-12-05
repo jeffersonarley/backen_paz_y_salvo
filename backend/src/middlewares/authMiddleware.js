@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const Usuario = require('../models/Usuario');
 const { getJwtSecret } = require('../config/env');
+const { coordinadoresApoyados } = require('../utils/apoyoSupervision');
 
 // Jerarquía de creación de usuarios (Flujo de negocio):
 // - Administrador crea Supervisores.
@@ -69,7 +70,9 @@ const verificarToken = async (req, res, next) => {
             dependencia_id: idComoTexto(usuarioBD.dependencia_id),
             supervisor_id: idComoTexto(usuarioBD.supervisor_id),
             apoyo_supervision_id: idComoTexto(usuarioBD.apoyo_supervision_id),
-            plantilla_predeterminada: usuarioBD.plantilla_predeterminada || 'COMPLETA'
+            plantilla_predeterminada: usuarioBD.plantilla_predeterminada || 'COMPLETA',
+            // Coordinadores a los que apoya en la supervisión (actúa en su nombre en sus solicitudes)
+            coordinadores_apoyados: await coordinadoresApoyados(String(usuarioBD._id), usuarioBD.rol)
         };
 
         return next();

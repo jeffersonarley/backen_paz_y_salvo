@@ -252,6 +252,24 @@ async function cargarUsuarios() {
   usuariosCargados = true
 }
 
+// El apoyo de supervisión (Responsable de Área) no puede listar usuarios: se usan como opciones
+// los responsables que ya trae la plantilla (con su nombre), para que no aparezcan sin etiqueta.
+function completarOpcionesDesdeFilas(filasList) {
+  const vistos = new Set(opcionesUsuarios.value.map((u) => String(u.id)))
+  const extra = []
+  ;(filasList || []).forEach((fila) => {
+    ;(fila.responsables || []).forEach((r) => {
+      const id = String(r?.id || r?._id || '')
+      if (!id || typeof r !== 'object' || vistos.has(id)) return
+      vistos.add(id)
+      const nombre = r.nombre || r.nombre_completo || 'Usuario'
+      const etiqueta = `${nombre} — ${r.rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área'}`
+      extra.push({ id, value: id, label: etiqueta, etiqueta, nombre, correo: r.correo || '', rol: r.rol })
+    })
+  })
+  if (extra.length) opcionesUsuarios.value = [...opcionesUsuarios.value, ...extra]
+}
+
 // Responsables visibles de cada fila (persona encargada de firmar esa dependencia)
 function calcularEncargados(filasList) {
   const opciones = new Map(opcionesUsuarios.value.map((u) => [String(u.id), u]))
@@ -291,6 +309,7 @@ async function cargarPlantilla() {
       resp?.data?.tipo || resp?.data?.plantilla_tipo || contrato.plantilla_tipo || 'COMPLETA'
 
     const rawFilas = resp?.data?.filas && resp.data.filas.length > 0 ? resp.data.filas : filasRespaldo
+    completarOpcionesDesdeFilas(rawFilas)
     filas.value = calcularEncargados(
       rawFilas.map((fila) => ({
         ...fila,

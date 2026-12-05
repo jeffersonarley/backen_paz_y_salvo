@@ -100,4 +100,7 @@ usuarioSchema.index(
     { unique: true, partialFilterExpression: { documento: { $type: 'string', $gt: '' } } }
 );
 
+// En cada petición se buscan los coordinadores a los que apoya el usuario
+usuarioSchema.index({ apoyo_supervision_id: 1 });
+
 module.exports = mongoose.model('Usuario', usuarioSchema);

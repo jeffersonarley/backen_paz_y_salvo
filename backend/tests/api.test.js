@@ -1517,3 +1517,123 @@ describe('Reglas de la solicitud: número consecutivo, teléfono, fechas y horar
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// Apoyo de supervisión: actúa en nombre del coordinador en sus solicitudes
+// ---------------------------------------------------------------------------
+describe('Apoyo de supervisión', () => {
+  let tokenC, tokenS, tokenApoyo, tokenOtro, tokenAdmin, apoyo, id;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+  const evaluar = (token, body) => request(app).put(`/api/contratos/evaluar/${id}`).set(auth(token)).send(body);
+
+  beforeAll(async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const areaApoyo = await DependenciaArea.create({ nombre_dependencia: 'Area del Apoyo PRUEBA', activo: true });
+    apoyo = await Usuario.create({ nombre_completo: 'Apoyo Supervision PRUEBA', correo_institucional: 'apoyo.sup@institucion.edu.co', password_hash: hash, rol: 'ResponsableArea', dependencia_id: areaApoyo._id });
+    const cont = await Usuario.create({ nombre_completo: 'Cont Apoyo', correo_institucional: 'cont.apoyo@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    tokenC = (await login(cont.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    tokenApoyo = (await login(apoyo.correo_institucional)).body.token;
+    tokenOtro = (await login(responsable.correo_institucional)).body.token;
+    tokenAdmin = (await login(admin.correo_institucional)).body.token;
+    const res = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-APOYO-1', telefono: '3000000000', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Escritorio', codigo_inventario: 'INV-APOYO-1' }]
+    });
+    id = res.body.contrato._id;
+  });
+
+  afterAll(async () => {
+    await Usuario.updateOne({ _id: supervisor._id }, { $set: { apoyo_supervision_id: null } });
+  });
+
+  test('sin asignación, el responsable de área no ve ni evalúa las solicitudes del coordinador', async () => {
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
+    const lista = await request(app).get('/api/contratos').set(auth(tokenApoyo));
+    expect(lista.status).toBe(200);
+    expect(lista.body.some((c) => String(c._id) === String(id))).toBe(false);
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenApoyo))).status).toBe(403);
+    expect((await evaluar(tokenApoyo, { aprobado: false, observaciones_supervisor: 'x' })).status).toBe(403);
+  });
+
+  test('asignado como apoyo, ve las solicitudes del coordinador y su plantilla', async () => {
+    const asignar = await request(app).put(`/api/usuarios/${supervisor._id}`).set(auth(tokenAdmin))
+      .send({ apoyo_supervision_id: apoyo._id.toString() });
+    expect(asignar.status).toBe(200);
+
+    const lista = await request(app).get('/api/contratos').set(auth(tokenApoyo));
+    const enLista = lista.body.find((c) => String(c._id) === String(id));
+    expect(enLista).toBeTruthy();
+    expect(enLista.puede_supervisar).toBe(true);
+    expect(enLista.como_apoyo_supervision).toBe(true);
+
+    const detalle = await request(app).get(`/api/contratos/${id}`).set(auth(tokenApoyo));
+    expect(detalle.status).toBe(200);
+    expect(detalle.body.contrato.puede_supervisar).toBe(true);
+    expect((await request(app).get(`/api/contratos/${id}/plantilla`).set(auth(tokenApoyo))).status).toBe(200);
+
+    // El coordinador sigue viéndola como suya (no como apoyo)
+    const delSup = (await request(app).get('/api/contratos').set(auth(tokenS))).body.find((c) => String(c._id) === String(id));
+    expect(delSup.puede_supervisar).toBe(true);
+    expect(delSup.como_apoyo_supervision).toBe(false);
+  });
+
+  test('otro responsable de área (no apoyo) no puede evaluar', async () => {
+    expect((await evaluar(tokenOtro, { aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(403);
+  });
+
+  test('el apoyo devuelve la solicitud y, al reenviarla, la aprueba con su firma', async () => {
+    const devuelta = await evaluar(tokenApoyo, { aprobado: false, observaciones_supervisor: 'Corregir el inventario PRUEBA' });
+    expect(devuelta.status).toBe(200);
+    expect((await Contrato.findById(id)).estado).toBe('Borrador');
+    // En borrador vuelve a ser solo del contratista
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenApoyo))).status).toBe(403);
+
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
+    const aprobada = await evaluar(tokenApoyo, { aprobado: true, firma_supervisor: PNG_1X1 });
+    expect(aprobada.status).toBe(200);
+    const c = await Contrato.findById(id);
+    expect(c.estado).toBe('Pendiente de Firmas');
+    expect(String(c.firmante_supervisor)).toBe(String(apoyo._id));
+    expect(String(c.supervisor)).toBe(String(supervisor._id));
+
+    // La verificación pública reconoce la firma y dice quién firmó
+    const verif = await request(app).get(`/api/firmas/verificar/${c.hash_firma_supervisor}`);
+    expect(verif.body.valido).toBe(true);
+    expect(verif.body.firmado_por).toBe('Apoyo Supervision PRUEBA');
+    expect(verif.body.area).toMatch(/apoyo de supervisión de Supervisor Test/i);
+
+    const detalle = await request(app).get(`/api/contratos/${id}`).set(auth(tokenC));
+    expect(detalle.body.contrato.firmante_supervisor.nombre_completo).toBe('Apoyo Supervision PRUEBA');
+  });
+
+  test('si el coordinador firma, la verificación lo muestra a él', async () => {
+    const cont2 = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-APOYO-2', telefono: '3000000000', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Silla', codigo_inventario: 'INV-APOYO-2' }]
+    });
+    const id2 = cont2.body.contrato._id;
+    expect((await enviarConCertificado(id2, tokenC)).status).toBe(200);
+    expect((await request(app).put(`/api/contratos/evaluar/${id2}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
+    const c = await Contrato.findById(id2);
+    expect(String(c.firmante_supervisor)).toBe(String(supervisor._id));
+    const verif = await request(app).get(`/api/firmas/verificar/${c.hash_firma_supervisor}`);
+    expect(verif.body.valido).toBe(true);
+    expect(verif.body.firmado_por).toBe('Supervisor Test');
+    expect(verif.body.area).toBe('Supervisor del contrato');
+  });
+
+  test('al quitar la asignación pierde el acceso', async () => {
+    await request(app).put(`/api/usuarios/${supervisor._id}`).set(auth(tokenAdmin)).send({ apoyo_supervision_id: null });
+    // Solicitud nueva en revisión (las ya aprobadas pueden tener casillero de su propia área)
+    const nueva = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
+      numero: 'CT-APOYO-3', telefono: '3000000000', dependencia: area._id.toString(),
+      bienes: [{ descripcion: 'Mesa', codigo_inventario: 'INV-APOYO-3' }]
+    });
+    const id3 = nueva.body.contrato._id;
+    expect((await enviarConCertificado(id3, tokenC)).status).toBe(200);
+    expect((await request(app).get(`/api/contratos/${id3}`).set(auth(tokenApoyo))).status).toBe(403);
+    const intento = await request(app).put(`/api/contratos/evaluar/${id3}`).set(auth(tokenApoyo)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
+    expect(intento.status).toBe(403);
+  });
+});

@@ -285,11 +285,17 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
         .populate('area_id', 'nombre_dependencia');
     if (!traz) {
         // Firma del supervisor (fila 14, al aprobar la solicitud)
-        const aprobadoSup = await Contrato.findOne({ hash_firma_supervisor: hash }).populate('supervisor', 'nombre_completo');
+        const aprobadoSup = await Contrato.findOne({ hash_firma_supervisor: hash })
+            .populate('supervisor', 'nombre_completo')
+            .populate('firmante_supervisor', 'nombre_completo');
         if (aprobadoSup && aprobadoSup.firma_supervisor) {
+            // Firmó el Coordinador o su apoyo de supervisión (solicitudes antiguas: el supervisor asignado)
+            const firmante = aprobadoSup.firmante_supervisor || aprobadoSup.supervisor;
+            const firmoComoApoyo = !!aprobadoSup.firmante_supervisor && String(firmante?._id || firmante)
+                !== String(aprobadoSup.supervisor?._id || aprobadoSup.supervisor);
             const recalculadoSup = calcularHashFirmaSupervisor(
                 aprobadoSup,
-                aprobadoSup.supervisor?._id || aprobadoSup.supervisor,
+                firmante?._id || firmante,
                 Buffer.from(aprobadoSup.firma_supervisor, 'base64')
             );
             const validoSup = hashCoincide(hash, recalculadoSup);
@@ -299,8 +305,10 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
                     ? 'La firma del supervisor es auténtica.'
                     : 'La firma del supervisor no coincide con el contrato.',
                 numero_contrato: aprobadoSup.numero_contrato,
-                area: 'Supervisor del contrato',
-                firmado_por: aprobadoSup.supervisor?.nombre_completo || null,
+                area: firmoComoApoyo
+                    ? `Supervisor del contrato (apoyo de supervisión de ${aprobadoSup.supervisor?.nombre_completo || 'el coordinador'})`
+                    : 'Supervisor del contrato',
+                firmado_por: firmante?.nombre_completo || null,
                 fecha_firma: aprobadoSup.fecha_firma_supervisor || null,
                 estado_contrato: aprobadoSup.estado
             });

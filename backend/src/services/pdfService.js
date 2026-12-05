@@ -156,7 +156,13 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   // ---------------------------------------------------------------------------
   const firmaSupervisor = decodificarFirmaContratista(contrato.firma_supervisor);
   if (firmaSupervisor) {
-    const nombreSup = contrato.supervisor?.nombre_completo ? ` (${contrato.supervisor.nombre_completo})` : '';
+    // Si firmó el apoyo de supervisión en nombre del coordinador, se indica quién firmó
+    const firmante = contrato.firmante_supervisor;
+    const firmoApoyo = firmante?.nombre_completo
+        && String(firmante._id) !== String(contrato.supervisor?._id || contrato.supervisor);
+    const nombreSup = firmoApoyo
+        ? ` (${firmante.nombre_completo}, apoyo de supervisión de ${contrato.supervisor?.nombre_completo || 'el coordinador'})`
+        : contrato.supervisor?.nombre_completo ? ` (${contrato.supervisor.nombre_completo})` : '';
     doc.font('Helvetica-Bold').fontSize(9).text(`FIRMA DEL SUPERVISOR DEL CONTRATO${nombreSup}:`);
     try {
       doc.image(firmaSupervisor, { fit: [220, 90] });

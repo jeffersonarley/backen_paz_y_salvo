@@ -13,6 +13,10 @@ const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/fir
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { normalizarTelefono, validarFechasContrato, exigirHorarioOficina, siguienteNumeroContrato } = require('../utils/reglasContrato');
+const { actuaComoSupervisor, esApoyoDelSupervisor, esSupervisorAsignado } = require('../utils/apoyoSupervision');
+
+// Coordinadores a los que el usuario autenticado apoya en la supervisión
+const coordinadoresDe = (req) => req.usuario?.coordinadores_apoyados || [];
 const {
     ESTADOS_EDITABLES_CONTRATISTA,
     ESTADOS_ANTES_DE_APROBAR,
@@ -34,7 +38,7 @@ function exigirEditableContratista(contrato) {
 async function obtenerSupervisorActivo(supervisorId) {
     if (!supervisorId) return null;
     const supervisor = await Usuario.findById(supervisorId)
-        .select('nombre_completo correo_institucional rol activo plantilla_predeterminada');
+        .select('nombre_completo correo_institucional rol activo plantilla_predeterminada apoyo_supervision_id');
     if (!supervisor || supervisor.rol !== 'Supervisor' || supervisor.activo === false) return null;
     return supervisor;
 }
@@ -308,23 +312,28 @@ exports.listarContratos = asyncHandler(async (req, res) => {
     if (rol === 'Contratista') {
         filtro = { usuario: usuarioId };
     } else if (rol === 'Supervisor') {
-        // Sus contratos y, si responde por alguna dependencia, los que tienen casillero de ella
+        // Sus contratos, los de los coordinadores a los que apoya y, si responde por alguna
+        // dependencia, los que tienen casillero de ella
         const conCasillero = await contratosConCasilleroDe(usuarioId, req.usuario?.dependencia_id);
-        filtro = conCasillero.length
-            ? { $or: [{ supervisor: usuarioId }, { _id: { $in: conCasillero } }] }
-            : { supervisor: usuarioId };
+        const condiciones = [{ supervisor: { $in: [usuarioId, ...coordinadoresDe(req)] } }];
+        if (conCasillero.length) condiciones.push({ _id: { $in: conCasillero } });
+        filtro = { $or: condiciones };
     } else if (rol === 'ResponsableArea') {
         const idsDependencias = await obtenerIdsDependenciasVinculadas(
             usuarioId,
             req.usuario?.dependencia_id
         );
-        if (idsDependencias.length === 0) {
+        const apoyados = coordinadoresDe(req);
+        if (idsDependencias.length === 0 && apoyados.length === 0) {
             throw new AppError('No se pudo identificar el área del usuario.', 403);
         }
-        const firmasPendientes = await TrazabilidadFirma.find({
-            area_id: { $in: idsDependencias }
-        }).distinct('contrato_id');
-        filtro = { _id: { $in: firmasPendientes } };
+        const firmasPendientes = idsDependencias.length
+            ? await TrazabilidadFirma.find({ area_id: { $in: idsDependencias } }).distinct('contrato_id')
+            : [];
+        // Además, las solicitudes de los coordinadores a los que apoya en la supervisión
+        filtro = apoyados.length
+            ? { $or: [{ _id: { $in: firmasPendientes } }, { supervisor: { $in: apoyados } }] }
+            : { _id: { $in: firmasPendientes } };
     } else if (rol !== 'Administrador') {
         throw new AppError('Acceso denegado.', 403);
     }
@@ -345,7 +354,15 @@ exports.listarContratos = asyncHandler(async (req, res) => {
 
     res.status(200).json(contratos.map(contrato => {
         const trazabilidad = trazasPorContrato.get(String(contrato._id)) || [];
-        return { ...contrato.toObject(), trazabilidad, firmas: trazabilidad, tiene_adjunto: conAdjunto.has(String(contrato._id)) };
+        return {
+            ...contrato.toObject(),
+            trazabilidad,
+            firmas: trazabilidad,
+            tiene_adjunto: conAdjunto.has(String(contrato._id)),
+            // Puede revisar, ajustar la plantilla, aprobar (firma fila 14) o devolver
+            puede_supervisar: actuaComoSupervisor(req.usuario, contrato),
+            como_apoyo_supervision: esApoyoDelSupervisor(req.usuario, contrato) && !esSupervisorAsignado(req.usuario, contrato)
+        };
     }));
 });
 
@@ -354,6 +371,7 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     const contrato = await Contrato.findById(req.params.id)
         .populate('dependencia', 'nombre_dependencia')
         .populate('supervisor', 'nombre_completo correo_institucional')
+        .populate('firmante_supervisor', 'nombre_completo')
         .populate('usuario', 'nombre_completo correo_institucional');
 
     if (!contrato) {
@@ -370,15 +388,19 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
         throw new AppError('La solicitud está en borrador: solo el contratista puede verla hasta que la envíe.', 403);
     }
 
-    if (rol === 'Supervisor' && String(contrato.supervisor?._id || contrato.supervisor) !== String(usuarioId)) {
+    // El Coordinador asignado o su apoyo de supervisión
+    const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
+
+    if (rol === 'Supervisor' && !puedeSupervisar) {
         const conCasillero = await contratosConCasilleroDe(usuarioId, req.usuario?.dependencia_id, contrato._id);
         if (conCasillero.length === 0) {
             throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
         }
     }
 
-    // ResponsableArea: solo los contratos donde su dependencia tiene un casillero de firma
-    if (rol === 'ResponsableArea') {
+    // ResponsableArea: los contratos donde su dependencia tiene un casillero de firma, o los del
+    // coordinador al que apoya en la supervisión
+    if (rol === 'ResponsableArea' && !puedeSupervisar) {
         const idsDependencias = await obtenerIdsDependenciasVinculadas(
             usuarioId,
             req.usuario?.dependencia_id
@@ -407,7 +429,14 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     const tieneAdjunto = !!(await AdjuntoContrato.exists({ contrato_id: contrato._id }));
 
     res.status(200).json({
-        contrato: { ...contrato.toObject(), trazabilidad, firmas: trazabilidad, tiene_adjunto: tieneAdjunto },
+        contrato: {
+            ...contrato.toObject(),
+            trazabilidad,
+            firmas: trazabilidad,
+            tiene_adjunto: tieneAdjunto,
+            puede_supervisar: puedeSupervisar,
+            como_apoyo_supervision: puedeSupervisar && !esSupervisorAsignado(req.usuario, contrato)
+        },
         bienes,
         trazabilidad,
         firmas: trazabilidad
@@ -522,6 +551,31 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
         detalles: { contrato_id: enviado._id, estado_previo: estadoPrevio, correo_enviado: correo.ok }
     });
 
+    // El apoyo de supervisión del coordinador también puede revisarla: se le avisa
+    const apoyo = supervisor.apoyo_supervision_id
+        ? await Usuario.findOne({ _id: supervisor.apoyo_supervision_id, activo: { $ne: false } })
+            .select('nombre_completo correo_institucional')
+        : null;
+    if (apoyo?.correo_institucional) {
+        await enviarCorreo({
+            to: apoyo.correo_institucional,
+            subject: `Solicitud de paz y salvo para revisar - Contrato ${enviado.numero_contrato}`,
+            text: `${enviado.nombre_contratista} envió la solicitud del contrato ${enviado.numero_contrato} a ${supervisor.nombre_completo}. Como apoyo de supervisión puede revisarla y aprobarla o devolverla.`,
+            html: plantillaHtml({
+                titulo: 'Tiene una solicitud por revisar',
+                etiqueta: 'Apoyo de supervisión',
+                cuerpo: `Hola <strong>${escaparHtml(apoyo.nombre_completo)}</strong>,<br/><br/><strong>${escaparHtml(enviado.nombre_contratista)}</strong> envió su solicitud de paz y salvo a <strong>${escaparHtml(supervisor.nombre_completo)}</strong>. Como su <strong>apoyo de supervisión</strong>, usted también puede revisarla y <strong>aprobarla con su firma</strong> o <strong>devolverla</strong> con observaciones.`,
+                detalles: [
+                    ['Contratista', enviado.nombre_contratista],
+                    ['Contrato', enviado.numero_contrato],
+                    ['Coordinador', supervisor.nombre_completo],
+                    ['Estado', 'En revisión']
+                ],
+                boton: { texto: 'Revisar solicitud' }
+            })
+        });
+    }
+
     res.status(200).json({
         mensaje: 'Solicitud enviada a su supervisor para revisión.',
         contrato: enviado
@@ -605,7 +659,7 @@ exports.obtenerObservaciones = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario?.id;
     const rol = req.usuario?.rol;
     const esDueno = String(contrato.usuario) === String(usuarioId);
-    const esSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    const esSupervisor = actuaComoSupervisor(req.usuario, contrato); // coordinador asignado o su apoyo
 
     if (!esDueno && !esSupervisor && rol !== 'Administrador') {
         throw new AppError('Acceso denegado.', 403);
@@ -640,7 +694,7 @@ exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario?.id;
     const rol = req.usuario?.rol;
     const esDueno = String(contrato.usuario) === String(usuarioId);
-    const esSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    const esSupervisor = actuaComoSupervisor(req.usuario, contrato); // coordinador asignado o su apoyo
     if (!esDueno && !esSupervisor && rol !== 'Administrador') {
         throw new AppError('Acceso denegado.', 403);
     }
@@ -848,7 +902,7 @@ exports.descargarAdjunto = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario?.id;
     const rol = req.usuario?.rol;
     const esDueno = String(contrato.usuario) === String(usuarioId);
-    const esSupervisor = rol === 'Supervisor' && String(contrato.supervisor) === String(usuarioId);
+    const esSupervisor = actuaComoSupervisor(req.usuario, contrato); // coordinador asignado o su apoyo
     let esResponsableDelContrato = false;
     if (rol === 'ResponsableArea') {
         const idsDependencias = await obtenerIdsDependenciasVinculadas(usuarioId, req.usuario?.dependencia_id);

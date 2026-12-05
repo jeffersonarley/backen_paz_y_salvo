@@ -8,6 +8,7 @@ const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { decodificarFirma, calcularHashFirmaSupervisor } = require('../utils/firma');
+const { actuaComoSupervisor, esApoyoDelSupervisor } = require('../utils/apoyoSupervision');
 
 const { ESTADOS_APROBABLES, ESTADOS_DEVOLVIBLES } = require('../utils/flujo');
 
@@ -23,7 +24,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     const { aprobado, observaciones_supervisor, firma_supervisor } = req.body;
 
     const esAdministrador = req.usuario.rol === 'Administrador';
-    if (!['Supervisor', 'Administrador'].includes(req.usuario.rol)) {
+    if (!['Supervisor', 'Administrador', 'ResponsableArea'].includes(req.usuario.rol)) {
         throw new AppError('Acceso denegado. Se requiere rol de Supervisor o Administrador.', 403);
     }
 
@@ -41,9 +42,12 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     }
 
     const usuarioId = req.usuario.id;
-    if (!esAdministrador && contrato.supervisor.toString() !== usuarioId) {
+    // El Coordinador asignado o su apoyo de supervisión (actúa en su nombre)
+    if (!esAdministrador && !actuaComoSupervisor(req.usuario, contrato)) {
         throw new AppError('Acceso denegado. No estás asignado como supervisor de este contrato.', 403);
     }
+    const actuaComoApoyo = !esAdministrador && esApoyoDelSupervisor(req.usuario, contrato)
+        && String(contrato.supervisor) !== String(usuarioId);
 
     const estadosPermitidos = aprobado ? ESTADOS_EVALUABLES : ESTADOS_RECHAZABLES;
     if (!estadosPermitidos.includes(contrato.estado)) {
@@ -73,7 +77,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
             { _id: contrato._id, estado: { $in: ESTADOS_RECHAZABLES } },
             {
                 $set: { estado: 'Borrador', observaciones_supervisor: observaciones },
-                $unset: { firma_supervisor: '', hash_firma_supervisor: '', fecha_firma_supervisor: '' }
+                $unset: { firma_supervisor: '', hash_firma_supervisor: '', fecha_firma_supervisor: '', firmante_supervisor: '' }
             },
             { returnDocument: 'after' }
         );
@@ -100,7 +104,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
                 nota: { titulo: 'Observaciones del supervisor', texto: observaciones, color: '#e65100', fondo: '#fff3e0' },
                 detalles: [
                     ['Contrato', actualizado.numero_contrato],
-                    ['Supervisor', req.usuario?.nombre_completo || req.usuario?.nombre],
+                    [actuaComoApoyo ? 'Apoyo de supervisión' : 'Supervisor', req.usuario?.nombre_completo || req.usuario?.nombre],
                     ['Estado', 'Borrador (devuelta)']
                 ],
                 boton: { texto: 'Corregir solicitud', color: '#e65100' }
@@ -111,7 +115,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
             usuario_id: usuarioId,
             accion: 'RECHAZAR_CONTRATO',
             entidad_afectada: 'contratos_gccon_f088',
-            detalles: { contrato_id: actualizado._id, observaciones_supervisor: observaciones, correo_enviado: correo.ok }
+            detalles: { contrato_id: actualizado._id, observaciones_supervisor: observaciones, correo_enviado: correo.ok, como_apoyo_de: actuaComoApoyo ? String(contrato.supervisor) : undefined }
         });
 
         return res.status(200).json({
@@ -229,8 +233,10 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
                 estado: 'Pendiente de Firmas',
                 observaciones_supervisor: null,
                 firma_supervisor: bufferFirmaSupervisor.toString('base64'),
+                // El hash ata la firma a quien firmó (Coordinador o su apoyo de supervisión)
                 hash_firma_supervisor: calcularHashFirmaSupervisor(contrato, usuarioId, bufferFirmaSupervisor),
-                fecha_firma_supervisor: new Date()
+                fecha_firma_supervisor: new Date(),
+                firmante_supervisor: usuarioId
             }
         },
         { returnDocument: 'after' }
@@ -257,7 +263,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
             { _id: contrato._id },
             {
                 $set: { estado: estadoPrevio },
-                $unset: { firma_supervisor: '', hash_firma_supervisor: '', fecha_firma_supervisor: '' }
+                $unset: { firma_supervisor: '', hash_firma_supervisor: '', fecha_firma_supervisor: '', firmante_supervisor: '' }
             }
         ).catch(() => {});
         throw error;
@@ -267,7 +273,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         usuario_id: usuarioId,
         accion: 'APROBAR_CONTRATO',
         entidad_afectada: 'contratos_gccon_f088',
-        detalles: { contrato_id: actualizado._id, casilleros_abiertos: areasConCasillero.length }
+        detalles: { contrato_id: actualizado._id, casilleros_abiertos: areasConCasillero.length, como_apoyo_de: actuaComoApoyo ? String(contrato.supervisor) : undefined }
     });
 
     return res.status(200).json({

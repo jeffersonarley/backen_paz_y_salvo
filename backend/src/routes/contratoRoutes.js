@@ -81,10 +81,10 @@ router.get('/siguiente-numero', verificarToken, verificarRol('Contratista'), con
 router.get('/mis-solicitudes', verificarToken, verificarRol('Contratista'), contratoController.misSolicitudes);
 
 // RF-010: descargar PDF (Contratista dueño / Admin)
-router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), reporteController.descargarPdf);
+router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'), reporteController.descargarPdf);
 
 // RF-15/RF-16: guardar los datos del formato GCCON-F-088
-router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), validarDatosFormato, contratoController.actualizarDatosFormato);
+router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'), validarDatosFormato, contratoController.actualizarDatosFormato);
 
 // Trámite lineal: el contratista envía su solicitud al supervisor (Borrador/Rechazado -> EnProceso)
 router.put('/:id/enviar', verificarToken, verificarRol('Contratista'), contratoController.enviarARevision);
@@ -107,7 +107,7 @@ router.get('/:id/observaciones', verificarToken, contratoController.obtenerObser
 
 // Plantilla de dependencias y firmantes del contrato (la elige el Supervisor/Coordinador)
 router.get('/:id/plantilla', verificarToken, plantillaController.obtenerPlantilla);
-router.put('/:id/plantilla', verificarToken, verificarRol('Supervisor', 'Administrador'), plantillaController.actualizarPlantilla);
+router.put('/:id/plantilla', verificarToken, verificarRol('Supervisor', 'Administrador', 'ResponsableArea'), plantillaController.actualizarPlantilla);
 
 // RF-003: eliminar un bien del inventario (Contratista, en Borrador)
 router.delete('/:id/bienes/:bienId', verificarToken, verificarRol('Contratista'), contratoController.eliminarBien);
