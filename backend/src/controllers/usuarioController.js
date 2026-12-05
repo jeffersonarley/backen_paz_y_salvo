@@ -14,6 +14,18 @@ const AppError = require('../utils/AppError');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
+// Supervisor que el Administrador asigna a un contratista: debe existir, tener rol Supervisor y estar activo
+async function validarSupervisorAsignable(supervisorId) {
+    if (!mongoose.isValidObjectId(supervisorId)) {
+        throw new AppError('El supervisor indicado no es válido.', 400);
+    }
+    const supervisor = await Usuario.findById(supervisorId).select('rol activo');
+    if (!supervisor || supervisor.rol !== 'Supervisor' || supervisor.activo === false) {
+        throw new AppError('El supervisor indicado no existe o está desactivado.', 400);
+    }
+    return supervisor._id;
+}
+
 // El Supervisor es el Coordinador del contrato y siempre debe tener una dependencia propia:
 // sin ella no puede figurar como responsable ni firmar su casilla (fila 14 del formato).
 // Si no se le asignó ninguna, se le crea/asocia una dependencia de supervisión.
@@ -276,7 +288,8 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         dependencia_id,
         rol,
         apoyo_supervision_id,
-        plantilla_predeterminada
+        plantilla_predeterminada,
+        supervisor_id: supervisorSolicitado
     } = req.body;
 
     // Cambio de rol (RF-009 esc.2): re-validar con la jerarquía
@@ -378,6 +391,15 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
 
     if (plantilla_predeterminada !== undefined) {
         usuario.plantilla_predeterminada = plantilla_predeterminada;
+    }
+
+    // Solo el Administrador cambia el supervisor de un contratista (antes el formulario lo mostraba
+    // pero no se guardaba). Sus solicitudes ya creadas conservan el supervisor con que se crearon.
+    if (supervisorSolicitado !== undefined && req.usuario.rol === 'Administrador' && usuario.rol === 'Contratista') {
+        if (!supervisorSolicitado) {
+            throw new AppError('El contratista debe tener un supervisor asignado.', 400);
+        }
+        usuario.supervisor_id = await validarSupervisorAsignable(supervisorSolicitado);
     }
 
     await usuario.save();

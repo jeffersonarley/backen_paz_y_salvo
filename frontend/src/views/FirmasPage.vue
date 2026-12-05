@@ -9,10 +9,10 @@
         <div class="text-subtitle2 text-grey-7">
           Certificado GCCON-F-088 —
           <span v-if="esContratista" class="text-weight-bold text-primary"
-            >Vista Contratista (RF-005, RF-010)</span
+            >Vista Contratista</span
           >
           <span v-else-if="esResponsableArea" class="text-weight-bold text-primary"
-            >Vista Responsable de Área (RF-008, RF-014)</span
+            >Vista Responsable de Área</span
           >
           <span v-else class="text-weight-bold text-primary"
             >Firmas de las dependencias a su cargo</span
@@ -70,7 +70,7 @@
           <div class="text-caption text-grey-7 q-mb-md">
             {{
               esContratista
-                ? 'Consulte el estado de su trámite en tiempo real. Cuando las dependencias otorguen el visto bueno en bienes, podrá estampar su firma final (RF-005, RF-010).'
+                ? 'Consulte el estado de su trámite en tiempo real. Cuando las dependencias otorguen el visto bueno en bienes, podrá estampar su firma final.'
                 : 'Solicitudes aprobadas por el supervisor que esperan la firma de una dependencia a su cargo. Revise los bienes y firme la casilla o recházela con observaciones.'
             }}
           </div>
@@ -81,6 +81,7 @@
             :rows="solicitudesParaBandeja"
             :columns="columnasBandeja"
             row-key="id"
+            wrap-cells
             :loading="cargandoBandeja"
             :no-data-label="
               esContratista ? 'No hay solicitudes registradas' : 'No tiene firmas pendientes. ¡Todo al día!'
@@ -236,6 +237,7 @@
             :rows="historialFirmas"
             :columns="columnasHistorial"
             row-key="id"
+            wrap-cells
             :loading="cargandoBandeja"
             no-data-label="Su área aún no ha firmado ni rechazado solicitudes"
             :pagination="{ rowsPerPage: 5, sortBy: 'fecha', descending: true }"
@@ -431,7 +433,7 @@
                   <q-item-label caption>
                     {{
                       supervisorAprobo
-                        ? 'Aprobado para firmas (RF-006)'
+                        ? 'Aprobado para firmas'
                         : 'Pendiente de aprobación del supervisor'
                     }}
                   </q-item-label>
@@ -463,9 +465,9 @@
                   <q-item-label caption>
                     {{
                       areasCompletas
-                        ? 'Todas las dependencias firmaron (RF-008)'
+                        ? 'Todas las dependencias firmaron'
                         : solicitudActual.estado === 'Rechazado'
-                          ? 'Rechazado con Observaciones (RF-014)'
+                          ? 'Rechazado con Observaciones'
                           : solicitudActual.estado === 'Pendiente de Firmas' ? 'Dependencias revisando y firmando' : 'Aún no se abren las firmas'
                     }}
                   </q-item-label>
@@ -501,7 +503,7 @@
                   <q-item-label caption>
                     {{
                       solicitudActual.estado === 'Finalizado'
-                        ? 'Firma de cierre estampada: paz y salvo cerrado (RF-010)'
+                        ? 'Firma de cierre estampada: paz y salvo cerrado'
                         : solicitudActual.estado === 'Rechazado'
                           ? 'Firma bloqueada por novedades'
                           : solicitudActual.estado === 'Pendiente de Firma del Contratista'
@@ -1260,8 +1262,8 @@ function solicitarConfirmacionFirma() {
   $q.dialog({
     title: 'Confirmación de Firma (GCCON-F-088)',
     message: esContratista.value
-      ? '¿Confirma que desea estampar su firma como contratista para dar constancia de recibo y cierre de este trámite? (RF-010)'
-      : '¿Confirma que desea emitir y registrar su dictamen de firma y paz y salvo para este contrato? (RF-008)',
+      ? '¿Confirma que desea estampar su firma como contratista para dar constancia de recibo y cierre de este trámite?'
+      : '¿Confirma que desea emitir y registrar su dictamen de firma y paz y salvo para este contrato?',
     ok: {
       label: 'Sí, Confirmar y Estampar',
       color: 'positive',
@@ -1295,7 +1297,7 @@ async function confirmarFirma() {
   try {
     let mensaje
     if (firmaComoArea.value) {
-      // Dictamen de aprobación del área (RF-008): firma e imagen quedan en el servidor
+      // Dictamen de aprobación del área: firma e imagen quedan en el servidor
       const resp = await api.post('/firmas/procesar', {
         contratoId,
         accion: 'Aprobar',
@@ -1304,7 +1306,7 @@ async function confirmarFirma() {
       mensaje =
         resp.data?.contrato?.estado === 'Pendiente de Firma del Contratista'
           ? 'Todas las áreas firmaron. La solicitud vuelve al contratista para su firma final.'
-          : 'Dictamen de área aprobado y firmado exitosamente (RF-008).'
+          : 'Dictamen de área aprobado y firmado exitosamente.'
     } else {
       // Firma de cierre del contratista
       const resp = await api.put(`/contratos/${contratoId}/firma-contratista`, {

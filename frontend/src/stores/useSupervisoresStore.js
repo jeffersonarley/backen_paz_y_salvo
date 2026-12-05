@@ -52,7 +52,7 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
         correo_institucional: nuevo.correo,
         documento: nuevo.documento,
         telefono: nuevo.telefono,
-        cargo: nuevo.cargo || 'Coordinador de Contratos',
+        cargo: nuevo.cargo || 'Supervisor de Contratos',
         dependencia_id: nuevo.dependencia_id || null,
         apoyo_supervision_id: nuevo.apoyo_supervision_id || null,
         password: nuevo.password,

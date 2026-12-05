@@ -1051,6 +1051,35 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
     expect(borrar.status).toBe(200);
     expect(await Usuario.findById(suelto._id)).toBeNull();
   });
+
+  test('el Administrador cambia el supervisor de un contratista (solo a un supervisor activo)', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Reasignado PRUEBA', correo_institucional: 'cont.reasignado@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+
+    const cambiar = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ supervisor_id: supEditable._id.toString() });
+    expect(cambiar.status).toBe(200);
+    expect(String((await Usuario.findById(cont._id)).supervisor_id)).toBe(String(supEditable._id));
+
+    // Un Responsable de Área no es un supervisor válido, y no se puede dejar sin supervisor
+    const noSup = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ supervisor_id: responsable._id.toString() });
+    expect(noSup.status).toBe(400);
+    const vacio = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ supervisor_id: null });
+    expect(vacio.status).toBe(400);
+    expect(String((await Usuario.findById(cont._id)).supervisor_id)).toBe(String(supEditable._id));
+  });
+
+  test('el Supervisor no puede pasarse contratistas ni elegir otro supervisor al crear', async () => {
+    const crear = await request(app).post('/api/usuarios').set(auth(tokenS)).send({
+      nombre_completo: 'Cont Del Sup PRUEBA', correo_institucional: 'cont.delsup@empresa.edu',
+      password: PASS, rol: 'Contratista', supervisor_id: supEditable._id.toString()
+    });
+    expect(crear.status).toBe(201);
+    const creado = await Usuario.findOne({ correo_institucional: 'cont.delsup@empresa.edu' });
+    expect(String(creado.supervisor_id)).toBe(String(supervisor._id));
+
+    await request(app).put(`/api/usuarios/${creado._id}`).set(auth(tokenS)).send({ supervisor_id: supEditable._id.toString() });
+    expect(String((await Usuario.findById(creado._id)).supervisor_id)).toBe(String(supervisor._id));
+  });
 });
 
 describe('Edición de correo y contraseña de un usuario', () => {

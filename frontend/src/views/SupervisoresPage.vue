@@ -1,21 +1,22 @@
 <template>
   <q-page class="q-pa-lg">
     <!-- Encabezado -->
-    <div class="row items-center justify-between q-mb-lg">
-      <div>
-        <div class="text-h4 text-primary text-weight-bold">Coordinadores (Supervisores)</div>
+    <div class="row wrap items-center justify-between q-col-gutter-md q-mb-lg">
+      <div class="col-12 col-md">
+        <div class="text-h4 text-primary text-weight-bold">Supervisores</div>
         <div class="text-subtitle2 text-grey-7">
-          Gestión de coordinadores y su apoyo de supervisión para el formato GCCON-F-088
+          Supervisores de contratos, su dependencia y su apoyo de supervisión
         </div>
       </div>
-
-      <q-btn
-        color="positive"
-        icon="add"
-        label="Nuevo Coordinador"
-        unelevated
-        @click="nuevoSupervisor"
-      />
+      <div class="col-12 col-md-auto">
+        <q-btn
+          color="positive"
+          icon="add"
+          label="Nuevo Supervisor"
+          unelevated
+          @click="nuevoSupervisor"
+        />
+      </div>
     </div>
 
     <!-- Filtro de Búsqueda -->
@@ -25,8 +26,8 @@
         outlined
         dense
         clearable
-        style="width: 320px"
-        placeholder="Buscar supervisor..."
+        style="width: 360px; max-width: 100%"
+        placeholder="Buscar por nombre, correo, cédula o dependencia"
       >
         <template #prepend>
           <q-icon name="search" />
@@ -40,6 +41,7 @@
       :rows="store ? store.supervisores : rows"
       :columns="columns"
       :filter="filtro"
+      :filter-method="filtrarFilas"
       row-key="id"
       flat
       bordered
@@ -48,12 +50,25 @@
       no-data-label="No hay supervisores registrados"
       no-results-label="No se encontraron coincidencias"
     >
+      <template #body-cell-nombre="props">
+        <q-td :props="props">
+          <div class="text-weight-medium">{{ props.row.nombre }}</div>
+          <div class="text-caption text-grey-7">{{ props.row.correo }}</div>
+        </q-td>
+      </template>
+
       <template #body-cell-dependencia="props">
         <q-td :props="props">
-          <q-badge color="blue-1" text-color="primary" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="props.row.dependencia"
+            color="blue-1"
+            text-color="primary"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="apartment" class="q-mr-xs" />
-            {{ props.row.dependencia || 'Gestión Tecnológica (TIC)' }}
+            {{ props.row.dependencia }}
           </q-badge>
+          <span v-else class="text-caption text-grey-6">Sin dependencia</span>
         </q-td>
       </template>
 
@@ -94,7 +109,7 @@
 
     <!-- Diálogo Formulario Creación / Edición -->
     <q-dialog v-model="dialogo" persistent>
-      <q-card style="min-width: 500px; max-width: 90vw">
+      <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-center justify-between">
           <div class="text-h6 text-primary text-weight-bold">
             {{ editando ? 'Editar Supervisor' : 'Nuevo Supervisor' }}
@@ -108,10 +123,10 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="supervisor.documento"
-              label="Documento de Identidad *"
+              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
               outlined
               dense
-              :rules="[(val) => !!val || 'El documento es obligatorio']"
+              :rules="[(val) => editando || !!val || 'El documento es obligatorio']"
             />
 
             <q-input
@@ -137,10 +152,10 @@
 
             <q-input
               v-model="supervisor.telefono"
-              label="Teléfono de Contacto *"
+              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
               outlined
               dense
-              :rules="[(val) => !!val || 'El teléfono es obligatorio']"
+              :rules="[(val) => editando || !!val || 'El teléfono es obligatorio']"
             />
 
             <q-select
@@ -150,11 +165,11 @@
               option-value="value"
               emit-value
               map-options
-              label="Dependencia del Coordinador *"
+              label="Dependencia del supervisor *"
               outlined
               dense
               :rules="[(val) => !!val || 'La dependencia es obligatoria']"
-              hint="Área técnica o administrativa a cargo del coordinador"
+              hint="Área técnica o administrativa a cargo del supervisor"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -163,7 +178,7 @@
 
             <q-select
               v-model="supervisor.apoyo_supervision_id"
-              :options="opcionesApoyo"
+              :options="opcionesApoyoSinSiMismo"
               option-label="label"
               option-value="value"
               label="Asignación de apoyo de supervisión"
@@ -172,7 +187,7 @@
               clearable
               emit-value
               map-options
-              hint="Persona que apoya al coordinador en la gestión y firmas"
+              hint="Persona que revisa y firma en nombre del supervisor"
             >
               <template #prepend>
                 <q-icon name="support_agent" color="primary" />
@@ -234,16 +249,15 @@
 
     <!-- Diálogo Confirmar Desactivación -->
     <q-dialog v-model="dialogoEliminar">
-      <q-card style="min-width: 350px">
+      <q-card style="width: 420px; max-width: 95vw">
         <q-card-section class="row items-center">
           <q-avatar icon="person_off" color="negative" text-color="white" class="q-mr-sm" />
           <span class="text-h6">Confirmar desactivación</span>
         </q-card-section>
 
         <q-card-section class="q-pt-none text-body1">
-          ¿Está seguro de desactivar al supervisor
-          <strong>{{ nombreSupervisorEliminar }}</strong
-          >?
+          <strong>{{ nombreSupervisorEliminar }}</strong> no podrá iniciar sesión. Su cuenta, sus
+          contratos y sus firmas se conservan; puede reactivarlo en Usuarios.
         </q-card-section>
 
         <q-card-actions align="right">
@@ -298,7 +312,7 @@ async function cargarOpcionesApoyo() {
         vistos.add(id)
         const nombre = u.nombre_completo || u.nombre || 'Usuario'
         opciones.push({
-          label: `${nombre} — ${rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área'}`,
+          label: `${nombre} — ${rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'}`,
           value: id,
         })
       })
@@ -307,6 +321,22 @@ async function cargarOpcionesApoyo() {
     }
   }
   opcionesApoyo.value = opciones
+}
+
+// El apoyo no puede ser el mismo supervisor (el servidor también lo rechaza)
+const opcionesApoyoSinSiMismo = computed(() =>
+  opcionesApoyo.value.filter((o) => !editando.value || o.value !== String(supervisor.value._id || '')),
+)
+
+function filtrarFilas(filas, termino) {
+  const t = String(termino || '').toLowerCase().trim()
+  if (!t) return filas
+  return filas.filter((f) =>
+    [f.nombre, f.correo, f.documento, f.telefono, f.dependencia, f.apoyo_supervision]
+      .join(' ')
+      .toLowerCase()
+      .includes(t),
+  )
 }
 
 const filtro = ref('')
@@ -374,8 +404,8 @@ const columns = [
   },
   {
     name: 'dependencia',
-    label: 'Dependencia Asignada',
-    field: (row) => row.dependencia || 'Gestión Tecnológica (TIC)',
+    label: 'Dependencia',
+    field: (row) => row.dependencia || '',
     align: 'left',
     sortable: true,
   },
@@ -383,13 +413,6 @@ const columns = [
     name: 'apoyo_supervision',
     label: 'Apoyo de Supervisión',
     field: 'apoyo_supervision',
-    align: 'left',
-    sortable: true,
-  },
-  {
-    name: 'correo',
-    label: 'Correo',
-    field: 'correo',
     align: 'left',
     sortable: true,
   },
@@ -509,7 +532,7 @@ function editarSupervisor(fila) {
     ...fila,
     dependencia_id: fila.dependencia_id || null,
     apoyo_supervision_id: fila.apoyo_supervision_id || null,
-    password: fila.password || '',
+    password: '',
   }
 
 

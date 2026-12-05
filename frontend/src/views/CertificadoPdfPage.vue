@@ -295,7 +295,7 @@
                     : firmasTabla[fila.id]
                     ? 'Firma registrada de ' + fila.nombres
                     : puedeFirmarFila(fila)
-                      ? 'Clic para estampar tu firma como responsable de esta dependencia'
+                      ? 'Clic para estampar su firma como responsable de esta dependencia'
                       : 'Firma reservada exclusivamente para ' + fila.nombres
               "
             >
@@ -396,7 +396,7 @@
               >
                 <img :src="firmaGuardada" alt="Firma del Contratista" class="img-firma-estampada" />
                 <q-tooltip v-if="contratistaPuedeFirmar"
-                  >Clic para editar, agrandar o ajustar tu firma</q-tooltip
+                  >Clic para editar, agrandar o ajustar su firma</q-tooltip
                 >
               </div>
               <div v-else class="contenedor-firma-placeholder no-print">

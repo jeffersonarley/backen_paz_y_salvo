@@ -321,8 +321,8 @@
                 <q-icon name="tune" color="primary" />
               </template>
               <div class="text-caption">
-                <strong>Plantilla de firmas y dependencias:</strong> es asignada por tu
-                Supervisor (Coordinador) y aparecerá automáticamente en tu certificado GCCON-F-088
+                <strong>Plantilla de firmas y dependencias:</strong> la asigna su
+                supervisor y aparecerá automáticamente en su certificado GCCON-F-088
                 con las dependencias que apliquen y sus responsables.
               </div>
             </q-banner>

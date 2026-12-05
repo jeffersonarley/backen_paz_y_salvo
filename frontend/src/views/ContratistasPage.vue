@@ -1,21 +1,26 @@
 <template>
   <q-page class="q-pa-lg">
     <!-- Encabezado -->
-    <div class="row items-center justify-between q-mb-lg">
-      <div>
+    <div class="row wrap items-center justify-between q-col-gutter-md q-mb-lg">
+      <div class="col-12 col-md">
         <div class="text-h4 text-primary text-weight-bold">Contratistas</div>
         <div class="text-subtitle2 text-grey-7">
-          Gestión de contratistas del sistema GCCON-F-088
+          {{
+            esSupervisor
+              ? 'Contratistas a su cargo en el formato GCCON-F-088'
+              : 'Cada supervisor registra a sus contratistas; aquí puede editarlos o cambiarles el supervisor'
+          }}
         </div>
       </div>
-
-      <q-btn
-        color="positive"
-        icon="add"
-        label="Nuevo Contratista"
-        unelevated
-        @click="nuevoContratista"
-      />
+      <div v-if="esSupervisor" class="col-12 col-md-auto">
+        <q-btn
+          color="positive"
+          icon="add"
+          label="Nuevo Contratista"
+          unelevated
+          @click="nuevoContratista"
+        />
+      </div>
     </div>
 
     <!-- Filtro de Búsqueda -->
@@ -25,8 +30,8 @@
         outlined
         dense
         clearable
-        style="width: 320px"
-        placeholder="Buscar contratista..."
+        style="width: 360px; max-width: 100%"
+        placeholder="Buscar por nombre, correo, cédula o supervisor"
       >
         <template #prepend>
           <q-icon name="search" />
@@ -38,9 +43,11 @@
     <q-table
       title="Listado de Contratistas"
       :rows="store.contratistas || []"
-      :columns="columns"
+      :columns="columnasVisibles"
       :filter="filtro"
+      :filter-method="filtrarFilas"
       row-key="id"
+      wrap-cells
       flat
       bordered
       :rows-per-page-options="[10, 25, 50, 0]"
@@ -48,6 +55,15 @@
       no-data-label="No hay contratistas registrados"
       no-results-label="No se encontraron coincidencias"
     >
+      <template #body-cell-nombre="props">
+        <q-td :props="props">
+          <div class="text-weight-medium">{{ props.row.nombre }}</div>
+          <div class="text-caption text-grey-7">
+            {{ props.row.correo }}<span v-if="props.row.documento"> · C.C. {{ props.row.documento }}</span>
+          </div>
+        </q-td>
+      </template>
+
       <template #body-cell-numeroContrato="props">
         <q-td :props="props">
           <q-badge
@@ -66,24 +82,40 @@
 
       <template #body-cell-supervisor="props">
         <q-td :props="props">
-          <q-badge color="teal-1" text-color="teal-9" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="props.row.supervisor"
+            color="teal-1"
+            text-color="teal-9"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="person" class="q-mr-xs" />
-            {{ props.row.supervisor || 'Ing. Carlos Supervisor' }}
+            {{ props.row.supervisor }}
+          </q-badge>
+          <q-badge v-else color="red-1" text-color="negative" class="text-weight-bold q-pa-xs">
+            <q-icon name="warning" class="q-mr-xs" />
+            Sin supervisor
+            <q-tooltip>Sin supervisor no puede crear solicitudes: asígnele uno en Editar</q-tooltip>
           </q-badge>
         </q-td>
       </template>
 
       <template #body-cell-dependencia="props">
         <q-td :props="props">
-          <q-badge color="purple-1" text-color="purple-9" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="props.value"
+            color="purple-1"
+            text-color="purple-9"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="apartment" class="q-mr-xs" />
-            {{ props.row.dependencia || 'Gestión Tecnológica (TIC)' }}
+            {{ props.value }}
           </q-badge>
+          <span v-else class="text-caption text-grey-6">—</span>
         </q-td>
       </template>
 
       <template #body-cell-acciones="props">
-        <q-td :props="props">
+        <q-td :props="props" class="text-no-wrap">
           <q-btn flat round dense color="primary" icon="edit" @click="editarContratista(props.row)">
             <q-tooltip>Editar Contratista</q-tooltip>
           </q-btn>
@@ -104,7 +136,7 @@
 
     <!-- Diálogo Formulario Creación / Edición -->
     <q-dialog v-model="dialogo" persistent>
-      <q-card style="min-width: 500px; max-width: 90vw">
+      <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-center justify-between">
           <div class="text-h6 text-primary text-weight-bold">
             {{ editando ? 'Editar Contratista' : 'Nuevo Contratista' }}
@@ -118,10 +150,10 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="contratista.documento"
-              label="Documento de Identidad *"
+              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
               outlined
               dense
-              :rules="[(val) => !!val || 'El documento es obligatorio']"
+              :rules="[(val) => editando || !!val || 'El documento es obligatorio']"
             />
 
             <q-input
@@ -154,23 +186,24 @@
                   <q-icon name="verified_user" color="primary" />
                 </template>
                 <div class="text-caption">
-                  <strong>Supervisor a cargo:</strong> {{ contratista.supervisor }}<br />
-                  <strong>Dependencia por defecto:</strong> {{ contratista.dependencia }}
+                  <strong>Supervisor a cargo:</strong> {{ contratista.supervisor || miNombre }}<br />
+                  <strong>Dependencia del supervisor:</strong>
+                  {{ dependenciaDeSupervisor(contratista.supervisor_id) || '—' }}
                 </div>
               </q-banner>
             </div>
             <div v-else class="row q-col-gutter-sm">
               <div class="col-12 col-md-6">
                 <q-select
-                  v-model="contratista.supervisor"
+                  v-model="contratista.supervisor_id"
                   :options="opcionesSupervisores"
                   label="Supervisor Asignado *"
                   outlined
                   dense
                   emit-value
                   map-options
-                  @update:model-value="onSeleccionarSupervisor"
                   :rules="[(val) => !!val || 'El supervisor es obligatorio']"
+                  hint="Sus solicitudes ya enviadas conservan el supervisor anterior"
                 >
                   <template #prepend>
                     <q-icon name="person" color="primary" />
@@ -179,12 +212,11 @@
               </div>
               <div class="col-12 col-md-6">
                 <q-input
-                  v-model="contratista.dependencia"
-                  label="Dependencia por Defecto"
+                  :model-value="dependenciaDeSupervisor(contratista.supervisor_id) || '—'"
+                  label="Dependencia del supervisor"
                   outlined
                   dense
                   readonly
-                  hint="Asignada automáticamente por el supervisor"
                 >
                   <template #prepend>
                     <q-icon name="apartment" color="primary" />
@@ -208,10 +240,10 @@
 
             <q-input
               v-model="contratista.telefono"
-              label="Teléfono de Contacto *"
+              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
               outlined
               dense
-              :rules="[(val) => !!val || 'El teléfono es obligatorio']"
+              :rules="[(val) => editando || !!val || 'El teléfono es obligatorio']"
             />
 
             <q-input
@@ -269,16 +301,15 @@
 
     <!-- Diálogo Confirmar Desactivación -->
     <q-dialog v-model="dialogoEliminar">
-      <q-card style="min-width: 350px">
+      <q-card style="width: 420px; max-width: 95vw">
         <q-card-section class="row items-center">
           <q-avatar icon="person_off" color="negative" text-color="white" class="q-mr-sm" />
           <span class="text-h6">Confirmar desactivación</span>
         </q-card-section>
 
         <q-card-section class="q-pt-none text-body1">
-          ¿Está seguro de desactivar al contratista
-          <strong>{{ nombreContratistaEliminar }}</strong
-          >?
+          <strong>{{ nombreContratistaEliminar }}</strong> no podrá iniciar sesión. Su cuenta y sus
+          solicitudes se conservan.
         </q-card-section>
 
         <q-card-actions align="right">
@@ -305,6 +336,26 @@ const auth = useAuthStore()
 const $q = useQuasar()
 
 const esSupervisor = computed(() => auth.rolUsuario === 'SUPERVISOR')
+const miNombre = computed(() => auth.usuario?.nombre || auth.usuario?.nombre_completo || '')
+const miId = computed(() => String(auth.usuario?.id || auth.usuario?._id || ''))
+
+// Dependencia de un supervisor (el contratista trabaja en la de su supervisor)
+function dependenciaDeSupervisor(id) {
+  if (!id) return ''
+  const sup = (supervisoresStore.supervisores || []).find((s) => String(s._id) === String(id))
+  return sup?.dependencia || ''
+}
+
+function filtrarFilas(filas, termino) {
+  const t = String(termino || '').toLowerCase().trim()
+  if (!t) return filas
+  return filas.filter((f) =>
+    [f.nombre, f.correo, f.documento, f.telefono, f.supervisor, dependenciaDeSupervisor(f.supervisor_id)]
+      .join(' ')
+      .toLowerCase()
+      .includes(t),
+  )
+}
 
 // Última solicitud enviada de cada contratista (los borradores solo los ve el contratista)
 const ultimaPorContratista = ref(new Map())
@@ -333,24 +384,12 @@ onMounted(async () => {
   }
 })
 
-const opcionesSupervisores = computed(() => {
-  return (supervisoresStore.supervisores || []).map((s) => ({
-    label: `${s.nombre} (${s.dependencia || 'Gestión Tecnológica (TIC)'})`,
-    value: s.nombre,
-    dependencia: s.dependencia || 'Gestión Tecnológica (TIC)',
-  }))
-})
-
-function onSeleccionarSupervisor(nombre) {
-  if (!nombre) return
-  const sup = (supervisoresStore.supervisores || []).find(
-    (s) => s.nombre.toLowerCase().trim() === String(nombre).toLowerCase().trim(),
-  )
-  if (sup) {
-    contratista.value.supervisor = sup.nombre
-    contratista.value.dependencia = sup.dependencia || 'Gestión Tecnológica (TIC)'
-  }
-}
+const opcionesSupervisores = computed(() =>
+  (supervisoresStore.supervisores || []).map((s) => ({
+    label: s.dependencia ? `${s.nombre} (${s.dependencia})` : s.nombre,
+    value: s._id,
+  })),
+)
 
 const dialogo = ref(false)
 const dialogoEliminar = ref(false)
@@ -383,7 +422,7 @@ const contratista = ref({
   nombre: '',
   numeroContrato: '',
   supervisor: '',
-  dependencia: '',
+  supervisor_id: null,
   correo: '',
   telefono: '',
   password: '',
@@ -402,13 +441,6 @@ function avisarRequisitosPassword() {
 
 const columns = [
   {
-    name: 'documento',
-    label: 'Documento',
-    field: 'documento',
-    align: 'left',
-    sortable: true,
-  },
-  {
     name: 'nombre',
     label: 'Nombre',
     field: 'nombre',
@@ -424,22 +456,15 @@ const columns = [
   },
   {
     name: 'supervisor',
-    label: 'Supervisor Asignado',
-    field: (row) => row.supervisor || 'Ing. Carlos Supervisor',
+    label: 'Supervisor',
+    field: (row) => row.supervisor || '',
     align: 'left',
     sortable: true,
   },
   {
     name: 'dependencia',
     label: 'Dependencia',
-    field: (row) => row.dependencia || 'Gestión Tecnológica (TIC)',
-    align: 'left',
-    sortable: true,
-  },
-  {
-    name: 'correo',
-    label: 'Correo',
-    field: 'correo',
+    field: (row) => dependenciaDeSupervisor(row.supervisor_id),
     align: 'left',
     sortable: true,
   },
@@ -447,6 +472,7 @@ const columns = [
     name: 'telefono',
     label: 'Teléfono',
     field: 'telefono',
+    format: (v) => v || '—',
     align: 'left',
     sortable: true,
   },
@@ -457,6 +483,11 @@ const columns = [
     align: 'center',
   },
 ]
+
+// Para el Supervisor todos son suyos: sobran las columnas de supervisor y dependencia
+const columnasVisibles = computed(() =>
+  esSupervisor.value ? columns.filter((c) => !['supervisor', 'dependencia'].includes(c.name)) : columns,
+)
 
 async function guardarContratista() {
   errorFormulario.value = ''
@@ -515,7 +546,8 @@ async function guardarContratista() {
   try {
     if (editando.value) {
       // Se guarda primero en el servidor; si falla, el error se muestra y el diálogo sigue abierto
-      await store.editar({ ...contratista.value })
+      const { supervisor_id: supervisorId, ...datos } = contratista.value
+      await store.editar(esSupervisor.value ? datos : { ...datos, supervisor_id: supervisorId })
       $q.notify({
         type: 'positive',
         message: 'Contratista actualizado correctamente.',
@@ -548,41 +580,19 @@ async function guardarContratista() {
 
 function nuevoContratista() {
   limpiarFormulario()
-
-  if (esSupervisor.value) {
-    const miNombre = auth.usuario?.nombre || 'Ing. Carlos Supervisor'
-    contratista.value.supervisor = miNombre
-    const supEncontrado = (supervisoresStore.supervisores || []).find(
-      (s) => s.nombre.toLowerCase().trim() === miNombre.toLowerCase().trim(),
-    )
-    contratista.value.dependencia =
-      auth.usuario?.dependencia || supEncontrado?.dependencia || 'Gestión Tecnológica (TIC)'
-  } else {
-    // Si es Administrador, autoasigna por defecto el primer supervisor y su respectiva dependencia
-    const primerSup = (supervisoresStore.supervisores || [])[0]
-    if (primerSup) {
-      contratista.value.supervisor = primerSup.nombre
-      contratista.value.dependencia = primerSup.dependencia || 'Gestión Tecnológica (TIC)'
-    } else {
-      contratista.value.supervisor = 'Ing. Carlos Supervisor'
-      contratista.value.dependencia = 'Gestión Tecnológica (TIC)'
-    }
-  }
-
+  // Solo el Supervisor registra contratistas: quedan a su cargo
+  contratista.value.supervisor = miNombre.value
+  contratista.value.supervisor_id = miId.value
   dialogo.value = true
 }
 
 function editarContratista(fila) {
-
   contratista.value = {
     ...fila,
     numeroContrato: fila.numeroContrato || '',
-    supervisor: fila.supervisor || 'Ing. Carlos Supervisor',
-    dependencia: fila.dependencia || 'Gestión Tecnológica (TIC)',
-    password: fila.password || '',
+    supervisor_id: fila.supervisor_id ? String(fila.supervisor_id) : null,
+    password: '',
   }
-
-
   editando.value = true
   errorFormulario.value = ''
   dialogo.value = true
@@ -629,7 +639,7 @@ function limpiarFormulario() {
     nombre: '',
     numeroContrato: '',
     supervisor: '',
-    dependencia: '',
+    supervisor_id: null,
     correo: '',
     telefono: '',
     password: '',

@@ -103,7 +103,7 @@
         <q-icon name="notifications_off" size="48px" color="grey-4" class="q-mb-sm" />
         <div class="text-body1 text-weight-medium">No hay notificaciones en este momento</div>
         <div class="text-caption text-grey-5">
-          Los eventos generados por tus trámites aparecerán aquí automáticamente.
+          Los eventos generados por sus trámites aparecerán aquí automáticamente.
         </div>
       </div>
     </q-card>

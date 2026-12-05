@@ -58,10 +58,6 @@ export const useContratistasStore = defineStore('contratistas', () => {
         correo_institucional: nuevoContratista.correo,
         documento: nuevoContratista.documento,
         telefono: nuevoContratista.telefono,
-        supervisor: nuevoContratista.supervisor,
-        supervisor_id: nuevoContratista.supervisor_id,
-        dependencia: nuevoContratista.dependencia,
-        dependencia_id: nuevoContratista.dependencia_id,
         cargo: nuevoContratista.cargo || 'Contratista',
         password: nuevoContratista.password,
         rol: 'Contratista',
@@ -85,6 +81,8 @@ export const useContratistasStore = defineStore('contratistas', () => {
       // Solo si se escribió una nueva contraseña
       ...(datos.password ? { password: datos.password } : {}),
       cargo: datos.cargo,
+      // Solo lo envía el Administrador (cambio de supervisor)
+      ...(datos.supervisor_id !== undefined ? { supervisor_id: datos.supervisor_id } : {}),
     })
     await cargarContratistas()
   }

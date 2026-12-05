@@ -41,6 +41,7 @@
       :columns="columns"
       :filter="filtro"
       row-key="codigo"
+      wrap-cells
       flat
       bordered
       :loading="store.cargando"
@@ -92,13 +93,13 @@
                 class="user-role-badge q-ml-xs notranslate"
                 translate="no"
               >
-                Coord.
+                Superv.
               </span>
 
               <q-tooltip class="bg-dark text-white shadow-3 notranslate" translate="no" :offset="[4, 4]">
                 <div class="text-weight-bold notranslate" translate="no">{{ resp.nombre }}</div>
                 <div class="text-caption text-positive notranslate" translate="no">
-                  {{ resp.rol === 'Supervisor' ? 'Coordinador (Supervisor)' : 'Responsable de Área' }}
+                  {{ resp.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }}
                 </div>
                 <div v-if="resp.correo" class="text-caption text-grey-4 notranslate" translate="no">{{ resp.correo }}</div>
               </q-tooltip>
@@ -228,7 +229,7 @@
               :rules="[
                 (val) => (val && val.length > 0) || 'Debe asignar al menos un responsable',
               ]"
-              hint="Cada dependencia puede tener varios responsables (Coordinador o Responsable de Área); cualquiera de ellos puede firmar"
+              hint="Cada dependencia puede tener varios responsables (Supervisor o Responsable de Área); cualquiera de ellos puede firmar"
             >
               <template #prepend>
                 <q-icon name="people" color="primary" />
@@ -266,7 +267,7 @@
                   <q-item-section>
                     <q-item-label class="text-weight-bold notranslate" translate="no">{{ scope.opt.nombre }}</q-item-label>
                     <q-item-label caption>
-                      {{ scope.opt.rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área' }} — {{ scope.opt.correo }}
+                      {{ scope.opt.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }} — {{ scope.opt.correo }}
                     </q-item-label>
                   </q-item-section>
                 </q-item>
@@ -465,7 +466,7 @@ async function cargarResponsables() {
           nombre,
           correo,
           rol: u.rol,
-          etiqueta: `${nombre} — ${u.rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área'} (${correo || 'sin correo'})`,
+          etiqueta: `${nombre} — ${u.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'} (${correo || 'sin correo'})`,
         })
       })
     } catch {

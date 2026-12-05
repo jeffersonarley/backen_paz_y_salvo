@@ -159,7 +159,7 @@
 
       <div class="text-caption text-grey-7 text-center q-mt-xs">
         <q-icon name="pan_tool" size="14px" class="q-mr-xs text-primary" />
-        <em>Haz clic y arrastra sobre el recuadro para acomodar la posición de tu firma.</em>
+        <em>Haga clic y arrastre sobre el recuadro para acomodar la posición de su firma.</em>
       </div>
     </div>
 
@@ -178,10 +178,10 @@
       <div v-if="!tieneTrazo" class="guia-pegar pointer-events-none">
         <q-icon name="content_paste" size="36px" color="primary" class="q-mb-xs" />
         <div class="text-subtitle2 text-primary text-weight-bold">
-          Pega tu firma con Ctrl + V o usa los botones de arriba
+          Pegue su firma con Ctrl + V o use los botones de arriba
         </div>
         <div class="text-caption text-grey-7">
-          Puedes subir una foto/captura de tu firma o dibujarla con el ratón aquí
+          Puede subir una foto o captura de su firma, o dibujarla aquí con el ratón
         </div>
       </div>
     </div>

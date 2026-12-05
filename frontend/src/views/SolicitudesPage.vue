@@ -875,7 +875,7 @@ const columns = [
       row.dependencia?.nombre_dependencia ||
       row.dependencia ||
       row.nombreDependencia ||
-      'Gestión Tecnológica',
+      '—',
     align: 'left',
     sortable: true,
   },

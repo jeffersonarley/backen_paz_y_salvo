@@ -41,7 +41,7 @@
         <div class="volver row justify-around items-center">
           <a @click.prevent="volver">Volver a inicio de sesión</a>
           <span class="text-grey-4">|</span>
-          <a @click.prevent="router.push('/restablecer')">¿Ya tienes un token?</a>
+          <a @click.prevent="router.push('/restablecer')">¿Ya tiene un token?</a>
         </div>
       </template>
 
