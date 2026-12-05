@@ -581,7 +581,8 @@ const tarjetas = computed(() => {
   // Contratista
   return [
     { titulo: 'Mis solicitudes', cantidad: contratos.value.length, icono: 'assignment', to: { name: 'solicitudes' } },
-    { titulo: 'En trámite', cantidad: contratos.value.filter((c) => c.estado !== 'Finalizado').length, icono: 'hourglass_top', color: 'warning', to: { name: 'solicitudes' } },
+    // En trámite: enviadas y sin finalizar (un borrador aún no se ha enviado al supervisor)
+    { titulo: 'En trámite', cantidad: contratos.value.filter((c) => !['Borrador', 'Finalizado'].includes(c.estado)).length, icono: 'hourglass_top', color: 'warning', to: { name: 'solicitudes' } },
     { titulo: 'Paz y salvo emitidos', cantidad: contar(['Finalizado']), icono: 'verified', color: 'positive', to: { name: 'solicitudes' } },
   ]
 })

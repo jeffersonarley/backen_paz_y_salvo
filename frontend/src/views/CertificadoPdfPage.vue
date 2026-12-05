@@ -57,13 +57,14 @@
           <q-tooltip>Elegir qué dependencias firman este paz y salvo y sus responsables</q-tooltip>
         </q-btn>
 
-        <!-- Botón Imprimir -->
+        <!-- Botón Imprimir: solo con el trámite finalizado (antes no es un paz y salvo válido) -->
         <q-btn
+          v-if="datosSolicitud.estado === 'Finalizado'"
           unelevated
           dense
-          :color="datosSolicitud.estado === 'Rechazado' ? 'grey-8' : 'positive'"
+          color="positive"
           icon="print"
-          :label="datosSolicitud.estado === 'Rechazado' ? 'Imprimir Borrador' : 'Imprimir'"
+          label="Imprimir"
           class="q-px-lg text-weight-bold shadow-1"
           @click="imprimir"
         >
@@ -1963,32 +1964,8 @@ function volver() {
 }
 
 function imprimir() {
-  if (datosSolicitud.value.estado === 'Rechazado') {
-    $q.dialog({
-      title: 'Solicitud en Estado Rechazado',
-      message: `Esta solicitud se encuentra RECHAZADA. El documento impreso incluirá la marca de agua que indica que es un borrador no válido como Paz y Salvo oficial.
-
-Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o requerimientos pendientes en dependencias'}"
-
-¿Desea imprimir únicamente como constancia informativa de borrador / novedades pendientes?`,
-      icon: 'warning',
-      color: 'warning',
-      cancel: {
-        label: 'Cancelar',
-        flat: true,
-        color: 'grey-8',
-      },
-      ok: {
-        label: 'Imprimir como borrador',
-        color: 'negative',
-        unelevated: true,
-      },
-      persistent: true,
-    }).onOk(() => {
-      window.print()
-    })
-    return
-  }
+  // El botón solo aparece con el trámite finalizado
+  if (datosSolicitud.value.estado !== 'Finalizado') return
   window.print()
 }
 </script>

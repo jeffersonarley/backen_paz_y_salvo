@@ -15,7 +15,7 @@
             >Vista Responsable de Área (RF-008, RF-014)</span
           >
           <span v-else class="text-weight-bold text-primary"
-            >Vista Supervisión y Administración (RF-006)</span
+            >Firmas de las dependencias a su cargo</span
           >
           {{ solicitudActual ? ` | Solicitud: ${codigoSolicitud}` : '' }}
         </div>
@@ -64,14 +64,14 @@
             {{
               esContratista
                 ? 'Mis Solicitudes de Paz y Salvo'
-                : 'Solicitudes Disponibles para Dictamen / Firma'
+                : 'Firmas pendientes de su área'
             }}
           </div>
           <div class="text-caption text-grey-7 q-mb-md">
             {{
               esContratista
                 ? 'Consulte el estado de su trámite en tiempo real. Cuando las dependencias otorguen el visto bueno en bienes, podrá estampar su firma final (RF-005, RF-010).'
-                : 'Seleccione una solicitud para revisar los bienes a cargo del contratista y emitir su dictamen aprobatorio (firma) o registrar novedades de rechazo (RF-008, RF-014).'
+                : 'Solicitudes aprobadas por el supervisor que esperan la firma de una dependencia a su cargo. Revise los bienes y firme la casilla o recházela con observaciones.'
             }}
           </div>
 
@@ -81,8 +81,27 @@
             :rows="solicitudesParaBandeja"
             :columns="columnasBandeja"
             row-key="id"
-            no-data-label="No hay solicitudes registradas"
+            :loading="cargandoBandeja"
+            :no-data-label="
+              esContratista ? 'No hay solicitudes registradas' : 'No tiene firmas pendientes. ¡Todo al día!'
+            "
           >
+            <template #body-cell-dependencia="props">
+              <q-td :props="props">
+                <template v-if="props.row.areasPendientes?.length">
+                  <q-badge
+                    v-for="area in props.row.areasPendientes"
+                    :key="area"
+                    color="amber-2"
+                    text-color="brown-9"
+                    class="q-mr-xs q-pa-xs"
+                  >
+                    <q-icon name="draw" size="12px" class="q-mr-xs" />{{ area }}
+                  </q-badge>
+                </template>
+                <span v-else>{{ props.value }}</span>
+              </q-td>
+            </template>
             <template #body-cell-estado="props">
               <q-td :props="props" class="text-center">
                 <q-badge
@@ -133,7 +152,8 @@
                   </q-btn>
                 </template>
 
-                <!-- Para Dictamen y firma oficial (Responsable de Área, Supervisor, Administrador) -->
+                <!-- Quien firma (Responsable de Área o Supervisor con dependencia a cargo): la bandeja
+                     solo trae solicitudes con una casilla pendiente de su área -->
                 <template v-else-if="!esContratista">
                   <!-- Botón Firmar / Dictamen Positivo -->
                   <q-btn
@@ -186,16 +206,61 @@
                   </q-btn>
                 </template>
 
-                <!-- Botón Ver Certificado PDF (Siempre disponible) -->
+                <!-- Ver el certificado GCCON-F-088 -->
                 <q-btn
                   flat
                   round
                   dense
                   color="red-7"
-                  icon="picture_as_pdf"
+                  icon="description"
                   @click="verPdfFila(props.row)"
                 >
-                  <q-tooltip>Ver Certificado PDF</q-tooltip>
+                  <q-tooltip>Ver certificado GCCON-F-088</q-tooltip>
+                </q-btn>
+              </q-td>
+            </template>
+          </q-table>
+        </q-card-section>
+      </q-card>
+
+      <!-- Historial: casillas que su área ya firmó o rechazó (solo consulta) -->
+      <q-card v-if="!esContratista" flat bordered class="q-pa-md">
+        <q-card-section>
+          <div class="text-h6 text-primary text-weight-bold q-mb-xs">Historial de firmas de su área</div>
+          <div class="text-caption text-grey-7 q-mb-md">
+            Casillas ya firmadas o rechazadas. Solo consulta.
+          </div>
+          <q-table
+            flat
+            bordered
+            :rows="historialFirmas"
+            :columns="columnasHistorial"
+            row-key="id"
+            :loading="cargandoBandeja"
+            no-data-label="Su área aún no ha firmado ni rechazado solicitudes"
+            :pagination="{ rowsPerPage: 5, sortBy: 'fecha', descending: true }"
+          >
+            <template #body-cell-resultado="props">
+              <q-td :props="props" class="text-center">
+                <q-badge
+                  :color="props.row.resultado === 'Aprobado' ? 'positive' : 'negative'"
+                  class="text-weight-bold q-pa-xs"
+                >
+                  {{ props.row.resultado === 'Aprobado' ? 'Firmada' : 'Rechazada' }}
+                </q-badge>
+              </q-td>
+            </template>
+            <template #body-cell-acciones="props">
+              <q-td :props="props" class="text-center">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  color="red-7"
+                  icon="description"
+                  @click="verPdfFila(props.row)"
+                >
+                  <q-tooltip>Ver certificado GCCON-F-088</q-tooltip>
                 </q-btn>
               </q-td>
             </template>
@@ -800,32 +865,68 @@ const solicitudesParaBandeja = computed(() => {
     })
   }
 
-  // 2. Si es SUPERVISOR: el servidor ya devuelve solo sus solicitudes y aquellas donde
-  // firma por una dependencia a su cargo
-  if (rol === 'SUPERVISOR') return lista
-
-  // 3. Si es RESPONSABLE_AREA: ve solicitudes de su área / pendientes de firma
-  if (rol === 'RESPONSABLE_AREA') {
-    const u = auth.usuario
-    const miDep = normalizarTexto(u.dependencia)
-    if (miDep) {
-      const filtradas = lista.filter((s) => {
-        const dep = normalizarTexto(s.dependencia)
-        if (dep && (dep.includes(miDep) || miDep.includes(dep))) return true
-        if (Array.isArray(s.firmas)) {
-          return s.firmas.some((f) => {
-            const nomF = normalizarTexto(f.dependenciaNombre || f.dependencia)
-            return nomF && (nomF.includes(miDep) || miDep.includes(nomF))
-          })
-        }
-        return false
-      })
-      if (filtradas.length > 0) return filtradas
-    }
+  // 2. Responsable de Área o Supervisor: solo las solicitudes con una casilla PENDIENTE de una
+  // dependencia a su cargo (las finalizadas o ya firmadas pasan al historial)
+  const porContrato = new Map()
+  for (const p of bandejaPendientes.value) {
+    const id = String(p.contrato_id?._id || p.contrato_id || '')
+    if (!id) continue
+    const areas = porContrato.get(id) || []
+    const nombreArea = p.area_id?.nombre_dependencia
+    if (nombreArea && !areas.includes(nombreArea)) areas.push(nombreArea)
+    porContrato.set(id, areas)
   }
-
+  // Con la solicitud en firmas (si una dependencia la rechazó, vuelve al contratista)
   return lista
+    .filter((s) => porContrato.has(String(s._id)) && s.estado === 'Pendiente de Firmas')
+    .map((s) => ({ ...s, areasPendientes: porContrato.get(String(s._id)) }))
 })
+
+// Casillas pendientes y ya resueltas de las dependencias a cargo del usuario
+const bandejaPendientes = ref([])
+const historialFirmas = ref([])
+const cargandoBandeja = ref(false)
+async function cargarBandeja() {
+  if (esContratista.value) return
+  cargandoBandeja.value = true
+  try {
+    const [pend, hist] = await Promise.allSettled([api.get('/firmas/pendientes'), api.get('/firmas/historial')])
+    bandejaPendientes.value =
+      pend.status === 'fulfilled' && Array.isArray(pend.value.data) ? pend.value.data : []
+    const historial = hist.status === 'fulfilled' && Array.isArray(hist.value.data) ? hist.value.data : []
+    historialFirmas.value = historial
+      .filter((t) => ['Aprobado', 'Rechazado'].includes(t.estado) && t.contrato_id)
+      .map((t) => ({
+        id: t._id,
+        _id: t.contrato_id?._id || t.contrato_id,
+        numeroContrato: t.contrato_id?.numero_contrato || '—',
+        contratista: t.contrato_id?.nombre_contratista || '—',
+        area: t.area_id?.nombre_dependencia || '—',
+        resultado: t.estado,
+        firmadoPor: t.usuario_id?.nombre_completo || '',
+        fecha: t.fecha_firma || t.updatedAt || null,
+      }))
+  } finally {
+    cargandoBandeja.value = false
+  }
+}
+
+const columnasHistorial = [
+  { name: 'contrato', label: 'Contrato', field: 'numeroContrato', align: 'left', sortable: true },
+  { name: 'contratista', label: 'Contratista', field: 'contratista', align: 'left', sortable: true },
+  { name: 'area', label: 'Dependencia', field: 'area', align: 'left', sortable: true },
+  { name: 'resultado', label: 'Resultado', field: 'resultado', align: 'center' },
+  { name: 'firmadoPor', label: 'Firmó', field: 'firmadoPor', align: 'left' },
+  {
+    name: 'fecha',
+    label: 'Fecha',
+    field: 'fecha',
+    align: 'left',
+    sortable: true,
+    format: (v) => (v ? new Date(v).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }) : '—'),
+  },
+  { name: 'acciones', label: '', align: 'center' },
+]
 
 const dialogoFirma = ref(false)
 const dialogoRechazo = ref(false)
@@ -868,7 +969,7 @@ const columnasBandeja = [
   },
   {
     name: 'dependencia',
-    label: 'Dependencia',
+    label: 'Dependencia que firma',
     field: (row) => row.dependencia || row.nombreDependencia || '—',
     align: 'left',
   },
@@ -993,6 +1094,7 @@ onMounted(() => {
     return
   }
   store.cargarSolicitudes()
+  cargarBandeja()
   if (solicitudActual.value?._id) {
     cargarBienes(solicitudActual.value._id)
     cargarFirmaLocal()
@@ -1138,6 +1240,7 @@ async function confirmarDictamenRechazo() {
     }
 
     dialogoRechazo.value = false
+    cargarBandeja()
     $q.notify({
       type: 'warning',
       icon: 'report_problem',
@@ -1215,6 +1318,7 @@ async function confirmarFirma() {
     firmaActual.value = dataUrl
     await store.cargarSolicitudes()
     await cargarBienes(contratoId)
+    cargarBandeja()
     dialogoFirma.value = false
     $q.notify({ type: 'positive', icon: 'verified', message: mensaje })
   } catch (e) {
