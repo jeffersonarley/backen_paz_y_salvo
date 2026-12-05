@@ -153,7 +153,9 @@
               :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
               outlined
               dense
-              :rules="[(val) => editando || !!val || 'El documento es obligatorio']"
+              :rules="reglasDocumento(() => !editando)"
+              maxlength="20"
+              hint="Cédula sin puntos (5 a 15 números o letras)"
             />
 
             <q-input
@@ -161,7 +163,8 @@
               label="Nombre Completo *"
               outlined
               dense
-              :rules="[(val) => !!val || 'El nombre es obligatorio']"
+              :rules="reglasNombre"
+              maxlength="100"
             />
 
             <!-- El número de contrato no se escribe aquí: el sistema lo asigna (consecutivo por vigencia)
@@ -231,11 +234,8 @@
               outlined
               dense
               type="email"
-              :rules="[
-                (val) => !!val || 'El correo es obligatorio',
-                (val) =>
-                  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val) || 'Ingrese un correo electrónico válido',
-              ]"
+              :rules="reglasCorreo"
+              maxlength="100"
             />
 
             <q-input
@@ -243,7 +243,10 @@
               :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
               outlined
               dense
-              :rules="[(val) => editando || !!val || 'El teléfono es obligatorio']"
+              :rules="reglasTelefono(() => !editando)"
+              type="tel"
+              maxlength="20"
+              hint="Celular o fijo de 10 dígitos (ej. 3001234567)"
             />
 
             <q-input
@@ -254,22 +257,8 @@
               dense
               hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
               @focus="avisarRequisitosPassword"
-              :rules="
-                editando
-                  ? [
-                      (val) => !val || val.length >= 8 || 'Mínimo 8 caracteres',
-                      (val) => !val || /[A-Z]/.test(val) || 'Debe incluir al menos una mayúscula',
-                      (val) => !val || /[a-z]/.test(val) || 'Debe incluir al menos una minúscula',
-                      (val) => !val || /[0-9]/.test(val) || 'Debe incluir al menos un número',
-                    ]
-                  : [
-                      (val) => !!val || 'La contraseña es obligatoria',
-                      (val) => (val && val.length >= 8) || 'Mínimo 8 caracteres',
-                      (val) => /[A-Z]/.test(val) || 'Debe incluir al menos una mayúscula',
-                      (val) => /[a-z]/.test(val) || 'Debe incluir al menos una minúscula',
-                      (val) => /[0-9]/.test(val) || 'Debe incluir al menos un número',
-                    ]
-              "
+              :rules="reglasPassword(() => !editando)"
+              autocomplete="new-password"
             >
               <template #append>
                 <q-icon
@@ -328,6 +317,13 @@ import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useSupervisoresStore } from '../stores/useSupervisoresStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
+import {
+  reglasDocumento,
+  reglasNombre,
+  reglasCorreo,
+  reglasTelefono,
+  reglasPassword,
+} from '../utils/validaciones.js'
 
 // Instancia de los Stores
 const store = useContratistasStore()

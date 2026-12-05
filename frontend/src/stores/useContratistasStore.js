@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '../services/api'
+import { limpiarDocumento, limpiarTelefono } from '../utils/validaciones.js'
 import { useAuthStore } from './authStore'
 
 // Solo el Supervisor y el Administrador pueden consultar la lista de contratistas
@@ -52,12 +53,10 @@ export const useContratistasStore = defineStore('contratistas', () => {
   async function agregar(nuevoContratista) {
     try {
       await api.post('/usuarios', {
-        nombre: nuevoContratista.nombre,
-        nombre_completo: nuevoContratista.nombre,
-        correo: nuevoContratista.correo,
-        correo_institucional: nuevoContratista.correo,
-        documento: nuevoContratista.documento,
-        telefono: nuevoContratista.telefono,
+        nombre_completo: nuevoContratista.nombre.trim().replace(/\s+/g, ' '),
+        correo_institucional: nuevoContratista.correo.trim().toLowerCase(),
+        documento: limpiarDocumento(nuevoContratista.documento),
+        telefono: limpiarTelefono(nuevoContratista.telefono),
         cargo: nuevoContratista.cargo || 'Contratista',
         password: nuevoContratista.password,
         rol: 'Contratista',
@@ -74,10 +73,10 @@ export const useContratistasStore = defineStore('contratistas', () => {
     const id = datos._id || datos.id
     if (!id) throw new Error('No se pudo identificar el contratista a actualizar.')
     await api.put(`/usuarios/${id}`, {
-      nombre_completo: datos.nombre,
-      documento: datos.documento,
-      correo_institucional: datos.correo,
-      telefono: datos.telefono,
+      nombre_completo: datos.nombre.trim().replace(/\s+/g, ' '),
+      documento: limpiarDocumento(datos.documento),
+      correo_institucional: datos.correo.trim().toLowerCase(),
+      telefono: limpiarTelefono(datos.telefono),
       // Solo si se escribió una nueva contraseña
       ...(datos.password ? { password: datos.password } : {}),
       cargo: datos.cargo,

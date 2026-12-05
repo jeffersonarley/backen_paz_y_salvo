@@ -108,7 +108,7 @@ describe('Jerarquía de usuarios (RF-009, RF-011)', () => {
 
   test('contraseña débil es rechazada (400)', async () => {
     const token = (await login(supervisor.correo_institucional)).body.token;
-    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Debil', correo_institucional: 'debil@empresa.edu', password: 'abc', rol: 'Contratista' });
+    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Usuario Debil', correo_institucional: 'debil@empresa.edu', password: 'abc', rol: 'Contratista' });
     expect(res.status).toBe(400);
   });
 });
@@ -1080,6 +1080,45 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
     await request(app).put(`/api/usuarios/${creado._id}`).set(auth(tokenS)).send({ supervisor_id: supEditable._id.toString() });
     expect(String((await Usuario.findById(creado._id)).supervisor_id)).toBe(String(supervisor._id));
   });
+
+  test('nombre, teléfono y correo se validan al crear (400) y se guardan normalizados', async () => {
+    const base = { correo_institucional: 'valida.datos@empresa.edu', password: PASS, rol: 'Contratista' };
+    const crear = (datos) => request(app).post('/api/usuarios').set(auth(tokenS)).send({ ...base, ...datos });
+
+    const telCorto = await crear({ nombre_completo: 'Valida Datos', telefono: '3245' });
+    expect(telCorto.status).toBe(400);
+    expect(telCorto.body.mensaje).toMatch(/teléfono/i);
+    expect((await crear({ nombre_completo: 'Valida', telefono: '3001234567' })).status).toBe(400);
+    expect((await crear({ nombre_completo: 'Valida D4tos', telefono: '3001234567' })).status).toBe(400);
+    expect(await Usuario.findOne({ correo_institucional: 'valida.datos@empresa.edu' })).toBeNull();
+
+    const ok = await crear({ nombre_completo: '  Valida   Datos ', telefono: '300 123-4567', correo_institucional: ' Valida.Datos@Empresa.edu ' });
+    expect(ok.status).toBe(201);
+    const creado = await Usuario.findOne({ correo_institucional: 'valida.datos@empresa.edu' });
+    expect(creado.nombre_completo).toBe('Valida Datos');
+    expect(creado.telefono).toBe('3001234567');
+  });
+
+  test('al editar se valida lo que cambia: un teléfono corto se rechaza sin modificar nada', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    // Dato antiguo inválido: no impide editar otros campos
+    const cont = await Usuario.create({ nombre_completo: 'Cont Antiguo PRUEBA', correo_institucional: 'cont.antiguo@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id, telefono: '3245' });
+
+    const otroCampo = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ telefono: '3245', cargo: 'Apoyo' });
+    expect(otroCampo.status).toBe(200);
+
+    const malo = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ telefono: '12345' });
+    expect(malo.status).toBe(400);
+    const malNombre = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ nombre_completo: 'Solo' });
+    expect(malNombre.status).toBe(400);
+    const guardado = await Usuario.findById(cont._id);
+    expect(guardado.telefono).toBe('3245');
+    expect(guardado.nombre_completo).toBe('Cont Antiguo PRUEBA');
+
+    const bien = await request(app).put(`/api/usuarios/${cont._id}`).set(auth(tokenA)).send({ telefono: '3009876543' });
+    expect(bien.status).toBe(200);
+    expect((await Usuario.findById(cont._id)).telefono).toBe('3009876543');
+  });
 });
 
 describe('Edición de correo y contraseña de un usuario', () => {
@@ -1146,7 +1185,7 @@ describe('Documento único e inicio de sesión por documento', () => {
   });
 
   test('no se puede repetir el documento al crear ni al editar (400)', async () => {
-    const repetido = await crear({ nombre_completo: 'Otro', correo_institucional: 'otro.doc@institucion.edu.co', documento: '1095777001' });
+    const repetido = await crear({ nombre_completo: 'Otro Usuario', correo_institucional: 'otro.doc@institucion.edu.co', documento: '1095777001' });
     expect(repetido.status).toBe(400);
     expect(repetido.body.mensaje).toMatch(/documento/i);
     expect(await Usuario.exists({ correo_institucional: 'otro.doc@institucion.edu.co' })).toBeNull();
@@ -1165,14 +1204,14 @@ describe('Documento único e inicio de sesión por documento', () => {
   });
 
   test('documento con formato inválido u objeto se rechaza (400)', async () => {
-    expect((await crear({ nombre_completo: 'Mal', correo_institucional: 'mal.doc@institucion.edu.co', documento: '12' })).status).toBe(400);
-    expect((await crear({ nombre_completo: 'Mal2', correo_institucional: 'mal2.doc@institucion.edu.co', documento: { $ne: null } })).status).toBe(400);
+    expect((await crear({ nombre_completo: 'Usuario Mal', correo_institucional: 'mal.doc@institucion.edu.co', documento: '12' })).status).toBe(400);
+    expect((await crear({ nombre_completo: 'Usuario Maldos', correo_institucional: 'mal2.doc@institucion.edu.co', documento: { $ne: null } })).status).toBe(400);
     expect((await request(app).post('/api/auth/login').send({ correo_institucional: { $ne: null }, password: PASS })).status).toBe(400);
   });
 
   test('varios usuarios sin documento no chocan entre sí, y quitarlo lo deja ausente', async () => {
-    expect((await crear({ nombre_completo: 'Sin Doc 1', correo_institucional: 'sin.doc1@institucion.edu.co' })).status).toBe(201);
-    expect((await crear({ nombre_completo: 'Sin Doc 2', correo_institucional: 'sin.doc2@institucion.edu.co' })).status).toBe(201);
+    expect((await crear({ nombre_completo: 'Sin Doc Uno', correo_institucional: 'sin.doc1@institucion.edu.co' })).status).toBe(201);
+    expect((await crear({ nombre_completo: 'Sin Doc Dos', correo_institucional: 'sin.doc2@institucion.edu.co' })).status).toBe(201);
     const u2 = await Usuario.findOne({ correo_institucional: 'sup.doc2@institucion.edu.co' });
     expect((await request(app).put(`/api/usuarios/${u2._id}`).set(auth(tokenA)).send({ documento: '' })).status).toBe(200);
     expect((await Usuario.findById(u2._id)).documento).toBeUndefined();

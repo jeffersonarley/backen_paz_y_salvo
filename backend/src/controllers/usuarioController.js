@@ -9,6 +9,7 @@ const { registrar } = require('../services/auditoriaService');
 const { ROLES_CREABLES_POR_ROL } = require('../middlewares/authMiddleware');
 const validarPassword = require('../utils/validarPassword');
 const { validarDocumento } = require('../utils/documento');
+const { validarNombre, validarTelefonoOpcional } = require('../utils/validarUsuario');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 
@@ -74,12 +75,16 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         throw new AppError('Faltan campos obligatorios: nombre_completo, correo_institucional, password, rol.', 400);
     }
 
+    const nombreValido = validarNombre(nombre_completo);
+    const correoNormalizado = String(correo_institucional).trim().toLowerCase();
+    const telefonoValido = validarTelefonoOpcional(telefono);
+
     const politica = validarPassword(password);
     if (!politica.valida) {
         throw new AppError(politica.mensaje, 400);
     }
 
-    const usuarioExistente = await Usuario.findOne({ correo_institucional });
+    const usuarioExistente = await Usuario.findOne({ correo_institucional: correoNormalizado });
     if (usuarioExistente) {
         throw new AppError('El correo institucional ya está registrado.', 400);
     }
@@ -114,14 +119,14 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
     }
 
     const nuevoUsuario = new Usuario({
-        nombre_completo,
-        correo_institucional,
+        nombre_completo: nombreValido,
+        correo_institucional: correoNormalizado,
         password_hash,
         rol,
         dependencia_id: dependencia_id || null,
         supervisor_id,
         apoyo_supervision_id: apoyo_supervision_id || null,
-        telefono,
+        telefono: telefonoValido,
         cargo,
         documento: documentoNormalizado
     });
@@ -304,8 +309,12 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         usuario.rol = rol;
     }
 
-    if (nombre_completo !== undefined) usuario.nombre_completo = nombre_completo;
-    if (telefono !== undefined) usuario.telefono = telefono;
+    if (nombre_completo !== undefined && nombre_completo !== usuario.nombre_completo) {
+        usuario.nombre_completo = validarNombre(nombre_completo);
+    }
+    if (telefono !== undefined && String(telefono ?? '').trim() !== String(usuario.telefono ?? '')) {
+        usuario.telefono = validarTelefonoOpcional(telefono);
+    }
     if (cargo !== undefined) usuario.cargo = cargo;
     let dependenciaALiberar = null;
     // Correo: formato válido y sin duplicados (antes el formulario lo mostraba editable pero se ignoraba)

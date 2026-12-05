@@ -45,7 +45,7 @@ describe('usuarioController.crearUsuario', () => {
   test('rechaza contraseñas que no cumplen la política', async () => {
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
-      reqDe(undefined, { nombre_completo: 'X', correo_institucional: 'x@x.co', password: 'corta', rol: 'Contratista' })
+      reqDe(undefined, { nombre_completo: 'Usuario Prueba', correo_institucional: 'x@x.co', password: 'corta', rol: 'Contratista' })
     );
     expect(error.statusCode).toBe(400);
   });
@@ -55,7 +55,7 @@ describe('usuarioController.crearUsuario', () => {
 
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
-      reqDe(undefined, { nombre_completo: 'X', correo_institucional: 'x@x.co', password: 'ClaveSegura123!', rol: 'Contratista' })
+      reqDe(undefined, { nombre_completo: 'Usuario Prueba', correo_institucional: 'x@x.co', password: 'ClaveSegura123!', rol: 'Contratista' })
     );
 
     expect(error.statusCode).toBe(400);
@@ -68,7 +68,7 @@ describe('usuarioController.crearUsuario', () => {
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
       reqDe(undefined, {
-        nombre_completo: 'X',
+        nombre_completo: 'Usuario Prueba',
         correo_institucional: 'x@x.co',
         password: 'ClaveSegura123!',
         rol: 'Supervisor',
@@ -85,7 +85,7 @@ describe('usuarioController.crearUsuario', () => {
     const save = jest.fn().mockResolvedValue(undefined);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'Contratista',
       save,
@@ -94,7 +94,7 @@ describe('usuarioController.crearUsuario', () => {
     const { res } = await ejecutar(
       controlador.crearUsuario,
       reqDe({ id: 'sup-1', rol: 'Supervisor' }, {
-        nombre_completo: 'Nuevo',
+        nombre_completo: 'Nuevo Usuario',
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'Contratista',
@@ -110,7 +110,7 @@ describe('usuarioController.crearUsuario', () => {
     Usuario.findOne.mockResolvedValue(null);
     const usuarioNuevo = {
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'ResponsableArea',
       save: jest.fn().mockResolvedValue(undefined),
@@ -122,7 +122,7 @@ describe('usuarioController.crearUsuario', () => {
     const { res } = await ejecutar(
       controlador.crearUsuario,
       reqDe(undefined, {
-        nombre_completo: 'Nuevo',
+        nombre_completo: 'Nuevo Usuario',
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'ResponsableArea',
@@ -140,7 +140,7 @@ describe('usuarioController.crearUsuario', () => {
     Usuario.findOne.mockResolvedValue(null);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'ResponsableArea',
       save: jest.fn().mockResolvedValue(undefined),
@@ -150,7 +150,7 @@ describe('usuarioController.crearUsuario', () => {
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
       reqDe(undefined, {
-        nombre_completo: 'Nuevo',
+        nombre_completo: 'Nuevo Usuario',
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'ResponsableArea',

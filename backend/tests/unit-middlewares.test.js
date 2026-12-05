@@ -170,7 +170,7 @@ describe('casos de borde de usuarioController', () => {
     Usuario.findOne.mockResolvedValue(null);
     const usuarioNuevo = {
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'ResponsableArea',
       save: jest.fn().mockResolvedValue(undefined),
@@ -189,7 +189,7 @@ describe('casos de borde de usuarioController', () => {
       {
         usuario: { id: 'admin-1', rol: 'Administrador' },
         body: {
-          nombre_completo: 'Nuevo',
+          nombre_completo: 'Nuevo Usuario',
           correo_institucional: 'nuevo@x.co',
           password: 'ClaveSegura123!',
           rol: 'ResponsableArea',

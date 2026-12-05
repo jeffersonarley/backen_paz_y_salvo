@@ -101,7 +101,7 @@
 
     <!-- Diálogo Formulario Creación / Edición -->
     <q-dialog v-model="dialogo" persistent>
-      <q-card style="min-width: 500px; max-width: 90vw">
+      <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-center justify-between">
           <div class="text-h6 text-primary text-weight-bold">
             {{ editando ? 'Editar Usuario' : 'Nuevo Usuario' }}
@@ -115,12 +115,12 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="usuario.documento"
-              label="Documento de Identidad *"
+              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
               outlined
               dense
-              :disable="editando && !!rows[indiceEditar]?.documento"
-              :hint="editando && !rows[indiceEditar]?.documento ? 'Este usuario no tiene documento: puede registrarlo' : ''"
-              :rules="[(val) => editando || !!val || 'El documento es obligatorio']"
+              maxlength="20"
+              hint="Cédula sin puntos (5 a 15 números o letras)"
+              :rules="reglasDocumento(() => !editando)"
             />
 
             <q-input
@@ -128,7 +128,8 @@
               label="Nombre Completo *"
               outlined
               dense
-              :rules="[(val) => !!val || 'El nombre es obligatorio']"
+              maxlength="100"
+              :rules="reglasNombre"
             />
 
             <q-input
@@ -137,21 +138,35 @@
               outlined
               dense
               type="email"
-              :rules="[
-                (val) => !!val || 'El correo es obligatorio',
-                (val) =>
-                  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val) || 'Ingrese un correo electrónico válido',
-              ]"
+              maxlength="100"
+              :rules="reglasCorreo"
             />
 
-            <q-input v-model="usuario.telefono" label="Teléfono" outlined dense />
+            <q-input
+              v-model="usuario.telefono"
+              :label="editando ? 'Teléfono' : 'Teléfono *'"
+              outlined
+              dense
+              type="tel"
+              maxlength="20"
+              hint="Celular o fijo de 10 dígitos (ej. 3001234567)"
+              :rules="reglasTelefono(() => !editando)"
+            />
 
+            <!-- El Administrador solo puede crear supervisores o pasar una cuenta a Supervisor
+                 (los contratistas y responsables de área los registra cada supervisor) -->
             <q-select
               v-model="usuario.rol"
-              :options="roles"
+              :options="opcionesRol"
               label="Rol de Usuario *"
               outlined
               dense
+              :readonly="!editando"
+              :hint="
+                editando
+                  ? 'Solo se puede cambiar a Supervisor'
+                  : 'Los contratistas y responsables de área los registra cada supervisor'
+              "
               :rules="[(val) => !!val || 'Debe seleccionar un rol']"
             />
 
@@ -161,24 +176,10 @@
               :type="mostrarPassword ? 'text' : 'password'"
               outlined
               dense
+              autocomplete="new-password"
               hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
               @focus="avisarRequisitosPassword"
-              :rules="
-                editando
-                  ? [
-                      (val) => !val || val.length >= 8 || 'Mínimo 8 caracteres',
-                      (val) => !val || /[A-Z]/.test(val) || 'Debe incluir al menos una mayúscula',
-                      (val) => !val || /[a-z]/.test(val) || 'Debe incluir al menos una minúscula',
-                      (val) => !val || /[0-9]/.test(val) || 'Debe incluir al menos un número',
-                    ]
-                  : [
-                      (val) => !!val || 'La contraseña es obligatoria',
-                      (val) => (val && val.length >= 8) || 'Mínimo 8 caracteres',
-                      (val) => /[A-Z]/.test(val) || 'Debe incluir al menos una mayúscula',
-                      (val) => /[a-z]/.test(val) || 'Debe incluir al menos una minúscula',
-                      (val) => /[0-9]/.test(val) || 'Debe incluir al menos un número',
-                    ]
-              "
+              :rules="reglasPassword(() => !editando)"
             >
               <template #append>
                 <q-icon
@@ -253,6 +254,15 @@
 import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import api from '../services/api'
+import {
+  reglasDocumento,
+  reglasNombre,
+  reglasCorreo,
+  reglasTelefono,
+  reglasPassword,
+  limpiarDocumento,
+  limpiarTelefono,
+} from '../utils/validaciones.js'
 
 const $q = useQuasar()
 
@@ -320,7 +330,12 @@ const cargando = ref(false)
 const guardando = ref(false)
 const errorFormulario = ref('')
 
-const roles = ['Administrador', 'Supervisor', 'Responsable de Área', 'Contratista']
+// Lo que el servidor permite al Administrador (ROLES_CREABLES_POR_ROL): crear o pasar a Supervisor
+const opcionesRol = computed(() => {
+  if (!editando.value) return ['Supervisor']
+  const actual = rows.value[indiceEditar.value]?.rol
+  return [...new Set([actual, 'Supervisor'].filter(Boolean))]
+})
 
 const usuario = ref({
   documento: '',
@@ -467,13 +482,13 @@ async function guardarUsuario() {
     if (editando.value) {
       const uEditado = rows.value[indiceEditar.value]
       if (uEditado?.id) {
+        const rolCambio = usuario.value.rol !== uEditado.rol
         await api.patch(`/usuarios/${uEditado.id}`, {
-          nombre_completo: usuario.value.nombre,
-          ...(String(usuario.value.documento || '').trim()
-            ? { documento: String(usuario.value.documento).trim() }
-            : {}),
-          telefono: usuario.value.telefono,
-          rol: rolBackend,
+          nombre_completo: usuario.value.nombre.trim().replace(/\s+/g, ' '),
+          correo_institucional: usuario.value.correo.trim().toLowerCase(),
+          documento: limpiarDocumento(usuario.value.documento),
+          telefono: limpiarTelefono(usuario.value.telefono),
+          ...(rolCambio ? { rol: rolBackend } : {}),
           ...(usuario.value.password ? { password: usuario.value.password } : {}),
         })
       }
@@ -484,12 +499,10 @@ async function guardarUsuario() {
     } else {
       // Guardar en MongoDB Atlas
       await api.post('/usuarios', {
-        nombre: usuario.value.nombre,
-        nombre_completo: usuario.value.nombre,
-        correo: usuario.value.correo,
-        correo_institucional: usuario.value.correo,
-        documento: usuario.value.documento,
-        telefono: usuario.value.telefono,
+        nombre_completo: usuario.value.nombre.trim().replace(/\s+/g, ' '),
+        correo_institucional: usuario.value.correo.trim().toLowerCase(),
+        documento: limpiarDocumento(usuario.value.documento),
+        telefono: limpiarTelefono(usuario.value.telefono),
         rol: rolBackend,
         password: usuario.value.password,
       })
@@ -520,6 +533,7 @@ async function guardarUsuario() {
 
 function nuevoUsuario() {
   limpiarFormulario()
+  usuario.value.rol = 'Supervisor'
   dialogo.value = true
 }
 

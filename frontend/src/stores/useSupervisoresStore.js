@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '../services/api'
+import { limpiarDocumento, limpiarTelefono } from '../utils/validaciones.js'
 
 export const useSupervisoresStore = defineStore('supervisores', () => {
   const supervisores = ref([])
@@ -46,12 +47,10 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
   async function agregar(nuevo) {
     try {
       await api.post('/usuarios', {
-        nombre: nuevo.nombre,
-        nombre_completo: nuevo.nombre,
-        correo: nuevo.correo,
-        correo_institucional: nuevo.correo,
-        documento: nuevo.documento,
-        telefono: nuevo.telefono,
+        nombre_completo: nuevo.nombre.trim().replace(/\s+/g, ' '),
+        correo_institucional: nuevo.correo.trim().toLowerCase(),
+        documento: limpiarDocumento(nuevo.documento),
+        telefono: limpiarTelefono(nuevo.telefono),
         cargo: nuevo.cargo || 'Supervisor de Contratos',
         dependencia_id: nuevo.dependencia_id || null,
         apoyo_supervision_id: nuevo.apoyo_supervision_id || null,
@@ -70,10 +69,10 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
     const id = datos._id || datos.id
     if (!id) throw new Error('No se pudo identificar el supervisor a actualizar.')
     await api.put(`/usuarios/${id}`, {
-      nombre_completo: datos.nombre,
-      documento: datos.documento,
-      correo_institucional: datos.correo,
-      telefono: datos.telefono,
+      nombre_completo: datos.nombre.trim().replace(/\s+/g, ' '),
+      documento: limpiarDocumento(datos.documento),
+      correo_institucional: datos.correo.trim().toLowerCase(),
+      telefono: limpiarTelefono(datos.telefono),
       // Solo si se escribió una nueva contraseña
       ...(datos.password ? { password: datos.password } : {}),
       cargo: datos.cargo,
