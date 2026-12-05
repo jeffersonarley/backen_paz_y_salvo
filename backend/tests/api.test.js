@@ -571,11 +571,27 @@ describe('Filtrado por rol y cadena de firmas', () => {
     expect(res.body[0].numero_contrato).toBe('CT-ROL-2');
   });
 
+  test('un borrador solo lo ve su contratista; al enviarlo lo ven el admin y el supervisor', async () => {
+    const antes = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenA}`);
+    expect(antes.status).toBe(200);
+    expect(antes.body.map(c => c.numero_contrato)).not.toContain('CT-ROL-2');
+    expect(antes.body.some(c => c.estado === 'Borrador')).toBe(false);
+    const detalle = await request(app).get(`/api/contratos/${idAjeno}`).set('Authorization', `Bearer ${tokenA}`);
+    expect(detalle.status).toBe(403);
+    expect(detalle.body.mensaje).toMatch(/borrador/i);
+    const supAntes = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenS}`);
+    expect(supAntes.body.some(c => c.estado === 'Borrador')).toBe(false);
+
+    expect((await enviarConCertificado(idAjeno, tokenAjeno)).status).toBe(200);
+    const despues = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenA}`);
+    expect(despues.body.map(c => c.numero_contrato)).toContain('CT-ROL-2');
+    expect((await request(app).get(`/api/contratos/${idAjeno}`).set('Authorization', `Bearer ${tokenA}`)).status).toBe(200);
+  });
+
   test('admin y supervisor conservan su visibilidad global/asignada', async () => {
     const admin = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenA}`);
     expect(admin.status).toBe(200);
     const numerosAdmin = admin.body.map(c => c.numero_contrato);
-    expect(numerosAdmin).toContain('CT-ROL-1');
     expect(numerosAdmin).toContain('CT-ROL-2');
 
     const sup = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenS}`);

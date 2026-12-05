@@ -329,6 +329,11 @@ exports.listarContratos = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado.', 403);
     }
 
+    // Un borrador solo lo ve su contratista: los demás roles lo ven cuando él lo envía
+    if (rol !== 'Contratista') {
+        filtro = { $and: [filtro, { estado: { $ne: 'Borrador' } }] };
+    }
+
     const contratos = await Contrato.find(filtro)
         .select('-firma_contratista -firma_supervisor')
         .populate('dependencia', 'nombre_dependencia')
@@ -360,6 +365,9 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
 
     if (rol === 'Contratista' && String(contrato.usuario?._id || contrato.usuario) !== String(usuarioId)) {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+    }
+    if (rol !== 'Contratista' && contrato.estado === 'Borrador') {
+        throw new AppError('La solicitud está en borrador: solo el contratista puede verla hasta que la envíe.', 403);
     }
 
     if (rol === 'Supervisor' && String(contrato.supervisor?._id || contrato.supervisor) !== String(usuarioId)) {
