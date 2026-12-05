@@ -1259,6 +1259,11 @@ async function confirmarDictamenRechazo() {
 }
 
 function solicitarConfirmacionFirma() {
+  // Se avisa antes de pedir la confirmación si aún no hay firma en el recuadro
+  if (!canvasRef.value?.exportarBase64()) {
+    $q.notify({ type: 'warning', message: 'Debe dibujar, cargar o pegar una firma antes de estampar.' })
+    return
+  }
   $q.dialog({
     title: 'Confirmación de Firma (GCCON-F-088)',
     message: esContratista.value

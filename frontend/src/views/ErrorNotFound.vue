@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="fullscreen bg-grey-2 text-center q-pa-md flex flex-center">
     <div>
       <div class="text-primary" style="font-size: 26vh; line-height: 1">404</div>

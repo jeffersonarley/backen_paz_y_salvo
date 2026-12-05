@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <q-card
     class="dashboard-card bg-white"
     :class="{ 'dashboard-card--link': !!to }"

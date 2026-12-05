@@ -57,11 +57,15 @@
       :pagination="{ rowsPerPage: 25 }"
       no-data-label="No hay supervisores registrados"
       no-results-label="No se encontraron coincidencias"
+      wrap-cells
     >
       <template #body-cell-nombre="props">
         <q-td :props="props">
           <div class="text-weight-medium">{{ props.row.nombre }}</div>
           <div class="text-caption text-grey-7">{{ props.row.correo }}</div>
+          <div v-if="props.row.documento" class="text-caption text-grey-7">
+            Documento: {{ props.row.documento }}
+          </div>
         </q-td>
       </template>
 
@@ -71,7 +75,7 @@
             v-if="props.row.dependencia"
             color="blue-1"
             text-color="primary"
-            class="text-weight-bold q-pa-xs"
+            class="text-weight-bold q-pa-xs badge-ajustable"
           >
             <q-icon name="apartment" class="q-mr-xs" />
             {{ props.row.dependencia }}
@@ -86,7 +90,7 @@
             v-if="props.row.apoyo_supervision"
             color="indigo-1"
             text-color="indigo-9"
-            class="q-pa-xs text-weight-bold"
+            class="q-pa-xs text-weight-bold badge-ajustable"
           >
             <q-icon name="support_agent" class="q-mr-xs" />
             {{ props.row.apoyo_supervision }}
@@ -104,7 +108,7 @@
       </template>
 
       <template #body-cell-acciones="props">
-        <q-td :props="props">
+        <q-td :props="props" style="white-space: nowrap">
           <q-btn flat round dense color="primary" icon="edit" @click="editarSupervisor(props.row)">
             <q-tooltip>Editar Supervisor</q-tooltip>
           </q-btn>
@@ -425,13 +429,6 @@ function avisarRequisitosPassword() {
 
 const columns = [
   {
-    name: 'documento',
-    label: 'Documento',
-    field: 'documento',
-    align: 'left',
-    sortable: true,
-  },
-  {
     name: 'nombre',
     label: 'Nombre',
     field: 'nombre',
@@ -643,3 +640,10 @@ function limpiarFormulario() {
   mostrarPassword.value = false
 }
 </script>
+
+<style scoped>
+.badge-ajustable {
+  white-space: normal;
+  text-align: left;
+}
+</style>

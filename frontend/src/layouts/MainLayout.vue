@@ -12,7 +12,7 @@
           @click="leftDrawerOpen = !leftDrawerOpen"
         />
 
-        <q-avatar class="q-ml-md">
+        <q-avatar class="q-ml-sm">
           <img class="header-logo" src="../images/logo-sena.png" alt="Logo SENA" />
         </q-avatar>
 
@@ -57,7 +57,7 @@
               icon="person"
               class="q-mr-sm"
             />
-            <span class="text-weight-medium text-body2 q-mr-xs ellipsis" style="max-width: 190px">
+            <span class="text-weight-medium text-body2 q-mr-xs ellipsis gt-xs" style="max-width: 190px">
               {{ textoUsuarioHeader }}
             </span>
             <q-icon name="arrow_drop_down" size="22px" />
@@ -185,7 +185,8 @@ const normalizarRol = (valor) => {
 }
 
 const $q = useQuasar()
-const leftDrawerOpen = ref(true)
+// En pantallas pequeñas el menú empieza cerrado (antes se abría encima del contenido al entrar)
+const leftDrawerOpen = ref($q.screen.gt.sm)
 const router = useRouter()
 const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
@@ -368,7 +369,7 @@ function cerrarSesion() {
 }
 
 function cerrarDrawerEnMovil() {
-  if ($q.screen.xs) {
+  if ($q.screen.lt.md) {
     leftDrawerOpen.value = false
   }
 }

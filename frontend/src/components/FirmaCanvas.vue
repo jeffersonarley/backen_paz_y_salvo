@@ -681,7 +681,8 @@ function exportarBase64() {
     return exportCanvas.toDataURL('image/png')
   }
 
-  if (canvasRef.value) {
+  // Sin trazo dibujado ni imagen cargada no hay firma que exportar.
+  if (canvasRef.value && tieneTrazo.value) {
     return canvasRef.value.toDataURL('image/png')
   }
 

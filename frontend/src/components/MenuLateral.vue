@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <q-dialog
     :model-value="modelValue"
     @update:model-value="$emit('update:modelValue', $event)"

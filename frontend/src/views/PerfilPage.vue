@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <q-page class="q-pa-lg">
     <div class="text-h4 text-primary text-weight-bold">Mi perfil</div>
     <div class="text-subtitle2 text-grey-7 q-mb-lg">Sus datos en el sistema y el cambio de contraseña</div>

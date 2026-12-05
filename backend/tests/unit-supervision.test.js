@@ -240,7 +240,7 @@ describe('supervisionController.evaluarContrato - rechazo', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(res.cuerpo.mensaje).toMatch(/rechazado exitosamente/i);
+    expect(res.cuerpo.mensaje).toMatch(/devuelta al contratista/i);
     expect(Contrato.findOneAndUpdate).toHaveBeenCalledWith(
       { _id: ID_CONTRATO, estado: { $in: ['EnProceso', 'Pendiente de Firmas'] } },
       expect.objectContaining({ $set: { estado: 'Borrador', observaciones_supervisor: 'Falta la certificación' } }),

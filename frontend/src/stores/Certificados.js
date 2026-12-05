@@ -1,4 +1,4 @@
-﻿import { defineStore } from 'pinia'
+import { defineStore } from 'pinia'
 
 const certificadosIniciales = JSON.parse(localStorage.getItem('gccon_certificados')) || [];
 

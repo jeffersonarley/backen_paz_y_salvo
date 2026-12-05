@@ -119,7 +119,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         });
 
         return res.status(200).json({
-            mensaje: 'Contrato rechazado exitosamente. Retornado a estado Borrador para corrección.',
+            mensaje: 'Solicitud devuelta al contratista para corrección.',
             contrato: actualizado
         });
     }

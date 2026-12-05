@@ -77,8 +77,18 @@ export const useDependenciasStore = defineStore('dependencias', () => {
     }
   }
 
-  async function editar(indice, datosActualizados) {
-    if (indice !== -1 && indice < dependencias.value.length) {
+  async function editar(indiceOId, datosActualizados) {
+    // La vista envía el id real de la base de datos; se acepta también la posición en la lista
+    let indice = -1
+    if (typeof indiceOId === 'number') {
+      indice = indiceOId
+    } else if (indiceOId) {
+      const id = String(indiceOId)
+      indice = dependencias.value.findIndex(
+        (item) => String(item._idReal || item._id || item.id) === id,
+      )
+    }
+    if (indice > -1 && indice < dependencias.value.length) {
       const actual = dependencias.value[indice]
       dependencias.value[indice] = { ...actual, ...datosActualizados }
 

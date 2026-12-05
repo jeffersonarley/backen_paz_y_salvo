@@ -1,4 +1,4 @@
-﻿import { boot } from 'quasar/wrappers'
+import { boot } from 'quasar/wrappers'
 import axios from 'axios'
 
 // En Quasar con Vite se usa import.meta.env en lugar de process.env

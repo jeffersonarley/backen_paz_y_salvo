@@ -2,7 +2,7 @@
   <!-- Configuración de la plantilla (dependencias que firman) y firmantes de un contrato.
        Se usa en la página Plantillas y desde el certificado GCCON-F-088. -->
   <q-dialog :model-value="modelValue" persistent @update:model-value="emit('update:modelValue', $event)">
-    <q-card style="width: 950px; max-width: 95vw">
+    <q-card style="width: 1200px; max-width: 95vw">
       <q-card-section class="row items-center justify-between">
         <div>
           <div class="text-h6 text-primary text-weight-bold">

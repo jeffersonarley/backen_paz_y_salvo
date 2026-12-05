@@ -191,6 +191,7 @@
               map-options
               @filter="filtrarNombresDependencias"
               @update:model-value="onSeleccionarNombreDependencia"
+              @input-value="onEscribirNombreDependencia"
               :rules="[(val) => !!val || 'El nombre es obligatorio']"
               hint="Elija un área estándar (ej. Coordinación Académica, TIC, Almacén) o escriba un nombre personalizado"
             >
@@ -437,6 +438,12 @@ function filtrarNombresDependencias(val, update) {
   })
 }
 
+// Con use-input + fill-input el texto escrito solo se confirmaba al pulsar Enter: si se
+// escribía un nombre y se guardaba directamente, se perdía. Se toma el texto al escribirlo.
+function onEscribirNombreDependencia(texto) {
+  dependencia.value.nombre = typeof texto === 'string' ? texto : ''
+}
+
 function onSeleccionarNombreDependencia(val) {
   if (!val) return
   const nombreTexto = typeof val === 'object' ? val.nombre : val
@@ -623,11 +630,8 @@ function nuevaDependencia() {
   const siguienteNum = (store.dependencias.length + 1).toString().padStart(2, '0')
   dependencia.value.codigo = `DEP-${siguienteNum}`
 
-  if (nombresDependenciasSugeridas.length > 0) {
-    const primeraSugerencia = nombresDependenciasSugeridas[0]
-    dependencia.value.nombre = primeraSugerencia.nombre
-    onSeleccionarNombreDependencia(primeraSugerencia.nombre)
-  }
+  // El nombre empieza vacío: antes se proponía la primera sugerencia, que suele existir ya
+  dependencia.value.nombre = ''
   dialogo.value = true
 }
 

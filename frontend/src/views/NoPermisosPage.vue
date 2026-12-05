@@ -1,5 +1,6 @@
-﻿<template>
-  <q-page class="q-pa-lg">
+<template>
+  <!-- Ruta sin layout: un q-page fuera de q-layout no se dibuja (la vista quedaba en blanco) -->
+  <div class="fullscreen bg-grey-2 q-pa-lg flex flex-center">
     <EstadoPantalla
       titulo="No tiene permisos para acceder a esta sección"
       mensaje="Si considera que es un error, contacte al administrador"
@@ -7,7 +8,7 @@
       boton="Volver al inicio"
       :boton-accion="volver"
     />
-  </q-page>
+  </div>
 </template>
 
 <script setup>

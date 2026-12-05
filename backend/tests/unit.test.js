@@ -23,6 +23,45 @@ describe('decodificarFirma', () => {
     const grande = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(600 * 1024)]);
     expect(() => decodificarFirma(grande.toString('base64'))).toThrow();
   });
+
+  // PNG RGBA 8 bits construido a mano (el CRC no se valida al analizar)
+  const crearPng = (ancho, alto, pixel, filtro = 0) => {
+    const zlib = require('zlib');
+    const filas = [];
+    for (let y = 0; y < alto; y++) {
+      const linea = Buffer.alloc(1 + ancho * 4);
+      linea[0] = filtro;
+      for (let x = 0; x < ancho; x++) {
+        const rgba = pixel(x, y);
+        if (filtro === 1) {
+          const prev = x > 0 ? pixel(x - 1, y) : [0, 0, 0, 0];
+          rgba.forEach((v, i) => { linea[1 + x * 4 + i] = (v - prev[i]) & 0xff; });
+        } else {
+          rgba.forEach((v, i) => { linea[1 + x * 4 + i] = v; });
+        }
+      }
+      filas.push(linea);
+    }
+    const chunk = (tipo, datos) => {
+      const largo = Buffer.alloc(4); largo.writeUInt32BE(datos.length);
+      return Buffer.concat([largo, Buffer.from(tipo, 'ascii'), datos, Buffer.alloc(4)]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(ancho, 0); ihdr.writeUInt32BE(alto, 4); ihdr[8] = 8; ihdr[9] = 6;
+    return Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(filas))), chunk('IEND', Buffer.alloc(0))
+    ]).toString('base64');
+  };
+  test('rechaza un lienzo de firma en blanco (todo transparente)', () => {
+    expect(() => decodificarFirma(crearPng(60, 22, () => [0, 0, 0, 0]))).toThrow(/en blanco/);
+    expect(() => decodificarFirma(crearPng(60, 22, () => [0, 0, 0, 0], 1))).toThrow(/en blanco/);
+  });
+  test('acepta un lienzo con al menos un trazo visible', () => {
+    const conTrazo = (x, y) => (x === 30 && y === 10 ? [29, 29, 29, 255] : [0, 0, 0, 0]);
+    expect(decodificarFirma(crearPng(60, 22, conTrazo)).length).toBeGreaterThan(20);
+    expect(decodificarFirma(crearPng(60, 22, conTrazo, 1)).length).toBeGreaterThan(20);
+  });
 });
 
 describe('hash de verificación (HMAC)', () => {
