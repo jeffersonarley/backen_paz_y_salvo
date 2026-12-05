@@ -523,6 +523,16 @@ const responsableDependenciaActual = computed(() => {
 })
 
 onMounted(async () => {
+  // El teléfono no viene en la sesión: se toma de la cuenta del contratista si la tiene
+  if (!form.value.telefono && auth.usuario?.id) {
+    api
+      .get(`/usuarios/${auth.usuario.id}`)
+      .then(({ data }) => {
+        const tel = (data?.usuario || data)?.telefono
+        if (tel && !form.value.telefono) form.value.telefono = tel
+      })
+      .catch(() => {})
+  }
   if (!form.value.contratista && auth.usuario?.nombre) {
     form.value.contratista = auth.usuario.nombre
   }
@@ -566,6 +576,19 @@ async function guardarSolicitud() {
   }
   if (!form.value.dependencia) {
     Notify.create({ type: 'warning', message: 'Seleccione la dependencia.' })
+    return
+  }
+  // Si dejó un bien escrito sin pulsar "Agregar bien", se agrega al registrar (antes se perdía
+  // y se respondía "Agregue al menos un bien" aunque los campos estuvieran diligenciados)
+  const descPendiente = (bienNuevo.value.descripcion || '').trim()
+  const codPendiente = (bienNuevo.value.codigo_inventario || '').trim()
+  if (descPendiente && codPendiente) {
+    agregarBien()
+  } else if (descPendiente || codPendiente) {
+    Notify.create({
+      type: 'warning',
+      message: 'Complete la descripción y el código del bien que está escribiendo, o bórrelos.',
+    })
     return
   }
   if (!form.value.bienes.length) {

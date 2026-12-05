@@ -17,7 +17,7 @@
           <span v-else class="text-weight-bold text-primary"
             >Firmas de las dependencias a su cargo</span
           >
-          {{ solicitudActual ? ` | Solicitud: ${codigoSolicitud}` : '' }}
+          {{ solicitudActual ? ` | Solicitud: ${etiquetaSolicitud}` : '' }}
         </div>
       </div>
 
@@ -1004,6 +1004,13 @@ const columnasBienes = [
 
 // Obtener el código enviado por query params: /app/firmas?codigo=SOL-2026-001
 const codigoSolicitud = computed(() => route.query.codigo)
+// En el encabezado se muestra el número de la solicitud y del contrato, no el id interno de la base
+const etiquetaSolicitud = computed(() => {
+  const s = solicitudActual.value
+  if (!s) return ''
+  const partes = [s.numeroSolicitud, s.numeroContrato].filter(Boolean)
+  return partes.length ? partes.join(' · ') : codigoSolicitud.value
+})
 
 // Buscar la solicitud en el store comprobando múltiples nombres de propiedad
 // El código puede ser el _id, el número de contrato o el número de solicitud

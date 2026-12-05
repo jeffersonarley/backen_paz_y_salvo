@@ -426,3 +426,24 @@ describe('casos de borde de supervisionController', () => {
     expect(error.message).toMatch(/cambió de estado/i);
   });
 });
+
+describe('rateLimiter: clave del límite global', () => {
+  const jwt = require('jsonwebtoken');
+  const { claveUsuarioOIp } = require('../src/middlewares/rateLimiter');
+
+  test('con token válido limita por usuario (no por la IP compartida)', () => {
+    const token = jwt.sign({ id: 'u-123', rol: 'Supervisor' }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+    const a = claveUsuarioOIp({ headers: { authorization: `Bearer ${token}` }, ip: '200.1.1.1' });
+    const b = claveUsuarioOIp({ headers: { authorization: `Bearer ${token}` }, ip: '10.0.0.9' });
+    expect(a).toBe('usuario:u-123');
+    expect(b).toBe('usuario:u-123');
+  });
+
+  test('sin token, con token inválido o firmado con otra clave, limita por IP', () => {
+    const ajeno = jwt.sign({ id: 'u-999' }, 'otra_clave_que_no_es_la_del_servidor_123456', { algorithm: 'HS256' });
+    const sinToken = claveUsuarioOIp({ headers: {}, ip: '200.1.1.1' });
+    expect(sinToken).not.toMatch(/^usuario:/);
+    expect(claveUsuarioOIp({ headers: { authorization: 'Bearer basura' }, ip: '200.1.1.1' })).toBe(sinToken);
+    expect(claveUsuarioOIp({ headers: { authorization: `Bearer ${ajeno}` }, ip: '200.1.1.1' })).toBe(sinToken);
+  });
+});

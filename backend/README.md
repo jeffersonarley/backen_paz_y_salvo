@@ -99,7 +99,7 @@ FRONTEND_URL=       # URL del frontend (enlaces de los correos y de recuperació
 APP_URL=            # URL pública (QR de verificación del PDF)
 CORS_ORIGIN=        # lista blanca de orígenes (separada por comas)
 RATE_LIMIT_MAX=10   # peticiones por ventana de 3 min en el login
-API_RATE_LIMIT_MAX= # límite global por IP en /api (ventana de 15 min)
+API_RATE_LIMIT_MAX= # límite global en /api por usuario (sin sesión, por IP); ventana de 15 min, 600 por defecto
 HORARIO_OFICINA=    # "off" desactiva el horario de envío (8:00–18:00 L–V); en NODE_ENV=test está desactivado salvo "on"
 TRUST_PROXY=        # saltos de proxy de confianza (Vercel)
 ENABLE_DOCS=        # "true" habilita /api-docs en producción
@@ -302,8 +302,9 @@ devolver una solicitud a `Borrador` con observaciones.
 
 ## 6. Seguridad y robustez
 
-- **Rate limiting** (`express-rate-limit`): límite global por IP en toda `/api`
-  (`API_RATE_LIMIT_MAX` por ventana de 15 min) + límite estricto en `/api/auth/login` y
+- **Rate limiting** (`express-rate-limit`): límite global en toda `/api` por usuario autenticado
+  (token válido) o, sin sesión, por IP (`API_RATE_LIMIT_MAX`, 600 por ventana de 15 min por defecto;
+  así los usuarios de una sede que comparten IP pública no se bloquean entre sí) + límite estricto en `/api/auth/login` y
   `/api/auth/recuperar` contra fuerza bruta (`RATE_LIMIT_MAX` por ventana de 3 min), con cabeceras `RateLimit-*`.
 - **Helmet**: cabeceras HTTP de seguridad en toda la API (CSP, HSTS con `preload`,
   `Referrer-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options`).

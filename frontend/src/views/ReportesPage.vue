@@ -412,10 +412,9 @@ const tarjetas = computed(() => {
     .filter((d) => Number.isFinite(d) && d >= 0)
   const promedio = dias.length ? Math.round(dias.reduce((a, b) => a + b, 0) / dias.length) : null
   const enTramite = contar(EN_TRAMITE)
-  const borradores = contar(['Borrador'])
   const rechazadas = contar(['Rechazado'])
   return [
-    { titulo: 'Solicitudes', valor: total, detalle: `${borradores} en borrador`, icono: 'assignment', color: 'primary' },
+    { titulo: 'Solicitudes', valor: total, detalle: 'Enviadas por los contratistas', icono: 'assignment', color: 'primary' },
     { titulo: 'En trámite', valor: enTramite, detalle: `${pct(enTramite, total)}% del total`, icono: 'pending_actions', color: 'warning' },
     { titulo: 'Rechazadas por un área', valor: rechazadas, detalle: `${pct(rechazadas, total)}% del total`, icono: 'block', color: 'negative' },
     { titulo: 'Paz y salvo emitidos', valor: emitidas.length, detalle: `${pct(emitidas.length, total)}% del total`, icono: 'verified', color: 'positive' },
@@ -461,10 +460,10 @@ const maxPendientes = computed(() => Math.max(1, ...pendientesPorArea.value.map(
 const porSupervisor = computed(() => {
   const mapa = new Map()
   enPeriodo.value.forEach((s) => {
-    const fila = mapa.get(s.supervisor) || { nombre: s.supervisor, total: 0, borrador: 0, tramite: 0, rechazadas: 0, emitidas: 0 }
+    // Los borradores solo los ve su contratista (el servidor no los envía): no hay columna para ellos
+    const fila = mapa.get(s.supervisor) || { nombre: s.supervisor, total: 0, tramite: 0, rechazadas: 0, emitidas: 0 }
     fila.total++
-    if (s.estado === 'Borrador') fila.borrador++
-    else if (EN_TRAMITE.includes(s.estado)) fila.tramite++
+    if (EN_TRAMITE.includes(s.estado)) fila.tramite++
     else if (s.estado === 'Rechazado') fila.rechazadas++
     else if (s.estado === 'Finalizado') fila.emitidas++
     mapa.set(s.supervisor, fila)
@@ -475,7 +474,6 @@ const porSupervisor = computed(() => {
 const columnasSupervisor = [
   { name: 'nombre', label: 'Supervisor', field: 'nombre', align: 'left', sortable: true },
   { name: 'total', label: 'Total', field: 'total', align: 'center', sortable: true },
-  { name: 'borrador', label: 'Borrador', field: 'borrador', align: 'center', sortable: true },
   { name: 'tramite', label: 'En trámite', field: 'tramite', align: 'center', sortable: true },
   { name: 'rechazadas', label: 'Rechazadas', field: 'rechazadas', align: 'center', sortable: true },
   { name: 'emitidas', label: 'Paz y salvo', field: 'emitidas', align: 'center', sortable: true },
@@ -563,7 +561,7 @@ function exportarCsv() {
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
-  $q.notify({ type: 'positive', message: `Se exportaron ${filas.length} solicitudes.` })
+  $q.notify({ type: 'positive', message: filas.length === 1 ? 'Se exportó 1 solicitud.' : `Se exportaron ${filas.length} solicitudes.` })
 }
 </script>
 
