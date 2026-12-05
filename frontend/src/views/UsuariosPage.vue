@@ -13,7 +13,7 @@
     </div>
 
     <!-- Filtro de Búsqueda -->
-    <div class="row q-mb-md">
+    <div class="row items-center q-gutter-md q-mb-md">
       <q-input
         v-model="filtro"
         outlined
@@ -26,12 +26,18 @@
           <q-icon name="search" />
         </template>
       </q-input>
+      <q-toggle
+        v-model="mostrarInactivos"
+        color="grey-7"
+        :label="`Mostrar inactivos (${totalInactivos})`"
+        :disable="totalInactivos === 0"
+      />
     </div>
 
     <!-- Tabla de Usuarios -->
     <q-table
       title="Listado de Usuarios"
-      :rows="rows"
+      :rows="filasVisibles"
       :columns="columns"
       :filter="filtro"
       row-key="id"
@@ -244,7 +250,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import api from '../services/api'
 
@@ -296,6 +302,12 @@ const columns = [
 ]
 
 const rows = ref([])
+// Las cuentas desactivadas se ocultan salvo que se pida verlas
+const mostrarInactivos = ref(false)
+const totalInactivos = computed(() => rows.value.filter((u) => !u.activo).length)
+const filasVisibles = computed(() =>
+  mostrarInactivos.value ? rows.value : rows.value.filter((u) => u.activo),
+)
 const filtro = ref('')
 const dialogo = ref(false)
 const dialogoEstado = ref(false)

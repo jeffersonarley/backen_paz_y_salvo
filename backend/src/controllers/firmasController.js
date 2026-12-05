@@ -11,6 +11,9 @@ const { generarHashFirma, hashCoincide } = require('../utils/firmaHash');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 
+// Nombre de quien firma, para guardarlo junto a la firma
+const nombreFirmante = (req) => req.usuario?.nombre || req.usuario?.nombre_completo || null;
+
 const ACCIONES = { aprobar: 'Aprobar', rechazar: 'Rechazar' };
 
 // Dependencias vinculadas a un usuario: su dependencia principal y las dependencias
@@ -158,7 +161,7 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         // Cambio atómico: solo prospera si el casillero sigue Pendiente
         const rechazada = await TrazabilidadFirma.findOneAndUpdate(
             { _id: traz._id, estado: 'Pendiente' },
-            { $set: { estado: 'Rechazado', observacion_rechazo: observacion, usuario_id: usuarioId, fecha_firma: new Date() } },
+            { $set: { estado: 'Rechazado', observacion_rechazo: observacion, usuario_id: usuarioId, nombre_firmante: nombreFirmante(req), fecha_firma: new Date() } },
             { returnDocument: 'after' }
         );
         if (!rechazada) {
@@ -230,7 +233,7 @@ Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el siste
     // Cambio atómico: si dos peticiones llegan a la vez, solo una aprueba el casillero
     const aprobada = await TrazabilidadFirma.findOneAndUpdate(
         { _id: traz._id, estado: 'Pendiente' },
-        { $set: { estado: 'Aprobado', usuario_id: usuarioId, fecha_firma: fechaFirma, hash_verificacion: hash, firma_imagen: firmaImagen } },
+        { $set: { estado: 'Aprobado', usuario_id: usuarioId, nombre_firmante: nombreFirmante(req), fecha_firma: fechaFirma, hash_verificacion: hash, firma_imagen: firmaImagen } },
         { returnDocument: 'after' }
     );
     if (!aprobada) {

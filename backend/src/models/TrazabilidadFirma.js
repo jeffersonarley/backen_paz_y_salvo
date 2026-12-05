@@ -40,6 +40,12 @@ const trazabilidadFirmaSchema = new mongoose.Schema({
     },
     fecha_firma: {
         type: Date
+    },
+    // Nombre de quien firmó o rechazó, guardado al momento: se sigue mostrando aunque su cuenta
+    // se elimine o cambie de nombre. No forma parte del hash de verificación.
+    nombre_firmante: {
+        type: String,
+        default: null
     }
 }, {
     timestamps: true,

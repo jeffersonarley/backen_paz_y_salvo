@@ -903,7 +903,7 @@ async function cargarBandeja() {
         contratista: t.contrato_id?.nombre_contratista || '—',
         area: t.area_id?.nombre_dependencia || '—',
         resultado: t.estado,
-        firmadoPor: t.usuario_id?.nombre_completo || '',
+        firmadoPor: t.usuario_id?.nombre_completo || t.nombre_firmante || '',
         fecha: t.fecha_firma || t.updatedAt || null,
       }))
   } finally {
