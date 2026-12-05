@@ -344,6 +344,30 @@ describe('Seguridad', () => {
     await Usuario.deleteOne({ _id: creado._id });
   });
 
+  test('perfil: muestra los nombres de la dependencia y del supervisor, y solo su supervisor ve al contratista', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const supPropio = await Usuario.create({ nombre_completo: 'Supervisor Perfil PRUEBA', correo_institucional: 'sup.perfil@institucion.edu.co', password_hash: hash, rol: 'Supervisor', dependencia_id: area._id });
+    const supAjeno = await Usuario.create({ nombre_completo: 'Supervisor Ajeno PRUEBA', correo_institucional: 'sup.ajeno@institucion.edu.co', password_hash: hash, rol: 'Supervisor' });
+    const cont = await Usuario.create({ nombre_completo: 'Contratista Perfil PRUEBA', correo_institucional: 'cont.perfil@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supPropio._id });
+    try {
+      const tokenCont = (await login(cont.correo_institucional)).body.token;
+      const propio = await request(app).get(`/api/usuarios/${cont._id}`).set({ Authorization: `Bearer ${tokenCont}` });
+      expect(propio.status).toBe(200);
+      expect(propio.body.supervisor_id.nombre_completo).toBe('Supervisor Perfil PRUEBA');
+      expect(propio.body.password_hash).toBeUndefined();
+
+      const tokenSup = (await login(supPropio.correo_institucional)).body.token;
+      const delSup = await request(app).get(`/api/usuarios/${supPropio._id}`).set({ Authorization: `Bearer ${tokenSup}` });
+      expect(delSup.body.dependencia_id.nombre_dependencia).toBe('Area Prueba');
+      expect((await request(app).get(`/api/usuarios/${cont._id}`).set({ Authorization: `Bearer ${tokenSup}` })).status).toBe(200);
+
+      const tokenAjeno = (await login(supAjeno.correo_institucional)).body.token;
+      expect((await request(app).get(`/api/usuarios/${cont._id}`).set({ Authorization: `Bearer ${tokenAjeno}` })).status).toBe(403);
+    } finally {
+      await Usuario.deleteMany({ _id: { $in: [supPropio._id, supAjeno._id, cont._id] } });
+    }
+  });
+
   test('un cambio de rol aplica de inmediato aunque el token siga vigente', async () => {
     const temp = await Usuario.create({ nombre_completo: 'Temp Admin', correo_institucional: 'temp.admin@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'Administrador' });
     const token = (await login(temp.correo_institucional)).body.token;

@@ -200,7 +200,11 @@ exports.obtenerUsuarios = asyncHandler(async (req, res) => {
 
 // Consultar un usuario específico
 exports.obtenerUsuario = asyncHandler(async (req, res) => {
-    const usuario = await Usuario.findById(req.params.id, '-password_hash -token_recuperacion -token_expiracion');
+    // Con los nombres de su dependencia, su supervisor y su apoyo (la vista Perfil los muestra)
+    const usuario = await Usuario.findById(req.params.id, '-password_hash -token_recuperacion -token_expiracion')
+        .populate('dependencia_id', 'nombre_dependencia')
+        .populate('supervisor_id', 'nombre_completo correo_institucional')
+        .populate('apoyo_supervision_id', 'nombre_completo correo_institucional');
     if (!usuario) {
         throw new AppError('Usuario no encontrado.', 404);
     }
@@ -217,7 +221,7 @@ exports.obtenerUsuario = asyncHandler(async (req, res) => {
         !esPropio &&
         rolActual === 'Supervisor' &&
         usuario.rol === 'Contratista' &&
-        String(usuario.supervisor_id) !== String(usuarioIdActual(req))
+        String(usuario.supervisor_id?._id || usuario.supervisor_id) !== String(usuarioIdActual(req))
     ) {
         throw new AppError('Acceso denegado. Este usuario no te pertenece.', 403);
     }

@@ -221,9 +221,15 @@ describe('usuarioController.obtenerUsuarios', () => {
   });
 });
 
+// findById(...).populate(...) encadenable que resuelve al usuario simulado
+const simularFindById = (valor) => {
+  const consulta = { populate: () => consulta, then: (ok, mal) => Promise.resolve(valor).then(ok, mal) };
+  Usuario.findById.mockReturnValue(consulta);
+};
+
 describe('usuarioController.obtenerUsuario', () => {
   test('devuelve 404 si el usuario no existe', async () => {
-    Usuario.findById.mockResolvedValue(null);
+    simularFindById(null);
 
     const error = await ejecutarEsperandoError(controlador.obtenerUsuario, reqDe(undefined, {}, { id: ID_USUARIO }));
 
@@ -232,7 +238,7 @@ describe('usuarioController.obtenerUsuario', () => {
 
   test('un usuario puede ver su propio perfil', async () => {
     const usuario = usuarioSimulado({ _id: ID_USUARIO });
-    Usuario.findById.mockResolvedValue(usuario);
+    simularFindById(usuario);
 
     const { res } = await ejecutar(
       controlador.obtenerUsuario,
@@ -244,7 +250,7 @@ describe('usuarioController.obtenerUsuario', () => {
   });
 
   test('un rol sin permisos no puede ver el perfil de otro', async () => {
-    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));
+    simularFindById(usuarioSimulado({ _id: 'otro' }));
 
     const error = await ejecutarEsperandoError(
       controlador.obtenerUsuario,
@@ -255,7 +261,7 @@ describe('usuarioController.obtenerUsuario', () => {
   });
 
   test('el Supervisor no puede ver un contratista de otra jerarquía', async () => {
-    Usuario.findById.mockResolvedValue(
+    simularFindById(
       usuarioSimulado({ _id: 'otro', rol: 'Contratista', supervisor_id: 'sup-2' })
     );
 
@@ -269,7 +275,7 @@ describe('usuarioController.obtenerUsuario', () => {
   });
 
   test('el Supervisor sí puede ver el perfil de un responsable de área', async () => {
-    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'resp-1', rol: 'ResponsableArea' }));
+    simularFindById(usuarioSimulado({ _id: 'resp-1', rol: 'ResponsableArea' }));
 
     const { res } = await ejecutar(
       controlador.obtenerUsuario,
