@@ -1,0 +1,519 @@
+<template>
+  <q-page class="q-pa-lg">
+    <!-- Encabezado -->
+    <div class="row wrap items-center justify-between q-col-gutter-md q-mb-lg">
+      <div class="col-12 col-md">
+        <div class="text-h4 text-primary text-weight-bold">Responsables de Área</div>
+        <div class="text-subtitle2 text-grey-7">
+          Personas que revisan y firman el paz y salvo en nombre de cada dependencia
+        </div>
+      </div>
+      <div class="col-12 col-md-auto">
+        <q-btn
+          color="positive"
+          icon="add"
+          label="Nuevo Responsable"
+          unelevated
+          @click="nuevoResponsable"
+        />
+      </div>
+    </div>
+
+    <!-- Filtro de búsqueda -->
+    <div class="row items-center q-mb-md">
+      <q-input
+        v-model="filtro"
+        outlined
+        dense
+        clearable
+        style="width: 360px; max-width: 100%"
+        placeholder="Buscar por nombre, correo, cédula o dependencia"
+      >
+        <template #prepend>
+          <q-icon name="search" />
+        </template>
+      </q-input>
+      <!-- Desactivar no borra la cuenta: queda aquí como Inactivo y se puede volver a activar -->
+      <q-toggle
+        v-model="mostrarInactivos"
+        color="grey-7"
+        class="q-ml-md"
+        :label="`Mostrar inactivos (${totalInactivos})`"
+        :disable="totalInactivos === 0"
+      />
+    </div>
+
+    <q-table
+      title="Listado de Responsables de Área"
+      :rows="filasVisibles"
+      :columns="columnas"
+      :filter="filtro"
+      :filter-method="filtrarFilas"
+      :loading="cargando"
+      row-key="id"
+      flat
+      bordered
+      wrap-cells
+      :rows-per-page-options="[10, 25, 50, 0]"
+      :pagination="{ rowsPerPage: 25 }"
+      no-data-label="No hay responsables de área registrados"
+      no-results-label="No se encontraron coincidencias"
+    >
+      <template #body-cell-nombre="props">
+        <q-td :props="props">
+          <div class="text-weight-medium">{{ props.row.nombre }}</div>
+          <div class="text-caption text-grey-7">
+            {{ props.row.correo }}<span v-if="props.row.documento"> · C.C. {{ props.row.documento }}</span>
+          </div>
+        </q-td>
+      </template>
+
+      <template #body-cell-dependencias="props">
+        <q-td :props="props">
+          <div v-if="props.row.dependencias.length" class="row q-gutter-xs">
+            <q-badge
+              v-for="dep in props.row.dependencias"
+              :key="dep.id"
+              :color="dep.activa ? 'blue-1' : 'grey-3'"
+              :text-color="dep.activa ? 'primary' : 'grey-7'"
+              class="text-weight-bold q-pa-xs"
+            >
+              <q-icon name="apartment" class="q-mr-xs" />
+              {{ dep.nombre }}<span v-if="!dep.activa">&nbsp;(inactiva)</span>
+            </q-badge>
+          </div>
+          <span v-else class="text-caption text-grey-6">Sin dependencia a cargo</span>
+        </q-td>
+      </template>
+
+      <template #body-cell-apoyo="props">
+        <q-td :props="props">
+          <div v-if="props.row.apoyoDe.length" class="row q-gutter-xs">
+            <q-badge
+              v-for="sup in props.row.apoyoDe"
+              :key="sup"
+              color="indigo-1"
+              text-color="indigo-9"
+              class="q-pa-xs text-weight-bold"
+            >
+              <q-icon name="support_agent" class="q-mr-xs" />
+              {{ sup }}
+            </q-badge>
+          </div>
+          <span v-else class="text-caption text-grey-6">—</span>
+        </q-td>
+      </template>
+
+      <template #body-cell-estado="props">
+        <q-td :props="props" class="text-center">
+          <q-badge :color="props.row.activo ? 'positive' : 'grey-6'" class="q-pa-xs text-weight-bold">
+            {{ props.row.activo ? 'Activo' : 'Inactivo' }}
+          </q-badge>
+        </q-td>
+      </template>
+
+      <template #body-cell-acciones="props">
+        <q-td :props="props" class="text-center" style="white-space: nowrap">
+          <q-btn flat round dense color="primary" icon="edit" @click="editarResponsable(props.row)">
+            <q-tooltip>Editar responsable</q-tooltip>
+          </q-btn>
+          <q-btn
+            flat
+            round
+            dense
+            :color="props.row.activo ? 'negative' : 'positive'"
+            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
+            @click="pedirCambioEstado(props.row)"
+          >
+            <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} responsable</q-tooltip>
+          </q-btn>
+        </q-td>
+      </template>
+    </q-table>
+
+    <!-- Formulario de creación / edición -->
+    <q-dialog v-model="dialogo" persistent>
+      <q-card style="width: 560px; max-width: 95vw">
+        <q-card-section class="row items-center justify-between">
+          <div class="text-h6 text-primary text-weight-bold">
+            {{ editando ? 'Editar Responsable de Área' : 'Nuevo Responsable de Área' }}
+          </div>
+          <q-btn icon="close" flat round dense @click="cancelar" :disable="guardando" />
+        </q-card-section>
+
+        <q-separator />
+
+        <q-form @submit.prevent="guardar">
+          <q-card-section class="q-gutter-y-sm">
+            <q-input
+              v-model="form.documento"
+              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
+              outlined
+              dense
+              maxlength="20"
+              hint="Cédula sin puntos (5 a 15 números o letras)"
+              :rules="reglasDocumento(() => !editando)"
+            />
+
+            <q-input
+              v-model="form.nombre"
+              label="Nombre Completo *"
+              outlined
+              dense
+              maxlength="100"
+              :rules="reglasNombre"
+            />
+
+            <q-input
+              v-model="form.correo"
+              label="Correo Electrónico *"
+              outlined
+              dense
+              type="email"
+              maxlength="100"
+              :rules="reglasCorreo"
+            />
+
+            <q-input
+              v-model="form.telefono"
+              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
+              outlined
+              dense
+              type="tel"
+              maxlength="20"
+              hint="Celular o fijo de 10 dígitos (ej. 3001234567)"
+              :rules="reglasTelefono(() => !editando)"
+            />
+
+            <q-select
+              v-model="form.dependencia_id"
+              :options="opcionesDependencias"
+              option-label="label"
+              option-value="value"
+              emit-value
+              map-options
+              label="Dependencia principal *"
+              outlined
+              dense
+              :rules="[(val) => !!val || 'La dependencia es obligatoria']"
+              hint="Para asignarle más dependencias use la vista Dependencias"
+            >
+              <template #prepend>
+                <q-icon name="apartment" color="primary" />
+              </template>
+            </q-select>
+
+            <q-input
+              v-model="form.password"
+              :label="editando ? 'Nueva Contraseña (Opcional)' : 'Contraseña *'"
+              :type="mostrarPassword ? 'text' : 'password'"
+              outlined
+              dense
+              autocomplete="new-password"
+              hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
+              :rules="reglasPassword(() => !editando)"
+            >
+              <template #append>
+                <q-icon
+                  :name="mostrarPassword ? 'visibility_off' : 'visibility'"
+                  class="cursor-pointer"
+                  @click="mostrarPassword = !mostrarPassword"
+                />
+              </template>
+            </q-input>
+
+            <div v-if="errorFormulario" class="q-mt-sm">
+              <q-banner rounded dense class="bg-red-1 text-negative text-caption">
+                <template #avatar>
+                  <q-icon name="error_outline" color="negative" />
+                </template>
+                {{ errorFormulario }}
+              </q-banner>
+            </div>
+          </q-card-section>
+
+          <q-card-actions align="right" class="q-pa-md">
+            <q-btn flat label="Cancelar" color="grey-8" @click="cancelar" :disable="guardando" />
+            <q-btn unelevated type="submit" color="positive" label="Guardar" :loading="guardando" />
+          </q-card-actions>
+        </q-form>
+      </q-card>
+    </q-dialog>
+
+    <!-- Confirmar Desactivar / Activar (nunca borra la cuenta) -->
+    <q-dialog v-model="dialogoEstado">
+      <q-card style="width: 440px; max-width: 95vw">
+        <q-card-section class="row items-center no-wrap">
+          <q-avatar
+            :icon="activarSeleccionado ? 'person_add_alt' : 'person_off'"
+            :color="activarSeleccionado ? 'positive' : 'negative'"
+            text-color="white"
+            class="q-mr-sm"
+          />
+          <span class="text-h6">{{ activarSeleccionado ? 'Activar' : 'Desactivar' }} responsable</span>
+        </q-card-section>
+
+        <q-card-section class="q-pt-none text-body1">
+          <template v-if="activarSeleccionado">
+            <strong>{{ seleccionado?.nombre }}</strong> podrá volver a iniciar sesión.
+          </template>
+          <template v-else>
+            <strong>{{ seleccionado?.nombre }}</strong> no podrá iniciar sesión. Su cuenta y sus firmas se
+            conservan. Puede volver a activarlo aquí con "Mostrar inactivos".
+          </template>
+        </q-card-section>
+
+        <q-card-actions align="right">
+          <q-btn flat label="Cancelar" color="grey-8" v-close-popup />
+          <q-btn
+            unelevated
+            :color="activarSeleccionado ? 'positive' : 'negative'"
+            :label="activarSeleccionado ? 'Activar' : 'Desactivar'"
+            :loading="cambiandoEstado"
+            @click="confirmarCambioEstado"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+  </q-page>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useQuasar } from 'quasar'
+import api from '../services/api'
+import {
+  reglasDocumento,
+  reglasNombre,
+  reglasCorreo,
+  reglasTelefono,
+  reglasPassword,
+  limpiarDocumento,
+  limpiarTelefono,
+} from '../utils/validaciones.js'
+
+const $q = useQuasar()
+
+const responsables = ref([])
+const supervisores = ref([])
+const dependencias = ref([])
+const cargando = ref(false)
+
+const idDe = (v) => String(v?._id || v?.id || v || '')
+
+async function cargar() {
+  cargando.value = true
+  try {
+    const [resp, sup, deps] = await Promise.all([
+      api.get('/usuarios?rol=ResponsableArea'),
+      api.get('/usuarios?rol=Supervisor'),
+      api.get('/dependencias'),
+    ])
+    const lista = (r) => (Array.isArray(r.data) ? r.data : r.data?.usuarios || r.data?.dependencias || [])
+    responsables.value = lista(resp)
+    supervisores.value = lista(sup)
+    dependencias.value = lista(deps)
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudieron cargar los responsables de área.',
+    })
+  } finally {
+    cargando.value = false
+  }
+}
+
+onMounted(cargar)
+
+// Filas de la tabla: dependencias a cargo (según la dependencia) y supervisores a quienes apoya
+const filas = computed(() =>
+  responsables.value.map((u) => {
+    const id = idDe(u)
+    const aCargo = dependencias.value
+      .filter((d) => {
+        const ids = (d.responsables_ids || []).map(idDe)
+        return ids.includes(id) || idDe(d.responsable_id) === id
+      })
+      .map((d) => ({ id: idDe(d), nombre: d.nombre_dependencia, activa: d.activo !== false }))
+    const apoyoDe = supervisores.value
+      .filter((s) => idDe(s.apoyo_supervision_id) === id)
+      .map((s) => s.nombre_completo)
+    return {
+      id,
+      nombre: u.nombre_completo || '',
+      correo: u.correo_institucional || '',
+      documento: u.documento || '',
+      telefono: u.telefono || '',
+      dependencia_id: idDe(u.dependencia_id) || null,
+      dependencias: aCargo,
+      apoyoDe,
+      activo: u.activo !== false,
+    }
+  }),
+)
+
+const mostrarInactivos = ref(false)
+const totalInactivos = computed(() => filas.value.filter((f) => !f.activo).length)
+const filasVisibles = computed(() => filas.value.filter((f) => mostrarInactivos.value || f.activo))
+
+const filtro = ref('')
+function filtrarFilas(rows, termino) {
+  const t = String(termino || '').toLowerCase().trim()
+  if (!t) return rows
+  return rows.filter((f) =>
+    [f.nombre, f.correo, f.documento, f.telefono, ...f.dependencias.map((d) => d.nombre), ...f.apoyoDe]
+      .join(' ')
+      .toLowerCase()
+      .includes(t),
+  )
+}
+
+const columnas = [
+  { name: 'nombre', label: 'Nombre', field: 'nombre', align: 'left', sortable: true },
+  {
+    name: 'dependencias',
+    label: 'Dependencias a cargo',
+    field: (row) => row.dependencias.map((d) => d.nombre).join(', '),
+    align: 'left',
+    sortable: true,
+  },
+  {
+    name: 'apoyo',
+    label: 'Apoyo de supervisión de',
+    field: (row) => row.apoyoDe.join(', '),
+    align: 'left',
+  },
+  { name: 'telefono', label: 'Teléfono', field: 'telefono', align: 'left' },
+  {
+    name: 'estado',
+    label: 'Estado',
+    field: (row) => (row.activo ? 'Activo' : 'Inactivo'),
+    align: 'center',
+    sortable: true,
+  },
+  { name: 'acciones', label: 'Acciones', field: 'acciones', align: 'center' },
+]
+
+// Solo dependencias activas (y la actual del responsable, aunque esté inactiva)
+const opcionesDependencias = computed(() =>
+  dependencias.value
+    .filter((d) => d.activo !== false || idDe(d) === form.value.dependencia_id)
+    .map((d) => ({ label: d.nombre_dependencia, value: idDe(d) })),
+)
+
+// ---------- Formulario ----------
+const vacio = () => ({
+  id: null,
+  documento: '',
+  nombre: '',
+  correo: '',
+  telefono: '',
+  dependencia_id: null,
+  password: '',
+})
+const form = ref(vacio())
+const original = ref(null)
+const dialogo = ref(false)
+const editando = ref(false)
+const guardando = ref(false)
+const mostrarPassword = ref(false)
+const errorFormulario = ref('')
+
+function nuevoResponsable() {
+  form.value = vacio()
+  original.value = null
+  editando.value = false
+  errorFormulario.value = ''
+  mostrarPassword.value = false
+  dialogo.value = true
+}
+
+function editarResponsable(fila) {
+  form.value = {
+    id: fila.id,
+    documento: fila.documento,
+    nombre: fila.nombre,
+    correo: fila.correo,
+    telefono: fila.telefono,
+    dependencia_id: fila.dependencia_id || fila.dependencias[0]?.id || null,
+    password: '',
+  }
+  original.value = { ...form.value }
+  editando.value = true
+  errorFormulario.value = ''
+  mostrarPassword.value = false
+  dialogo.value = true
+}
+
+function cancelar() {
+  dialogo.value = false
+  errorFormulario.value = ''
+}
+
+async function guardar() {
+  errorFormulario.value = ''
+  guardando.value = true
+  const f = form.value
+  const datos = {
+    nombre_completo: f.nombre.trim().replace(/\s+/g, ' '),
+    correo_institucional: f.correo.trim().toLowerCase(),
+    documento: limpiarDocumento(f.documento),
+    telefono: limpiarTelefono(f.telefono),
+    dependencia_id: f.dependencia_id,
+  }
+  try {
+    if (editando.value) {
+      // Solo se envía la dependencia si cambió: al cambiarla deja de ser responsable de la anterior
+      if (f.dependencia_id === original.value.dependencia_id) delete datos.dependencia_id
+      if (f.password) datos.password = f.password
+      await api.patch(`/usuarios/${f.id}`, datos)
+      $q.notify({ type: 'positive', message: `Responsable "${datos.nombre_completo}" actualizado.` })
+    } else {
+      await api.post('/usuarios', { ...datos, rol: 'ResponsableArea', password: f.password })
+      $q.notify({ type: 'positive', message: `Responsable "${datos.nombre_completo}" creado.` })
+    }
+    dialogo.value = false
+    await cargar()
+  } catch (err) {
+    const e = err.response?.data
+    errorFormulario.value =
+      e?.mensaje || e?.errores?.[0]?.msg || 'No se pudo guardar el responsable. Intente de nuevo.'
+  } finally {
+    guardando.value = false
+  }
+}
+
+// ---------- Activar / Desactivar ----------
+const dialogoEstado = ref(false)
+const seleccionado = ref(null)
+const cambiandoEstado = ref(false)
+const activarSeleccionado = computed(() => seleccionado.value?.activo === false)
+
+function pedirCambioEstado(fila) {
+  seleccionado.value = fila
+  dialogoEstado.value = true
+}
+
+async function confirmarCambioEstado() {
+  const fila = seleccionado.value
+  if (!fila) return
+  const activar = !fila.activo
+  cambiandoEstado.value = true
+  try {
+    await api.patch(`/usuarios/estado/${fila.id}`, { activo: activar })
+    $q.notify({
+      type: activar ? 'positive' : 'info',
+      message: `Responsable "${fila.nombre}" ${activar ? 'activado' : 'desactivado'}.`,
+    })
+    dialogoEstado.value = false
+    await cargar()
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo cambiar el estado en el servidor.',
+    })
+  } finally {
+    cambiandoEstado.value = false
+  }
+}
+</script>

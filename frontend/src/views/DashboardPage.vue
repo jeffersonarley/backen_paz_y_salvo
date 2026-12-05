@@ -410,18 +410,15 @@ const fechaActual = (() => {
   return texto.charAt(0).toUpperCase() + texto.slice(1)
 })()
 
-// "1 supervisor", "3 supervisores"
-const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
-
 const PERFILES = {
   ADMINISTRADOR: {
     rol: 'Administrador',
     icono: 'admin_panel_settings',
-    resumen: 'Gestiona usuarios, dependencias y supervisa todo el sistema.',
+    resumen: 'Gestiona supervisores, responsables de área y dependencias, y consulta la auditoría.',
     funciones: [
-      'Crea y mantiene los usuarios: supervisores, contratistas y responsables de área.',
+      'Registra los supervisores y los responsables de área, y revisa a todos los contratistas.',
       'Configura las dependencias que deben firmar el paz y salvo y asigna sus responsables.',
-      'Hace seguimiento a todas las solicitudes y genera reportes.',
+      'Hace seguimiento a todas las solicitudes, genera reportes y consulta la auditoría de acciones.',
     ],
   },
   SUPERVISOR: {
@@ -564,7 +561,8 @@ const siguientePaso = computed(() => {
 const tarjetas = computed(() => {
   if (esAdmin.value) {
     return [
-      { titulo: 'Usuarios activos', cantidad: usuariosActivos.value.length, icono: 'groups', descripcion: `${plural(contarRol('SUPER'), 'supervisor', 'supervisores')} · ${plural(contarRol('RESPONSABLE'), 'responsable', 'responsables')}`, to: { name: 'usuarios' } },
+      { titulo: 'Supervisores', cantidad: contarRol('SUPER'), icono: 'supervisor_account', to: { name: 'supervisores' } },
+      { titulo: 'Responsables de Área', cantidad: contarRol('RESPONSABLE'), icono: 'how_to_reg', to: { name: 'responsables' } },
       { titulo: 'Contratistas', cantidad: contarRol('CONTRAT'), icono: 'badge', to: { name: 'contratistas' } },
       { titulo: 'Dependencias', cantidad: dependencias.value.length, icono: 'business', to: { name: 'dependencias' } },
       { titulo: 'En firmas', cantidad: contar(['Pendiente de Firmas', 'Pendiente de Firma del Contratista']), icono: 'draw', color: 'warning', to: { name: 'solicitudes' } },
@@ -746,17 +744,18 @@ const accionPrincipal = computed(() => {
   if (esContratista.value) return { label: 'Nueva solicitud', icono: 'add', to: { name: 'nueva-solicitud' } }
   if (esResponsable.value) return { label: 'Ir a firmar', icono: 'draw', to: { name: 'firmas' } }
   if (esSupervisor.value) return { label: 'Revisar solicitudes', icono: 'rate_review', to: { name: 'solicitudes' } }
-  if (esAdmin.value) return { label: 'Gestionar usuarios', icono: 'manage_accounts', to: { name: 'usuarios' } }
+  if (esAdmin.value) return { label: 'Ver auditoría', icono: 'history', to: { name: 'auditoria' } }
   return null
 })
 
 const ACCESOS = {
   ADMINISTRADOR: [
-    { label: 'Usuarios', descripcion: 'Crear, editar y desactivar cuentas', icono: 'people', to: { name: 'usuarios' } },
-    { label: 'Supervisores', descripcion: 'Coordinadores y su dependencia', icono: 'supervisor_account', to: { name: 'supervisores' } },
+    { label: 'Supervisores', descripcion: 'Supervisores y su dependencia', icono: 'supervisor_account', to: { name: 'supervisores' } },
+    { label: 'Responsables de Área', descripcion: 'Quienes firman por cada dependencia', icono: 'how_to_reg', to: { name: 'responsables' } },
     { label: 'Dependencias', descripcion: 'Áreas que firman y sus responsables', icono: 'business', to: { name: 'dependencias' } },
     { label: 'Plantillas', descripcion: 'Dependencias que firman por tipo', icono: 'tune', to: { name: 'plantillas' } },
     { label: 'Reportes', descripcion: 'Estadísticas y exportación', icono: 'bar_chart', to: { name: 'reportes' } },
+    { label: 'Auditoría', descripcion: 'Quién hizo qué y cuándo', icono: 'history', to: { name: 'auditoria' } },
   ],
   SUPERVISOR: [
     { label: 'Solicitudes', descripcion: 'Aprobar o devolver', icono: 'assignment', to: { name: 'solicitudes' } },

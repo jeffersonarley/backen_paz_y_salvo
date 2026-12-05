@@ -300,6 +300,50 @@ describe('Seguridad', () => {
     expect(res.status).toBe(401);
   });
 
+  test('auditoría: filtra por acción y por días de Colombia, y rechaza filtros inválidos', async () => {
+    const token = (await login(admin.correo_institucional)).body.token;
+    const auth = { Authorization: `Bearer ${token}` };
+    // 4 de diciembre 23:30 en Colombia = 5 de diciembre 04:30 UTC
+    await HistorialAuditoria.create([
+      { accion: 'PRUEBA_FILTRO', entidad_afectada: 'pruebas', createdAt: new Date('2026-12-05T04:30:00Z') },
+      { accion: 'PRUEBA_FILTRO', entidad_afectada: 'pruebas', createdAt: new Date('2026-12-05T15:00:00Z') },
+      { accion: 'OTRA_PRUEBA', entidad_afectada: 'pruebas', createdAt: new Date('2026-12-05T16:00:00Z') },
+    ]);
+
+    const delDia4 = await request(app).get('/api/auditoria?accion=PRUEBA_FILTRO&desde=2026-12-04&hasta=2026-12-04').set(auth);
+    expect(delDia4.status).toBe(200);
+    expect(delDia4.body).toHaveLength(1);
+    const delDia5 = await request(app).get('/api/auditoria?accion=PRUEBA_FILTRO&desde=2026-12-05&hasta=2026-12-05').set(auth);
+    expect(delDia5.body).toHaveLength(1);
+    expect(delDia5.body.every((r) => r.accion === 'PRUEBA_FILTRO')).toBe(true);
+
+    expect((await request(app).get('/api/auditoria?accion=borrar;todo').set(auth)).status).toBe(400);
+    expect((await request(app).get('/api/auditoria?desde=05/12/2026').set(auth)).status).toBe(400);
+    expect((await request(app).get('/api/auditoria?desde=2026-12-06&hasta=2026-12-05').set(auth)).status).toBe(400);
+  });
+
+  test('el Administrador crea Responsables de Área, pero no contratistas', async () => {
+    const token = (await login(admin.correo_institucional)).body.token;
+    const auth = { Authorization: `Bearer ${token}` };
+    const depPropia = await DependenciaArea.create({ nombre_dependencia: 'Dependencia Responsable Nuevo PRUEBA' });
+    const resp = await request(app).post('/api/usuarios').set(auth).send({
+      nombre_completo: 'Responsable Nuevo PRUEBA', correo_institucional: 'resp.nuevo@empresa.edu', password: PASS,
+      rol: 'ResponsableArea', dependencia_id: depPropia._id.toString()
+    });
+    expect(resp.status).toBe(201);
+    const creado = await Usuario.findOne({ correo_institucional: 'resp.nuevo@empresa.edu' });
+    expect((await DependenciaArea.findById(depPropia._id)).responsables_ids.map(String)).toContain(String(creado._id));
+
+    const cont = await request(app).post('/api/usuarios').set(auth).send({
+      nombre_completo: 'Contratista Admin PRUEBA', correo_institucional: 'cont.admin@empresa.edu', password: PASS, rol: 'Contratista'
+    });
+    expect(cont.status).toBe(403);
+
+    // Una dependencia activa entra en la cadena de firmas: se retira para no afectar otras pruebas
+    await DependenciaArea.deleteOne({ _id: depPropia._id });
+    await Usuario.deleteOne({ _id: creado._id });
+  });
+
   test('un cambio de rol aplica de inmediato aunque el token siga vigente', async () => {
     const temp = await Usuario.create({ nombre_completo: 'Temp Admin', correo_institucional: 'temp.admin@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'Administrador' });
     const token = (await login(temp.correo_institucional)).body.token;

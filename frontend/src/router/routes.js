@@ -67,16 +67,22 @@ const routes = [
         },
       },
       {
-        path: 'usuarios',
-        name: 'usuarios',
-        component: () => import('@/views/UsuariosPage.vue'),
-        meta: { titulo: 'Usuarios', roles: ['ADMINISTRADOR'] },
-      },
-      {
         path: 'supervisores',
         name: 'supervisores',
         component: () => import('@/views/SupervisoresPage.vue'),
         meta: { titulo: 'Supervisores', roles: ['ADMINISTRADOR'] },
+      },
+      {
+        path: 'responsables',
+        name: 'responsables',
+        component: () => import('@/views/ResponsablesPage.vue'),
+        meta: { titulo: 'Responsables de Área', roles: ['ADMINISTRADOR'] },
+      },
+      {
+        path: 'auditoria',
+        name: 'auditoria',
+        component: () => import('@/views/AuditoriaPage.vue'),
+        meta: { titulo: 'Auditoría', roles: ['ADMINISTRADOR'] },
       },
       {
         path: 'contratistas',
@@ -165,7 +171,8 @@ const routes = [
       },
       // Redirecciones seguras para evitar 404 si el navegador tenía la URL anterior
       {
-        path: 'auditoria',
+        // La antigua vista Usuarios se reemplazó por Supervisores y Responsables de Área
+        path: 'usuarios',
         redirect: { name: 'dashboard' },
       },
       {

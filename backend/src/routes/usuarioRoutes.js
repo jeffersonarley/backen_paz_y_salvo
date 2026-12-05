@@ -15,7 +15,7 @@ const validarUsuario = [
   validarCampos
 ];
 
-// Crear usuario respetando la cadena jerárquica (Admin crea Supervisores; Supervisor crea Contratistas/Responsables)
+// Crear usuario respetando la cadena jerárquica (Admin crea Supervisores y Responsables; Supervisor crea Contratistas/Responsables)
 router.post('/', verificarToken, verificarRol('Administrador', 'Supervisor'), verificarJerarquia, validarUsuario, usuarioController.crearUsuario);
 
 // Listar usuarios (Admin: todos; Supervisor: solo los suyos)

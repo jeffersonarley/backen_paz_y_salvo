@@ -262,18 +262,18 @@ const menuBase = [
     roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
   },
   {
-    name: 'usuarios',
-    label: 'Usuarios',
-    to: { name: 'usuarios' },
-    icon: 'people',
-    exact: false,
-    roles: ['ADMINISTRADOR'],
-  },
-  {
     name: 'supervisores',
     label: 'Supervisores',
     to: { name: 'supervisores' },
     icon: 'supervisor_account',
+    exact: false,
+    roles: ['ADMINISTRADOR'],
+  },
+  {
+    name: 'responsables',
+    label: 'Responsables de Área',
+    to: { name: 'responsables' },
+    icon: 'how_to_reg',
     exact: false,
     roles: ['ADMINISTRADOR'],
   },
@@ -324,6 +324,14 @@ const menuBase = [
     icon: 'bar_chart',
     exact: false,
     roles: ['ADMINISTRADOR', 'SUPERVISOR'],
+  },
+  {
+    name: 'auditoria',
+    label: 'Auditoría',
+    to: { name: 'auditoria' },
+    icon: 'history',
+    exact: false,
+    roles: ['ADMINISTRADOR'],
   },
 ]
 

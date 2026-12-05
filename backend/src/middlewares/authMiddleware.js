@@ -7,7 +7,7 @@ const { coordinadoresApoyados } = require('../utils/apoyoSupervision');
 // - Administrador crea Supervisores.
 // - Supervisor crea Contratistas y Responsables de Área.
 const ROLES_CREABLES_POR_ROL = {
-    Administrador: ['Supervisor'],
+    Administrador: ['Supervisor', 'ResponsableArea'],
     Supervisor: ['Contratista', 'ResponsableArea']
 };
 
