@@ -42,6 +42,21 @@
           >
         </q-btn>
 
+        <!-- Botón Ajustar plantilla (dependencias que firman): supervisor del contrato o administrador,
+             solo antes de aprobar (después las firmas de las áreas ya están abiertas) -->
+        <q-btn
+          outline
+          dense
+          color="primary"
+          icon="fact_check"
+          label="Ajustar Plantilla"
+          class="q-px-md text-weight-bold"
+          v-if="puedeAjustarPlantilla"
+          @click="dialogoPlantilla = true"
+        >
+          <q-tooltip>Elegir qué dependencias firman este paz y salvo y sus responsables</q-tooltip>
+        </q-btn>
+
         <!-- Botón Imprimir -->
         <q-btn
           unelevated
@@ -696,6 +711,12 @@
       </q-card>
     </q-dialog>
 
+    <!-- Ajustar plantilla (dependencias que firman) sin salir del certificado -->
+    <PlantillaContratoDialog
+      v-model="dialogoPlantilla"
+      :contrato="contratoParaPlantilla"
+      @guardado="alGuardarPlantilla"
+    />
   </q-page>
 </template>
 
@@ -708,6 +729,7 @@ import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
+import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import logoSena from '../images/logo-sena.png'
 
 const $q = useQuasar()
@@ -1755,6 +1777,34 @@ const puedeEditarFormato = computed(() => {
   }
   return false
 })
+
+// Ajustar plantilla: mismas reglas que el servidor (Supervisor del contrato o Administrador, antes de aprobar)
+const dialogoPlantilla = ref(false)
+const puedeAjustarPlantilla = computed(() => {
+  if (!contratoActualId.value) return false
+  const estado = datosSolicitud.value.estado || 'Borrador'
+  const autorizado = auth.rolUsuario === 'ADMINISTRADOR' || esSupervisorDelContrato.value
+  return autorizado && ['Borrador', 'EnProceso', 'Rechazado'].includes(estado)
+})
+const contratoParaPlantilla = computed(() => ({
+  _id: contratoActualId.value,
+  numero_contrato: datosSolicitud.value.numeroContrato,
+  nombre_contratista: datosSolicitud.value.contratista,
+}))
+
+async function alGuardarPlantilla() {
+  const id = contratoActualId.value
+  if (!id) return
+  try {
+    const trazabilidad = await cargarDesdeServidor(id)
+    await cargarPlantillaDesdeBackend(id)
+    sincronizarSupervisorConFilas()
+    aplicarFirmasDeAreas(trazabilidad)
+    store.cargarSolicitudes()
+  } catch (e) {
+    console.warn('No se pudo recargar el certificado tras ajustar la plantilla:', e.message)
+  }
+}
 
 function formatearFecha(valor) {
   if (!valor) return ''
