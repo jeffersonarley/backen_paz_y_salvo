@@ -1471,7 +1471,34 @@ describe('Reglas de la solicitud: número consecutivo, teléfono, fechas y horar
     const sabado = new Date(new Date(`${lunes}T12:00:00Z`).getTime() + 5 * 86400000).toISOString().slice(0, 10);
     expect((await crear({ fecha_fin: sabado })).body.mensaje).toMatch(/sábado ni domingo/i);
     expect((await crear({ fecha_inicio: '2026-01-03', fecha_fin: lunes })).body.mensaje).toMatch(/inicio no puede caer/i);
-    expect((await crear({ vigencia: 2036, fecha_inicio: '2026-01-05', fecha_fin: lunes })).status).toBe(201);
+    const lunesMenos21 = new Date(new Date(`${lunes}T12:00:00Z`).getTime() - 21 * 86400000).toISOString().slice(0, 10);
+    expect((await crear({ vigencia: 2036, fecha_inicio: lunesMenos21, fecha_fin: lunes })).status).toBe(201);
+  });
+
+  test('entre inicio y terminación: mínimo 15 días y máximo 1 mes (al crear y al editar)', async () => {
+    const lunes = lunesFuturo();
+    const dia = (base, dias) => new Date(new Date(`${base}T12:00:00Z`).getTime() + dias * 86400000).toISOString().slice(0, 10);
+    // Inicio = lunes; terminación a 11 días (viernes) -> corta; a 39 días (viernes) -> larga
+    const corta = await crear({ fecha_inicio: lunes, fecha_fin: dia(lunes, 11) });
+    expect(corta.status).toBe(400);
+    expect(corta.body.mensaje).toMatch(/mínimo 15 días/i);
+    const larga = await crear({ fecha_inicio: lunes, fecha_fin: dia(lunes, 39) });
+    expect(larga.status).toBe(400);
+    expect(larga.body.mensaje).toMatch(/máximo 1 mes/i);
+    // 18 días (viernes) -> válida
+    const ok = await crear({ vigencia: 2038, fecha_inicio: lunes, fecha_fin: dia(lunes, 18) });
+    expect(ok.status).toBe(201);
+    const id = ok.body.contrato._id;
+
+    // Al editar también se valida si cambian las fechas
+    const edicionLarga = await request(app).put(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`).send({ fecha_fin: dia(lunes, 39) });
+    expect(edicionLarga.status).toBe(400);
+    expect(edicionLarga.body.mensaje).toMatch(/máximo 1 mes/i);
+
+    // Un borrador anterior a la regla (fechas fuera de rango) se puede seguir editando en otros campos
+    await Contrato.updateOne({ _id: id }, { $set: { fecha_fin: new Date(`${dia(lunes, 60)}T00:00:00Z`) } });
+    const otroCampo = await request(app).put(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`).send({ objeto_contractual: 'Objeto corregido PRUEBA' });
+    expect(otroCampo.status).toBe(200);
   });
 
   test('fuera del horario de oficina no se puede enviar la solicitud', async () => {

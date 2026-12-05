@@ -36,11 +36,35 @@ const normalizarTelefono = (telefono) => {
     return limpio;
 };
 
+// Duración permitida entre inicio y terminación: mínimo 15 días, máximo 1 mes calendario
+const DURACION_MINIMA_DIAS = 15;
+
+const sumarDias = (dia, dias) => {
+    const d = new Date(`${dia}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+};
+
+// Mismo día del mes siguiente; si no existe (31 de enero) se usa el último día de ese mes
+const sumarUnMes = (dia) => {
+    const [anio, mes, d] = dia.split('-').map(Number);
+    const ultimoDiaMesSiguiente = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(anio, mes, Math.min(d, ultimoDiaMesSiguiente), 12)).toISOString().slice(0, 10);
+};
+
+// Rango de terminación permitido para un inicio dado: { minimo, maximo } en 'YYYY-MM-DD'
+const rangoTerminacion = (inicio) => {
+    const dia = aDia(inicio);
+    if (!dia) return null;
+    return { minimo: sumarDias(dia, DURACION_MINIMA_DIAS), maximo: sumarUnMes(dia) };
+};
+
 // Fechas del contrato:
 //  - inicio y terminación: días hábiles (lunes a viernes)
 //  - terminación: hoy o posterior (solo se valida cuando se establece o se cambia)
 //  - terminación no anterior al inicio
-const validarFechasContrato = ({ inicio, fin, validarFinFutura = true }, ahora = new Date()) => {
+//  - entre inicio y terminación: mínimo 15 días y máximo 1 mes
+const validarFechasContrato = ({ inicio, fin, validarFinFutura = true, validarDuracion = true }, ahora = new Date()) => {
     const diaInicio = aDia(inicio);
     const diaFin = aDia(fin);
     if (diaInicio && esFinDeSemana(diaInicio)) {
@@ -54,6 +78,15 @@ const validarFechasContrato = ({ inicio, fin, validarFinFutura = true }, ahora =
     }
     if (diaInicio && diaFin && diaFin < diaInicio) {
         throw new AppError('La fecha de fin no puede ser anterior a la fecha de inicio.', 400);
+    }
+    if (diaInicio && diaFin && validarDuracion) {
+        const { minimo, maximo } = rangoTerminacion(diaInicio);
+        if (diaFin < minimo) {
+            throw new AppError(`Entre la fecha de inicio y la de terminación debe haber mínimo ${DURACION_MINIMA_DIAS} días (terminación desde el ${minimo}).`, 400);
+        }
+        if (diaFin > maximo) {
+            throw new AppError(`Entre la fecha de inicio y la de terminación puede haber máximo 1 mes (terminación hasta el ${maximo}).`, 400);
+        }
     }
 };
 
@@ -108,6 +141,8 @@ module.exports = {
     esFinDeSemana,
     normalizarTelefono,
     validarFechasContrato,
+    rangoTerminacion,
+    DURACION_MINIMA_DIAS,
     dentroHorarioOficina,
     exigirHorarioOficina,
     normalizarVigencia,

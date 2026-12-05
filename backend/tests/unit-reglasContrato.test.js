@@ -1,4 +1,4 @@
-const { dentroHorarioOficina, exigirHorarioOficina, validarFechasContrato, normalizarTelefono, esFinDeSemana, hoyColombia } = require('../src/utils/reglasContrato');
+const { dentroHorarioOficina, exigirHorarioOficina, validarFechasContrato, rangoTerminacion, normalizarTelefono, esFinDeSemana, hoyColombia } = require('../src/utils/reglasContrato');
 
 // Horas en UTC: Colombia = UTC-5
 const enColombia = (fecha, hora, minuto = 0) => new Date(Date.UTC(...fecha, hora + 5, minuto));
@@ -51,5 +51,29 @@ describe('Teléfono de contacto', () => {
     expect(() => normalizarTelefono('300123456')).toThrow(/10 dígitos/);
     expect(() => normalizarTelefono('300abc4567')).toThrow();
     expect(() => normalizarTelefono('')).toThrow();
+  });
+});
+
+describe('Duración entre inicio y terminación (mínimo 15 días, máximo 1 mes)', () => {
+  const ahora = new Date(Date.UTC(2026, 0, 1, 15));
+
+  test('rango permitido para un inicio', () => {
+    expect(rangoTerminacion('2026-12-01')).toEqual({ minimo: '2026-12-16', maximo: '2027-01-01' });
+    // 31 de enero + 1 mes -> último día de febrero
+    expect(rangoTerminacion('2026-01-30')).toEqual({ minimo: '2026-02-14', maximo: '2026-02-28' });
+    expect(rangoTerminacion('2028-01-31').maximo).toBe('2028-02-29');
+    expect(rangoTerminacion(null)).toBeNull();
+  });
+
+  test('límites exactos', () => {
+    // Inicio martes 1 dic 2026: mínimo miércoles 16 dic, máximo viernes 1 ene 2027
+    expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2026-12-15' }, ahora)).toThrow(/mínimo 15 días/);
+    expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2026-12-16' }, ahora)).not.toThrow();
+    expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2027-01-01' }, ahora)).not.toThrow();
+    expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2027-01-04' }, ahora)).toThrow(/máximo 1 mes/);
+  });
+
+  test('se puede omitir al editar un borrador antiguo', () => {
+    expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2027-03-01', validarDuracion: false }, ahora)).not.toThrow();
   });
 });

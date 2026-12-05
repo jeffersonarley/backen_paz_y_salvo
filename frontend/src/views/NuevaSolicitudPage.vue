@@ -202,7 +202,7 @@
                   readonly
                   label="Fecha de Terminación *"
                   stack-label
-                  hint="Hoy o posterior, de lunes a viernes"
+                  :hint="hintFechaFin"
                   :rules="reglasFechaFin"
                 >
                   <template #append>
@@ -471,12 +471,36 @@ const esFinDeSemana = (fecha) => {
   return dia === 0 || dia === 6
 }
 
-const opcionesFechaInicio = (fecha) =>
-  !esFinDeSemana(fecha) && (!form.value.fechaFin || aISO(fecha) <= form.value.fechaFin)
+// Duración entre inicio y terminación: mínimo 15 días, máximo 1 mes calendario (el servidor también lo valida)
+const DURACION_MINIMA_DIAS = 15
+const sumarDias = (dia, dias) => {
+  const d = new Date(`${aISO(dia)}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + dias)
+  return d.toISOString().slice(0, 10)
+}
+// Mismo día del mes siguiente; si no existe (31 de enero) se usa el último día de ese mes
+const sumarUnMes = (dia) => {
+  const [anio, mes, d] = aISO(dia).split('-').map(Number)
+  const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(anio, mes, Math.min(d, ultimoDia), 12)).toISOString().slice(0, 10)
+}
+const finMinimo = (inicio) => sumarDias(inicio, DURACION_MINIMA_DIAS)
+const finMaximo = (inicio) => sumarUnMes(inicio)
+// ¿La terminación cae dentro del rango permitido para ese inicio?
+const inicioCompatible = (inicio, fin) =>
+  !fin || (aISO(fin) >= finMinimo(inicio) && aISO(fin) <= finMaximo(inicio))
+
+const opcionesFechaInicio = (fecha) => !esFinDeSemana(fecha) && inicioCompatible(fecha, form.value.fechaFin)
 const opcionesFechaFin = (fecha) =>
   !esFinDeSemana(fecha) &&
   aISO(fecha) >= hoyISO() &&
-  (!form.value.fechaInicio || aISO(fecha) >= form.value.fechaInicio)
+  (!form.value.fechaInicio || inicioCompatible(form.value.fechaInicio, fecha))
+
+const hintFechaFin = computed(() =>
+  form.value.fechaInicio
+    ? `Entre el ${finMinimo(form.value.fechaInicio)} y el ${finMaximo(form.value.fechaInicio)}, de lunes a viernes`
+    : 'De 15 días a 1 mes después del inicio, de lunes a viernes',
+)
 
 const reglasFechaInicio = [
   (val) => !!val || 'Seleccione la fecha inicial',
@@ -488,6 +512,14 @@ const reglasFechaFin = [
   (val) => aISO(val) >= hoyISO() || 'No puede ser un día pasado',
   (val) =>
     !form.value.fechaInicio || aISO(val) >= form.value.fechaInicio || 'Debe ser posterior al inicio',
+  (val) =>
+    !form.value.fechaInicio ||
+    aISO(val) >= finMinimo(form.value.fechaInicio) ||
+    `Mínimo ${DURACION_MINIMA_DIAS} días después del inicio`,
+  (val) =>
+    !form.value.fechaInicio ||
+    aISO(val) <= finMaximo(form.value.fechaInicio) ||
+    'Máximo 1 mes después del inicio',
 ]
 
 // Lunes a viernes de 8:00 a. m. a 6:00 p. m. (el servidor también lo valida)

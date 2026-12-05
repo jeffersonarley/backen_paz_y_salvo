@@ -436,13 +436,22 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
         contrato.dependencia = dependenciaArea._id;
     }
     if (objeto_contractual !== undefined) contrato.objeto_contractual = objeto_contractual;
+    const aDiaISO = (f) => (f ? new Date(f).toISOString().slice(0, 10) : null);
+    const inicioAnterior = aDiaISO(contrato.fecha_inicio);
     if (fecha_inicio !== undefined) contrato.fecha_inicio = fecha_inicio || null;
-    const finAnterior = contrato.fecha_fin ? new Date(contrato.fecha_fin).toISOString().slice(0, 10) : null;
+    const finAnterior = aDiaISO(contrato.fecha_fin);
     if (fecha_fin !== undefined) contrato.fecha_fin = fecha_fin || null;
-    const finNuevo = contrato.fecha_fin ? new Date(contrato.fecha_fin).toISOString().slice(0, 10) : null;
+    const finNuevo = aDiaISO(contrato.fecha_fin);
+    const inicioCambio = aDiaISO(contrato.fecha_inicio) !== inicioAnterior;
 
-    // La terminación "no pasada" solo se exige si se cambia (un borrador viejo se puede seguir corrigiendo)
-    validarFechasContrato({ inicio: contrato.fecha_inicio, fin: contrato.fecha_fin, validarFinFutura: finNuevo !== finAnterior });
+    // La terminación "no pasada" y la duración (15 días a 1 mes) solo se exigen si las fechas cambian:
+    // un borrador creado antes de estas reglas se puede seguir corrigiendo en sus otros campos.
+    validarFechasContrato({
+        inicio: contrato.fecha_inicio,
+        fin: contrato.fecha_fin,
+        validarFinFutura: finNuevo !== finAnterior,
+        validarDuracion: inicioCambio || finNuevo !== finAnterior
+    });
 
     await contrato.save();
     res.status(200).json({ mensaje: 'Contrato actualizado exitosamente.', contrato });
