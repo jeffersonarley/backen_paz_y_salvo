@@ -306,18 +306,18 @@
               </div>
               <!-- Fila 14: el Supervisor la cumple al aprobar la solicitud (no es un casillero de firma) -->
               <div v-else-if="esFilaSupervision(fila)" class="sello-supervision">
-                <img
-                  v-if="supervisionAprobada && firmaSupervisor"
-                  :src="firmaSupervisor"
-                  alt="Firma del Supervisor"
-                  class="img-firma-tabla"
-                />
-                <div v-if="supervisionAprobada && firmanteApoyo" class="texto-firmante-apoyo">
-                  Firmó {{ firmanteApoyo }} (apoyo de supervisión)
-                </div>
-                <span v-else-if="supervisionAprobada" class="text-positive text-weight-bold">
-                  ✓ Aprobado por el Supervisor
-                </span>
+                <!-- Aprobada: solo la firma (y quién firmó si fue el apoyo de supervisión) -->
+                <template v-if="supervisionAprobada">
+                  <img
+                    v-if="firmaSupervisor"
+                    :src="firmaSupervisor"
+                    alt="Firma del Supervisor"
+                    class="img-firma-tabla"
+                  />
+                  <div v-if="firmanteApoyo" class="texto-firmante-apoyo">
+                    Firmó {{ firmanteApoyo }} (apoyo de supervisión)
+                  </div>
+                </template>
                 <div
                   v-else-if="puedeFirmarSupervision"
                   class="btn-firmar-fila no-print cursor-pointer"
@@ -2486,8 +2486,8 @@ function imprimir() {
 }
 
 .img-firma-tabla {
-  max-width: 105px;
-  max-height: 21px;
+  max-width: 170px;
+  max-height: 40px;
   object-fit: contain;
   display: block;
 }
@@ -2587,14 +2587,18 @@ function imprimir() {
   line-height: 1.2;
 }
 
+.sello-supervision .img-firma-tabla {
+  margin: 0 auto;
+}
+
 .caja-firma-contratista {
-  width: 190px;
+  width: 240px;
   text-align: center;
 }
 
 .contenedor-firma-img {
   width: 100%;
-  height: 64px;
+  height: 84px;
   display: flex;
   justify-content: center;
   align-items: flex-end;
@@ -2602,8 +2606,8 @@ function imprimir() {
 }
 
 .img-firma-estampada {
-  max-width: 185px;
-  max-height: 60px;
+  max-width: 230px;
+  max-height: 80px;
   object-fit: contain;
   transition: transform 0.15s ease;
 }
@@ -2816,8 +2820,8 @@ function imprimir() {
 
   /* Firmas de las dependencias legibles en papel */
   .img-firma-tabla {
-    max-width: 150px !important;
-    max-height: 24px !important;
+    max-width: 170px !important;
+    max-height: 32px !important;
   }
 
   .td-dep,
@@ -2826,15 +2830,15 @@ function imprimir() {
   }
 
   .zona-firma-inf {
-    min-height: 88px !important;
+    min-height: 100px !important;
   }
 
   .contenedor-firma-img {
-    height: 65px !important;
+    height: 78px !important;
   }
 
   .img-firma-estampada {
-    max-height: 62px !important;
+    max-height: 75px !important;
   }
 
   .marca-agua-rechazado {
