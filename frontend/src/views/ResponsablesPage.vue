@@ -7,6 +7,10 @@
         <div class="text-subtitle2 text-grey-7">
           Personas que revisan y firman el paz y salvo en nombre de cada dependencia
         </div>
+        <div v-if="!esAdministrador" class="text-caption text-grey-7 q-mt-xs">
+          Puede crear responsables y editar o desactivar los que usted creó; los demás son de solo
+          consulta.
+        </div>
       </div>
       <div class="col-12 col-md-auto">
         <q-btn
@@ -114,6 +118,17 @@
 
       <template #body-cell-acciones="props">
         <q-td :props="props" class="text-center" style="white-space: nowrap">
+          <span v-if="!props.row.puedeGestionar" class="text-caption text-grey-6">
+            <q-icon name="lock" size="14px" class="q-mr-xs" />Solo consulta
+            <q-tooltip>
+              {{
+                props.row.creadoPor
+                  ? `Lo gestiona ${props.row.creadoPor}, quien lo creó`
+                  : 'Lo gestiona el administrador'
+              }}
+            </q-tooltip>
+          </span>
+          <template v-else>
           <q-btn flat round dense color="primary" icon="edit" @click="editarResponsable(props.row)">
             <q-tooltip>Editar responsable</q-tooltip>
           </q-btn>
@@ -127,6 +142,7 @@
           >
             <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} responsable</q-tooltip>
           </q-btn>
+          </template>
         </q-td>
       </template>
     </q-table>
@@ -282,6 +298,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import api from '../services/api'
+import { useAuthStore } from '../stores/authStore'
 import {
   reglasDocumento,
   reglasNombre,
@@ -293,6 +310,11 @@ import {
 } from '../utils/validaciones.js'
 
 const $q = useQuasar()
+const auth = useAuthStore()
+// El Administrador gestiona todos los responsables; el Supervisor ve todos (los asigna a
+// dependencias y plantillas) pero solo edita o desactiva los que él creó (lo valida el backend).
+const esAdministrador = computed(() => auth.tienePermiso(['ADMINISTRADOR']))
+const miId = computed(() => String(auth.usuario?.id || auth.usuario?._id || ''))
 
 const responsables = ref([])
 const supervisores = ref([])
@@ -348,6 +370,8 @@ const filas = computed(() =>
       dependencias: aCargo,
       apoyoDe,
       activo: u.activo !== false,
+      puedeGestionar: esAdministrador.value || idDe(u.supervisor_id) === miId.value,
+      creadoPor: u.supervisor_id?.nombre_completo || '',
     }
   }),
 )

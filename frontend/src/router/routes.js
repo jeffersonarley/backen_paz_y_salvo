@@ -76,7 +76,7 @@ const routes = [
         path: 'responsables',
         name: 'responsables',
         component: () => import('@/views/ResponsablesPage.vue'),
-        meta: { titulo: 'Responsables de Área', roles: ['ADMINISTRADOR'] },
+        meta: { titulo: 'Responsables de Área', roles: ['ADMINISTRADOR', 'SUPERVISOR'] },
       },
       {
         path: 'auditoria',

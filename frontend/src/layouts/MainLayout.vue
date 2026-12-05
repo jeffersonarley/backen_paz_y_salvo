@@ -276,7 +276,7 @@ const menuBase = [
     to: { name: 'responsables' },
     icon: 'how_to_reg',
     exact: false,
-    roles: ['ADMINISTRADOR'],
+    roles: ['ADMINISTRADOR', 'SUPERVISOR'],
   },
   {
     name: 'contratistas',

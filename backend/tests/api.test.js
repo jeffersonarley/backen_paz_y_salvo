@@ -344,6 +344,38 @@ describe('Seguridad', () => {
     await Usuario.deleteOne({ _id: creado._id });
   });
 
+  test('el Supervisor crea Responsables de Área y solo gestiona los que él creó', async () => {
+    const token = (await login(supervisor.correo_institucional)).body.token;
+    const auth = { Authorization: `Bearer ${token}` };
+    const resp = await request(app).post('/api/usuarios').set(auth).send({
+      nombre_completo: 'Responsable Del Supervisor PRUEBA', correo_institucional: 'resp.sup@empresa.edu', password: PASS,
+      rol: 'ResponsableArea'
+    });
+    expect(resp.status).toBe(201);
+    const creado = await Usuario.findOne({ correo_institucional: 'resp.sup@empresa.edu' });
+    try {
+      expect(String(creado.supervisor_id)).toBe(String(supervisor._id));
+
+      // Ve a todos los responsables (para asignarlos), con quién creó cada uno
+      const lista = await request(app).get('/api/usuarios?rol=ResponsableArea').set(auth);
+      expect(lista.status).toBe(200);
+      const fila = lista.body.find((u) => u.correo_institucional === 'resp.sup@empresa.edu');
+      expect(fila.supervisor_id.nombre_completo).toBe(supervisor.nombre_completo);
+      expect(lista.body.some((u) => String(u._id) === String(responsable._id))).toBe(true);
+
+      // Gestiona el suyo
+      expect((await request(app).patch(`/api/usuarios/${creado._id}`).set(auth).send({ telefono: '3001234567' })).status).toBe(200);
+      expect((await request(app).patch(`/api/usuarios/estado/${creado._id}`).set(auth).send({ activo: false })).status).toBe(200);
+
+      // No toca los responsables que no creó
+      expect((await request(app).patch(`/api/usuarios/${responsable._id}`).set(auth).send({ telefono: '3001234567' })).status).toBe(403);
+      expect((await request(app).patch(`/api/usuarios/estado/${responsable._id}`).set(auth).send({ activo: false })).status).toBe(403);
+      expect((await Usuario.findById(responsable._id)).activo).not.toBe(false);
+    } finally {
+      await Usuario.deleteOne({ _id: creado._id });
+    }
+  });
+
   test('perfil: muestra los nombres de la dependencia y del supervisor, y solo su supervisor ve al contratista', async () => {
     const hash = await bcrypt.hash(PASS, 8);
     const supPropio = await Usuario.create({ nombre_completo: 'Supervisor Perfil PRUEBA', correo_institucional: 'sup.perfil@institucion.edu.co', password_hash: hash, rol: 'Supervisor', dependencia_id: area._id });
