@@ -731,6 +731,7 @@ import api from '../services/api'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
 import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import logoSena from '../images/logo-sena.png'
+import { fechaColombia, fechaISOColombia, fechaCalendario } from '../utils/fechas.js'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -1612,7 +1613,7 @@ const datosSolicitud = ref({
   contratista: '',
   identificacion: '',
   ciudad: '',
-  fecha: new Date().toLocaleDateString('es-CO'),
+  fecha: fechaColombia(new Date()),
   regional: '',
   direccion: '',
   contrato: '',
@@ -1672,7 +1673,7 @@ function abrirModalEditarDatos() {
     contratista: datosSolicitud.value.contratista || '',
     identificacion: idenActual,
     ciudad: ciudadActual || 'San Gil',
-    fecha: datosSolicitud.value.fecha || new Date().toISOString().slice(0, 10),
+    fecha: datosSolicitud.value.fecha || fechaISOColombia(),
     regional: regionalActual || 'Santander',
     direccion: datosSolicitud.value.direccion || '',
     numeroContrato: datosSolicitud.value.numeroContrato || datosSolicitud.value.contrato || '',
@@ -1806,10 +1807,10 @@ async function alGuardarPlantilla() {
   }
 }
 
+// Solo para fechas de calendario (fecha_inicio, fecha_fin), guardadas a medianoche UTC.
+// Los instantes (updatedAt, createdAt) usan fechaColombia.
 function formatearFecha(valor) {
-  if (!valor) return ''
-  const d = new Date(valor)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-CO', { timeZone: 'UTC' })
+  return fechaCalendario(valor)
 }
 
 // El parámetro de la ruta puede ser el _id, el número de contrato o el número de solicitud
@@ -1841,7 +1842,8 @@ async function cargarDesdeServidor(id) {
     contratista: c.nombre_contratista || c.usuario?.nombre_completo || '',
     identificacion: c.identificacion_contratista || '',
     ciudad: c.ciudad || 'San Gil',
-    fecha: formatearFecha(c.updatedAt) || new Date().toLocaleDateString('es-CO'),
+    // Instante de la última actualización: se muestra en hora de Colombia
+    fecha: fechaColombia(c.updatedAt) || fechaColombia(new Date()),
     regional: c.regional || 'Santander',
     direccion: c.direccion_oficina || c.dependencia?.nombre_dependencia || '',
     numeroContrato: c.numero_contrato || '',

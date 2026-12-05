@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '../services/api'
+import { fechaISOColombia } from '../utils/fechas.js'
 
 /*
  * Store de solicitudes (contratos GCCON-F-088).
@@ -24,9 +25,8 @@ function mapearContrato(c, idx) {
     (typeof c.dependencia === 'string' ? c.dependencia : '')
   const sup = c.supervisor?.nombre_completo || c.supervisor?.nombre || ''
 
-  const fch = c.createdAt
-    ? new Date(c.createdAt).toISOString().split('T')[0]
-    : new Date().toISOString().split('T')[0]
+  // Día de creación en hora de Colombia (en UTC, después de las 7 p. m. ya sería el día siguiente)
+  const fch = fechaISOColombia(c.createdAt) || fechaISOColombia()
 
   const trazabilidad = Array.isArray(c.trazabilidad) ? c.trazabilidad : []
   const rechazos = trazabilidad.filter((t) => t.estado === 'Rechazado' && t.observacion_rechazo)
