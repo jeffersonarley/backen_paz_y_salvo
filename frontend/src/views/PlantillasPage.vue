@@ -1,29 +1,33 @@
 <template>
   <q-page class="q-pa-lg">
-    <div class="row items-center justify-between q-mb-lg">
-      <div>
+    <div class="row wrap items-end justify-between q-col-gutter-md q-mb-md">
+      <div class="col-12 col-md">
         <div class="text-h4 text-primary text-weight-bold">Plantillas de Paz y Salvo</div>
         <div class="text-subtitle2 text-grey-7">
-          Selecciona la plantilla de dependencias y firmantes que aplica a cada contrato GCCON-F-088
+          Defina qué dependencias firman cada contrato GCCON-F-088 y quiénes son los responsables
         </div>
       </div>
 
-      <q-select
-        v-model="plantillaPredeterminada"
-        :options="opcionesPlantilla"
-        option-label="label"
-        emit-value
-        map-options
-        outlined
-        dense
-        style="min-width: 340px"
-        label="Plantilla predeterminada (Coordinador)"
-        @update:model-value="guardarPredeterminada"
-      >
-        <template #prepend>
-          <q-icon name="tune" color="primary" />
-        </template>
-      </q-select>
+      <div class="col-12 col-md-auto">
+        <q-select
+          v-model="plantillaPredeterminada"
+          :options="opcionesPlantilla"
+          option-label="label"
+          emit-value
+          map-options
+          outlined
+          dense
+          class="selector-predeterminada"
+          label="Plantilla para las nuevas solicitudes"
+          :loading="guardandoPredeterminada"
+          :disable="guardandoPredeterminada"
+          @update:model-value="guardarPredeterminada"
+        >
+          <template #prepend>
+            <q-icon name="tune" color="primary" />
+          </template>
+        </q-select>
+      </div>
     </div>
 
     <q-banner rounded dense class="bg-blue-1 text-primary q-mb-md">
@@ -31,26 +35,40 @@
         <q-icon name="info" color="primary" />
       </template>
       <div class="text-caption">
-        <strong>Plantillas y firmantes:</strong> La plantilla define qué dependencias firman en cada
-        contrato y quiénes son los responsables autorizados. Cada contratista verá en su certificado la
-        plantilla que usted (como Coordinador/Supervisor) haya seleccionado y configurado.
+        La plantilla define qué dependencias firman el paz y salvo y quiénes son los responsables
+        autorizados. Las solicitudes nuevas toman la plantilla seleccionada arriba; la de cada
+        contrato se puede ajustar hasta que usted, como supervisor, aprueba la solicitud. Después
+        solo se puede consultar.
       </div>
     </q-banner>
 
     <q-table
-      title="Contratos bajo mi coordinación"
+      title="Contratos a mi cargo"
       :rows="contratos"
       :columns="columns"
       row-key="_id"
       flat
       bordered
       :loading="cargando"
+      :pagination="{ rowsPerPage: 10 }"
       no-data-label="No hay contratos asignados"
     >
+      <template #body-cell-estado="props">
+        <q-td :props="props">
+          <q-badge
+            :color="colorEstado(props.row.estado)"
+            :text-color="textColorEstado(props.row.estado)"
+            class="q-pa-xs text-weight-bold"
+          >
+            {{ etiquetaEstado(props.row.estado) }}
+          </q-badge>
+        </q-td>
+      </template>
+
       <template #body-cell-plantilla="props">
         <q-td :props="props">
           <q-badge color="teal-1" text-color="teal-9" class="q-pa-xs text-weight-bold">
-            {{ nombrePlantilla(props.row.plantilla_tipo) }}
+            {{ nombrePlantilla(props.value) }}
           </q-badge>
         </q-td>
       </template>
@@ -58,15 +76,30 @@
       <template #body-cell-acciones="props">
         <q-td :props="props">
           <q-btn
+            v-if="esEditable(props.row)"
             unelevated
             dense
+            no-caps
             color="primary"
-            icon="assignment_turned_in"
-            label="Configurar Plantilla y Firmantes"
-            class="q-px-sm text-caption"
-            @click="abrirPlantilla(props.row)"
+            icon="tune"
+            label="Configurar"
+            class="q-px-sm"
+            @click="abrirPlantilla(props.row, false)"
           >
-            <q-tooltip>Configurar dependencias aplicables y responsables autorizados</q-tooltip>
+            <q-tooltip>Ajustar dependencias que firman y responsables autorizados</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-else
+            outline
+            dense
+            no-caps
+            color="primary"
+            icon="visibility"
+            label="Ver"
+            class="q-px-sm"
+            @click="abrirPlantilla(props.row, true)"
+          >
+            <q-tooltip>La solicitud ya fue aprobada: la plantilla solo se puede consultar</q-tooltip>
           </q-btn>
         </q-td>
       </template>
@@ -76,6 +109,7 @@
     <PlantillaContratoDialog
       v-model="dialogo"
       :contrato="contratoSeleccionado"
+      :solo-lectura="soloLectura"
       @guardado="cargarContratos"
     />
   </q-page>
@@ -88,7 +122,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/authStore.js'
 import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import { opcionesPlantilla, nombrePlantilla } from '../utils/plantillasContrato.js'
-import { etiquetaEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -97,13 +131,19 @@ const contratos = ref([])
 const cargando = ref(false)
 const dialogo = ref(false)
 const contratoSeleccionado = ref(null)
+const soloLectura = ref(false)
 const plantillaPredeterminada = ref('COMPLETA')
+const guardandoPredeterminada = ref(false)
+
+// Igual que el servidor (utils/flujo.js): la plantilla se ajusta solo antes de que el supervisor apruebe
+const ESTADOS_EDITABLES = ['Borrador', 'EnProceso', 'Rechazado']
+const esEditable = (contrato) => ESTADOS_EDITABLES.includes(contrato.estado || 'Borrador')
 
 const columns = [
   { name: 'numero_contrato', label: 'Contrato', field: (row) => row.numero_contrato || row.numeroContrato, align: 'left', sortable: true },
   { name: 'nombre_contratista', label: 'Contratista', field: (row) => row.nombre_contratista || row.contratista, align: 'left', sortable: true },
   { name: 'estado', label: 'Estado', field: 'estado', format: (v) => etiquetaEstado(v), align: 'center', sortable: true },
-  { name: 'plantilla', label: 'Plantilla Seleccionada', field: (row) => row.plantilla_tipo || row.plantillaTipo || 'COMPLETA', align: 'left' },
+  { name: 'plantilla', label: 'Plantilla', field: (row) => row.plantilla_tipo || row.plantillaTipo || 'COMPLETA', align: 'left' },
   { name: 'acciones', label: 'Acciones', field: 'acciones', align: 'center' },
 ]
 
@@ -121,23 +161,32 @@ async function cargarContratos() {
   }
 }
 
-function abrirPlantilla(contrato) {
+function abrirPlantilla(contrato, verSolo) {
   contratoSeleccionado.value = contrato
+  soloLectura.value = verSolo
   dialogo.value = true
 }
 
 async function guardarPredeterminada(tipo) {
+  const anterior = auth.usuario?.plantilla_predeterminada || 'COMPLETA'
+  guardandoPredeterminada.value = true
   try {
-    await api.put('/plantillas/predeterminada', { plantilla_tipo: tipo }).catch(() => null)
+    await api.put('/plantillas/predeterminada', { plantilla_tipo: tipo })
     if (typeof auth.actualizarUsuario === 'function') {
       auth.actualizarUsuario({ plantilla_predeterminada: tipo })
     }
     $q.notify({
       type: 'positive',
-      message: 'Plantilla predeterminada del coordinador actualizada.',
+      message: `Las nuevas solicitudes usarán la plantilla "${nombrePlantilla(tipo)}".`,
     })
   } catch (err) {
-    console.warn('Error al guardar plantilla predeterminada:', err)
+    plantillaPredeterminada.value = anterior
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo guardar la plantilla predeterminada.',
+    })
+  } finally {
+    guardandoPredeterminada.value = false
   }
 }
 
@@ -146,3 +195,10 @@ onMounted(() => {
   cargarContratos()
 })
 </script>
+
+<style scoped>
+.selector-predeterminada {
+  width: 400px;
+  max-width: 100%;
+}
+</style>

@@ -18,8 +18,14 @@
       <q-separator />
 
       <q-card-section>
+        <q-banner v-if="soloLectura" rounded dense class="bg-grey-2 text-grey-9 q-mb-md">
+          <template #avatar><q-icon name="lock" color="grey-7" /></template>
+          La solicitud ya fue aprobada por el supervisor: la plantilla y los firmantes solo se pueden
+          consultar. Si hay que corregirlos, la solicitud debe devolverse.
+        </q-banner>
         <q-select
           v-model="tipoSeleccionado"
+          :readonly="soloLectura"
           :options="opcionesPlantilla"
           option-label="label"
           emit-value
@@ -28,7 +34,7 @@
           dense
           label="Plantilla que aplica al contrato"
           @update:model-value="alCambiarTipoPlantilla"
-          hint="Al cambiar la plantilla se ajustan las dependencias aplicables; puede modificarlas una a una"
+          :hint="soloLectura ? '' : 'Al cambiar la plantilla se ajustan las dependencias aplicables; puede modificarlas una a una'"
           class="q-mb-md"
         />
 
@@ -37,7 +43,7 @@
           bordered
           dense
           :rows="filas"
-          :columns="columnasFilas"
+          :columns="columnasVisibles"
           row-key="id_fila"
           :loading="cargando"
           no-data-label="No hay filas de dependencias"
@@ -48,6 +54,7 @@
               <q-toggle
                 v-model="props.row.aplica"
                 color="positive"
+                :disable="soloLectura"
                 :label="props.row.aplica ? 'Aplica' : 'N/A'"
               />
             </q-td>
@@ -83,7 +90,7 @@
                     class="user-role-badge q-ml-xs notranslate"
                     translate="no"
                   >
-                    Coord.
+                    Superv.
                   </span>
                   <q-tooltip
                     class="bg-dark text-white shadow-3 notranslate"
@@ -92,7 +99,7 @@
                   >
                     <div class="text-weight-bold notranslate" translate="no">{{ enc.nombre }}</div>
                     <div class="text-caption text-positive notranslate" translate="no">
-                      {{ enc.rol === 'Supervisor' ? 'Coordinador (Supervisor)' : 'Responsable de Área' }}
+                      {{ enc.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }}
                     </div>
                     <div v-if="enc.correo" class="text-caption text-grey-4 notranslate" translate="no">
                       {{ enc.correo }}
@@ -160,8 +167,15 @@
       <q-separator />
 
       <q-card-actions align="right" class="q-pa-md">
-        <q-btn flat label="Cancelar" color="grey-8" @click="cerrar" :disable="guardando" />
         <q-btn
+          flat
+          :label="soloLectura ? 'Cerrar' : 'Cancelar'"
+          color="grey-8"
+          @click="cerrar"
+          :disable="guardando"
+        />
+        <q-btn
+          v-if="!soloLectura"
           unelevated
           color="positive"
           icon="save"
@@ -176,7 +190,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import api from '../services/api'
 import { definicionesPlantilla, opcionesPlantilla } from '../utils/plantillasContrato.js'
@@ -185,6 +199,8 @@ const props = defineProps({
   modelValue: { type: Boolean, default: false },
   // Contrato a configurar: { _id, numero_contrato, nombre_contratista, plantilla_tipo }
   contrato: { type: Object, default: null },
+  // Solo consulta: la solicitud ya pasó la aprobación del supervisor y el servidor no deja cambiarla
+  soloLectura: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:modelValue', 'guardado'])
 
@@ -203,6 +219,9 @@ const columnasFilas = [
   { name: 'encargado', label: 'Responsable al frente (Firma autorizada)', field: 'encargado', align: 'left' },
   { name: 'responsables', label: 'Editar persona encargada', field: 'responsables', align: 'left' },
 ]
+const columnasVisibles = computed(() =>
+  props.soloLectura ? columnasFilas.filter((c) => c.name !== 'responsables') : columnasFilas,
+)
 
 const filasRespaldo = [
   { id_fila: 1, id: 1, dependenciaSimple: '01. Gestión Tecnológica (TIC)', responsables: [], aplica: true },
@@ -233,7 +252,7 @@ async function cargarUsuarios() {
         if (!id || vistos.has(id)) return
         vistos.add(id)
         const nombre = u.nombre_completo || u.nombre || 'Usuario'
-        const etiqueta = `${nombre} — ${rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área'}`
+        const etiqueta = `${nombre} — ${rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'}`
         opciones.push({
           id,
           value: id,
@@ -263,7 +282,7 @@ function completarOpcionesDesdeFilas(filasList) {
       if (!id || typeof r !== 'object' || vistos.has(id)) return
       vistos.add(id)
       const nombre = r.nombre || r.nombre_completo || 'Usuario'
-      const etiqueta = `${nombre} — ${r.rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área'}`
+      const etiqueta = `${nombre} — ${r.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'}`
       extra.push({ id, value: id, label: etiqueta, etiqueta, nombre, correo: r.correo || '', rol: r.rol })
     })
   })
