@@ -69,9 +69,9 @@
                   v-model="form.contratista"
                   outlined
                   dense
-                  label="Nombre del Contratista *"
-                  placeholder="Nombre completo"
-                  :rules="[(val) => !!val || 'El nombre es obligatorio']"
+                  readonly
+                  label="Nombre del Contratista"
+                  hint="Tomado de su cuenta"
                 >
                   <template #prepend>
                     <q-icon name="person" color="primary" />
@@ -140,15 +140,15 @@
                   <q-icon name="supervised_user_circle" color="primary" />
                 </template>
                 <div>
-                  <strong>Responsable de Área:</strong>
+                  <strong>Responsable de la dependencia:</strong>
                   {{ responsableDependenciaActual.responsable }}
                   <span v-if="responsableDependenciaActual.correo" class="text-grey-8">
                     ({{ responsableDependenciaActual.correo }})</span
                   >
                 </div>
                 <div class="text-grey-7 q-mt-xs">
-                  Esta solicitud irá dirigida a este Responsable de Área para la validación de
-                  bienes y firma de paz y salvo.
+                  Su solicitud va primero a su supervisor para que la apruebe; después firman las
+                  dependencias del formato, entre ellas esta.
                 </div>
               </q-banner>
             </div>
@@ -392,6 +392,7 @@ import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
+import { ahoraColombia, reglasRangoFechas } from '../utils/rangoFechas.js'
 
 const router = useRouter()
 const store = useSolicitudesStore()
@@ -461,66 +462,17 @@ const reglasTelefono = [
   (val) => telefonoValido(val) || 'Mínimo 10 dígitos, solo números',
 ]
 
-// Fecha y hora actuales en Colombia (UTC-5), expresadas en los campos UTC de un Date
-const ahoraColombia = () => new Date(Date.now() - 5 * 60 * 60 * 1000)
-const hoyISO = () => ahoraColombia().toISOString().slice(0, 10)
-// q-date entrega las fechas como 'YYYY/MM/DD'
-const aISO = (fecha) => String(fecha || '').replace(/\//g, '-').slice(0, 10)
-const esFinDeSemana = (fecha) => {
-  const dia = new Date(`${aISO(fecha)}T12:00:00Z`).getUTCDay()
-  return dia === 0 || dia === 6
-}
-
-// Duración entre inicio y terminación: mínimo 15 días, máximo 1 mes calendario (el servidor también lo valida)
-const DURACION_MINIMA_DIAS = 15
-const sumarDias = (dia, dias) => {
-  const d = new Date(`${aISO(dia)}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + dias)
-  return d.toISOString().slice(0, 10)
-}
-// Mismo día del mes siguiente; si no existe (31 de enero) se usa el último día de ese mes
-const sumarUnMes = (dia) => {
-  const [anio, mes, d] = aISO(dia).split('-').map(Number)
-  const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate()
-  return new Date(Date.UTC(anio, mes, Math.min(d, ultimoDia), 12)).toISOString().slice(0, 10)
-}
-const finMinimo = (inicio) => sumarDias(inicio, DURACION_MINIMA_DIAS)
-const finMaximo = (inicio) => sumarUnMes(inicio)
-// ¿La terminación cae dentro del rango permitido para ese inicio?
-const inicioCompatible = (inicio, fin) =>
-  !fin || (aISO(fin) >= finMinimo(inicio) && aISO(fin) <= finMaximo(inicio))
-
-const opcionesFechaInicio = (fecha) => !esFinDeSemana(fecha) && inicioCompatible(fecha, form.value.fechaFin)
-const opcionesFechaFin = (fecha) =>
-  !esFinDeSemana(fecha) &&
-  aISO(fecha) >= hoyISO() &&
-  (!form.value.fechaInicio || inicioCompatible(form.value.fechaInicio, fecha))
-
-const hintFechaFin = computed(() =>
-  form.value.fechaInicio
-    ? `Entre el ${finMinimo(form.value.fechaInicio)} y el ${finMaximo(form.value.fechaInicio)}, de lunes a viernes`
-    : 'De 15 días a 1 mes después del inicio, de lunes a viernes',
+const {
+  opcionesFechaInicio,
+  opcionesFechaFin,
+  hintFechaFin: textoHintFechaFin,
+  reglasFechaInicio,
+  reglasFechaFin,
+} = reglasRangoFechas(
+  () => form.value.fechaInicio,
+  () => form.value.fechaFin,
 )
-
-const reglasFechaInicio = [
-  (val) => !!val || 'Seleccione la fecha inicial',
-  (val) => !esFinDeSemana(val) || 'No puede ser sábado ni domingo',
-]
-const reglasFechaFin = [
-  (val) => !!val || 'Seleccione la fecha final',
-  (val) => !esFinDeSemana(val) || 'No puede ser sábado ni domingo',
-  (val) => aISO(val) >= hoyISO() || 'No puede ser un día pasado',
-  (val) =>
-    !form.value.fechaInicio || aISO(val) >= form.value.fechaInicio || 'Debe ser posterior al inicio',
-  (val) =>
-    !form.value.fechaInicio ||
-    aISO(val) >= finMinimo(form.value.fechaInicio) ||
-    `Mínimo ${DURACION_MINIMA_DIAS} días después del inicio`,
-  (val) =>
-    !form.value.fechaInicio ||
-    aISO(val) <= finMaximo(form.value.fechaInicio) ||
-    'Máximo 1 mes después del inicio',
-]
+const hintFechaFin = computed(textoHintFechaFin)
 
 // Lunes a viernes de 8:00 a. m. a 6:00 p. m. (el servidor también lo valida)
 const enHorarioOficina = () => {

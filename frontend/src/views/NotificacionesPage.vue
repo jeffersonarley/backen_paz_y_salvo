@@ -124,7 +124,7 @@ const rolLegible = computed(() => {
   const r = (auth.rolUsuario || '').toUpperCase()
   if (r === 'ADMINISTRADOR') return 'Administrador General'
   if (r === 'SUPERVISOR') return `Supervisor (${auth.usuario?.nombre || 'General'})`
-  if (r === 'RESPONSABLE_AREA') return `Responsable de Área (${auth.usuario?.dependencia || 'General'})`
+  if (r === 'RESPONSABLE_AREA') return `Responsable de Área (${auth.usuario?.dependencia || auth.usuario?.nombre || ''})`
   if (r === 'CONTRATISTA') return `Contratista (${auth.usuario?.nombre || 'General'})`
   return 'Usuario'
 })

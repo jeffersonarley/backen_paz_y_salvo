@@ -150,8 +150,10 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     return contratoId
   }
 
-  // Actualiza un contrato en Borrador (datos contractuales + datos del formato).
-  async function actualizarSolicitud(idBusqueda, datosActualizados) {
+  // Actualiza un contrato en Borrador o Rechazado: datos contractuales y la cédula del formato.
+  // Solo se envían los campos presentes, para no pisar datos del formato con valores por defecto
+  // (ciudad, regional, causal, etc. se editan desde el certificado).
+  async function actualizarSolicitud(idBusqueda, datos) {
     const item = solicitudes.value.find(
       (s) =>
         String(s._id || '') === String(idBusqueda || '') ||
@@ -161,25 +163,26 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     const idParaApi = (item && (item._id || item.id)) || idBusqueda
     if (!idParaApi) return null
 
-    // 1. Datos contractuales (solo en Borrador)
-    await api.put(`/contratos/${idParaApi}`, {
-      numero: datosActualizados.numeroContrato || datosActualizados.numero_contrato,
-      telefono: datosActualizados.telefono,
-      dependencia: datosActualizados.dependencia || datosActualizados.dependencia_id,
-      objeto_contractual: datosActualizados.objeto_contractual || datosActualizados.objeto,
-    })
+    const soloDefinidos = (obj) =>
+      Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined))
 
-    // 2. Datos del formato GCCON-F-088
-    await api.put(`/contratos/${idParaApi}/formato`, {
-      causal_terminacion: datosActualizados.causalTerminacion,
-      clasificacion: datosActualizados.clasificacion,
-      ciudad: datosActualizados.ciudad,
-      regional: datosActualizados.regional,
-      identificacion_contratista:
-        datosActualizados.identificacion || datosActualizados.documentoContratista || datosActualizados.documento,
-      direccion_oficina: datosActualizados.direccion,
-      valor_obligaciones_pendientes: datosActualizados.valorObligacionesPendientes,
-    })
+    // 1. Datos contractuales (el número de contrato lo asigna el sistema y no se envía)
+    await api.put(
+      `/contratos/${idParaApi}`,
+      soloDefinidos({
+        telefono: datos.telefono,
+        dependencia: datos.dependencia || datos.dependencia_id || undefined,
+        objeto_contractual: datos.objeto_contractual ?? datos.objeto,
+        fecha_inicio: datos.fecha_inicio,
+        fecha_fin: datos.fecha_fin,
+      }),
+    )
+
+    // 2. Cédula del contratista en el formato GCCON-F-088
+    const identificacion = datos.identificacion || datos.documentoContratista || datos.documento
+    if (identificacion) {
+      await api.put(`/contratos/${idParaApi}/formato`, { identificacion_contratista: identificacion })
+    }
 
     await cargarSolicitudes()
     return item

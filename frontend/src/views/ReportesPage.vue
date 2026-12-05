@@ -70,7 +70,7 @@ const columns = [
 const tarjetas = ref([
   { titulo: 'Total contratos', cantidad: 0, color: 'text-grey-9' },
   { titulo: 'Finalizados', cantidad: 0, color: 'text-positive' },
-  { titulo: 'En proceso', cantidad: 0, color: 'text-primary' },
+  { titulo: 'En trámite', cantidad: 0, color: 'text-primary' },
   { titulo: 'Rechazados', cantidad: 0, color: 'text-negative' },
 ])
 

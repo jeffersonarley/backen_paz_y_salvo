@@ -88,6 +88,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/authStore.js'
 import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import { opcionesPlantilla, nombrePlantilla } from '../utils/plantillasContrato.js'
+import { etiquetaEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -101,7 +102,7 @@ const plantillaPredeterminada = ref('COMPLETA')
 const columns = [
   { name: 'numero_contrato', label: 'Contrato', field: (row) => row.numero_contrato || row.numeroContrato, align: 'left', sortable: true },
   { name: 'nombre_contratista', label: 'Contratista', field: (row) => row.nombre_contratista || row.contratista, align: 'left', sortable: true },
-  { name: 'estado', label: 'Estado', field: 'estado', align: 'center', sortable: true },
+  { name: 'estado', label: 'Estado', field: 'estado', format: (v) => etiquetaEstado(v), align: 'center', sortable: true },
   { name: 'plantilla', label: 'Plantilla Seleccionada', field: (row) => row.plantilla_tipo || row.plantillaTipo || 'COMPLETA', align: 'left' },
   { name: 'acciones', label: 'Acciones', field: 'acciones', align: 'center' },
 ]

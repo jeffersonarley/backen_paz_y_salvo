@@ -160,8 +160,9 @@
       <!-- Columna de Acciones -->
       <template #body-cell-acciones="props">
         <q-td :props="props" class="q-gutter-xs text-center">
+          <!-- Firmar solo mientras la solicitud está en firmas de las dependencias -->
           <q-btn
-            v-if="puedeFirmar"
+            v-if="puedeFirmar && ['Pendiente de Firmas', 'Rechazado'].includes(props.row.estado)"
             flat
             round
             dense
@@ -266,150 +267,177 @@
       </template>
     </q-table>
 
-    <!-- Diálogo Formulario -->
+    <!-- Diálogo Editar Solicitud (contratista, en Borrador o tras un rechazo) -->
     <q-dialog v-model="dialogo" persistent>
-      <q-card style="min-width: 550px; max-width: 90vw">
-        <q-card-section class="row items-center justify-between">
-          <div class="text-h6 text-primary text-weight-bold">
-            {{ editando ? 'Editar Solicitud' : 'Nueva Solicitud' }}
+      <q-card class="dialogo-editar">
+        <q-card-section class="row items-center no-wrap q-pb-sm">
+          <q-icon name="edit_note" color="primary" size="28px" class="q-mr-sm" />
+          <div class="col">
+            <div class="text-h6 text-primary text-weight-bold">Editar solicitud</div>
+            <div class="text-caption text-grey-7">
+              {{ solicitud.numeroSolicitud }} · Contrato {{ solicitud.numeroContrato }}
+            </div>
           </div>
-          <q-btn icon="close" flat round dense v-close-popup @click="cancelar" />
+          <q-btn icon="close" flat round dense @click="cancelar" />
         </q-card-section>
 
         <q-separator />
 
         <q-form ref="formRef" @submit.prevent="guardarSolicitud">
-          <q-card-section class="q-gutter-y-sm">
-            <!-- Número de Solicitud (Consecutivo automático institucional) -->
-            <q-input
-              outlined
+          <q-card-section class="dialogo-editar__cuerpo q-gutter-y-sm">
+            <q-banner
+              v-if="solicitud.observacionRechazo"
               dense
-              v-model="solicitud.numeroSolicitud"
-              label="Número de Radicado / Solicitud *"
-              readonly
-              hint="Radicado oficial generado automáticamente por el sistema"
-              :rules="[(val) => !!val || 'El número de solicitud es obligatorio']"
+              rounded
+              class="bg-red-1 text-negative text-caption"
             >
-              <template #prepend>
-                <q-icon name="tag" color="grey-7" />
-              </template>
-            </q-input>
+              <template #avatar><q-icon name="report_problem" color="negative" /></template>
+              <strong>Observación a corregir:</strong> {{ solicitud.observacionRechazo }}
+            </q-banner>
 
-            <!-- Contratista (Selección del catálogo de contratistas supervisados) -->
-            <q-select
-              outlined
-              dense
-              v-model="solicitud.contratista"
-              label="Contratista *"
-              :options="opcionesContratistas"
-              option-label="etiqueta"
-              option-value="nombre"
-              emit-value
-              map-options
-              use-input
-              fill-input
-              hide-selected
-              input-debounce="0"
-              new-value-mode="add-unique"
-              @update:model-value="onSeleccionarContratista"
-              :rules="[(val) => !!val || 'El nombre del contratista es obligatorio']"
-              hint="Seleccione un contratista registrado o ingrese uno nuevo"
-            >
-              <template #prepend>
-                <q-icon name="person" color="primary" />
-              </template>
-            </q-select>
+            <!-- Datos asignados por el sistema: solo lectura -->
+            <div>
+              <div class="dialogo-editar__fijos">
+                <div>
+                  <div class="text-caption text-grey-7">Contratista</div>
+                  <div class="text-weight-medium">{{ solicitud.contratista || '—' }}</div>
+                </div>
+                <div>
+                  <div class="text-caption text-grey-7">Número de contrato</div>
+                  <div class="text-weight-medium">{{ solicitud.numeroContrato || '—' }}</div>
+                </div>
+                <div>
+                  <div class="text-caption text-grey-7">Supervisor</div>
+                  <div class="text-weight-medium">{{ solicitud.supervisor || 'Sin asignar' }}</div>
+                </div>
+              </div>
+              <div class="text-caption text-grey-6 q-mt-xs">
+                El número de contrato y el supervisor los asigna el sistema.
+              </div>
+            </div>
 
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-sm-6">
-                <!-- Identificación del Contratista -->
                 <q-input
                   outlined
                   dense
                   v-model="solicitud.identificacion"
-                  label="Identificación / Cédula *"
-                  hint="Cédula requerida para GCCON-F-088"
-                  :rules="[(val) => !!val || 'La identificación es obligatoria']"
+                  label="Cédula *"
+                  :rules="[(val) => !!String(val || '').trim() || 'La cédula es obligatoria']"
                 >
-                  <template #prepend>
-                    <q-icon name="badge" color="primary" />
-                  </template>
+                  <template #prepend><q-icon name="badge" color="primary" /></template>
                 </q-input>
               </div>
               <div class="col-12 col-sm-6">
-                <!-- Número de Contrato (Varía por año/vigencia) -->
                 <q-input
                   outlined
                   dense
-                  v-model="solicitud.numeroContrato"
-                  label="Número de Contrato (por año) *"
-                  :rules="[
-                    (val) => !!val || 'El número de contrato es obligatorio',
-                    (val) => validarNumeroContratoUnico(val),
-                  ]"
-                  @update:model-value="alCambiarNumeroContrato"
-                  hint="Ej. CNT-2026-056 (cada contrato debe ser único)"
+                  v-model="solicitud.telefono"
+                  label="Teléfono *"
+                  :rules="reglasTelefono"
                 >
-                  <template #prepend>
-                    <q-icon name="description" color="primary" />
-                  </template>
+                  <template #prepend><q-icon name="phone" color="primary" /></template>
                 </q-input>
               </div>
             </div>
 
-            <!-- Dependencia -->
             <q-select
               outlined
               dense
-              v-model="solicitud.dependencia"
+              v-model="solicitud.dependenciaId"
               label="Dependencia *"
               :options="opcionesDependencias"
               option-label="nombre"
-              option-value="nombre"
+              option-value="id"
               emit-value
               map-options
-              use-input
-              fill-input
-              hide-selected
-              input-debounce="0"
-              new-value-mode="add-unique"
-              @update:model-value="onSeleccionarDependencia"
               :rules="[(val) => !!val || 'La dependencia es obligatoria']"
-              hint="Área institucional que validará bienes y paz y salvo"
             >
-              <template #prepend>
-                <q-icon name="business" color="primary" />
-              </template>
+              <template #prepend><q-icon name="business" color="primary" /></template>
             </q-select>
 
-            <!-- Responsable de Área -->
             <q-input
               outlined
               dense
-              v-model="solicitud.responsable"
-              label="Responsable de Área Asignado *"
-              :rules="[(val) => !!val || 'El responsable es obligatorio']"
-              hint="Funcionario al que va dirigida la solicitud para firma"
-            >
-              <template #prepend>
-                <q-icon name="badge" color="primary" />
-              </template>
-            </q-input>
-
-            <q-input
-              outlined
-              dense
-              type="date"
-              v-model="solicitud.fecha"
-              label="Fecha *"
-              stack-label
-              :rules="[(val) => !!val || 'La fecha es obligatoria']"
+              v-model="solicitud.objeto"
+              type="textarea"
+              autogrow
+              label="Objeto contractual *"
+              :rules="[(val) => !!String(val || '').trim() || 'El objeto contractual es obligatorio']"
             />
+
+            <div class="row q-col-gutter-sm">
+              <div class="col-12 col-sm-6">
+                <q-input
+                  outlined
+                  dense
+                  readonly
+                  v-model="solicitud.fechaInicio"
+                  label="Fecha de inicio *"
+                  stack-label
+                  hint="De lunes a viernes"
+                  :rules="reglasFechaInicio"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                        <q-date
+                          v-model="solicitud.fechaInicio"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaInicio"
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
+              </div>
+              <div class="col-12 col-sm-6">
+                <q-input
+                  outlined
+                  dense
+                  readonly
+                  v-model="solicitud.fechaFin"
+                  label="Fecha de terminación *"
+                  stack-label
+                  :hint="hintFechaFin"
+                  :rules="reglasFechaFin"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy cover transition-show="scale" transition-hide="scale">
+                        <q-date
+                          v-model="solicitud.fechaFin"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaFin"
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
+              </div>
+            </div>
           </q-card-section>
+
+          <q-separator />
 
           <q-card-actions align="right" class="q-pa-md">
             <q-btn flat label="Cancelar" color="grey-8" @click="cancelar" />
-            <q-btn unelevated type="submit" color="positive" label="Guardar" />
+            <q-btn
+              unelevated
+              type="submit"
+              color="positive"
+              icon="save"
+              label="Guardar cambios"
+              :loading="guardando"
+            />
           </q-card-actions>
         </q-form>
       </q-card>
@@ -582,16 +610,15 @@ import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
-import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import { etiquetaEstado, colorEstado } from '../utils/estados'
+import { aISO, reglasRangoFechas } from '../utils/rangoFechas.js'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
 
 const $q = useQuasar()
 const router = useRouter()
 const store = useSolicitudesStore()
-const contratistasStore = useContratistasStore()
 const dependenciasStore = useDependenciasStore()
 const auth = useAuthStore()
 
@@ -599,89 +626,36 @@ onMounted(async () => {
   if (store.cargarSolicitudes) {
     store.cargarSolicitudes()
   }
-  if (contratistasStore.cargarContratistas) {
-    await contratistasStore.cargarContratistas()
-  }
   if (dependenciasStore.cargarDependencias) {
     await dependenciasStore.cargarDependencias()
   }
 })
 
-const opcionesContratistas = computed(() => {
-  return (contratistasStore.contratistas || []).map((c) => ({
-    nombre: c.nombre,
-    numeroContrato: c.numeroContrato || '',
-    etiqueta: `${c.nombre} (${c.numeroContrato || 'Sin contrato'})`,
-  }))
-})
-
-function onSeleccionarContratista(val) {
-  if (!val) return
-  const nombreContratista = typeof val === 'object' ? val.nombre : val
-  solicitud.value.contratista = nombreContratista
-
-  const encontrado = (contratistasStore.contratistas || []).find(
-    (c) => c.nombre.toLowerCase().trim() === String(nombreContratista).toLowerCase().trim(),
-  )
-  if (encontrado) {
-    if (encontrado.documento) {
-      solicitud.value.documentoContratista = encontrado.documento
-      solicitud.value.identificacion = encontrado.documento
-    }
-    if (encontrado.numeroContrato) {
-      solicitud.value.numeroContrato = editando.value
-        ? encontrado.numeroContrato
-        : obtenerSiguienteNumeroContrato(encontrado.numeroContrato)
-      if (!editando.value) {
-        solicitud.value.numeroSolicitud = `SOL-${String(solicitud.value.numeroContrato).replace(/\D/g, '').slice(-4).padStart(4, '0')}`
-      }
-    }
-    // Si no es un supervisor imponiendo su área, cargar la dependencia y supervisor por defecto del contratista
-    if (auth.rolUsuario !== 'SUPERVISOR') {
-      if (encontrado.dependencia) {
-        solicitud.value.dependencia = encontrado.dependencia
-      }
-      if (encontrado.supervisor) {
-        solicitud.value.responsable = encontrado.supervisor
-      }
-    }
-  } else if (typeof val === 'object' && val.numeroContrato) {
-    solicitud.value.numeroContrato = editando.value
-      ? val.numeroContrato
-      : obtenerSiguienteNumeroContrato(val.numeroContrato)
-    if (!editando.value) {
-      solicitud.value.numeroSolicitud = `SOL-${String(solicitud.value.numeroContrato).replace(/\D/g, '').slice(-4).padStart(4, '0')}`
-    }
-  }
-}
-
-const opcionesDependencias = computed(() => {
-  return (dependenciasStore.dependencias || [])
+const opcionesDependencias = computed(() =>
+  (dependenciasStore.dependencias || [])
     .filter((d) => d.estado !== 'Inactiva')
-    .map((d) => ({
-      nombre: d.nombre,
-      responsable: d.responsable,
-      correo: d.correo,
-    }))
-})
+    .map((d) => ({ id: String(d._idReal || d._id || d.id), nombre: d.nombre || d.nombre_dependencia })),
+)
 
-function onSeleccionarDependencia(val) {
-  if (!val) return
-  if (typeof val === 'object') {
-    solicitud.value.dependencia = val.nombre
-    if (val.responsable) {
-      solicitud.value.responsable = val.responsable
-    }
-  } else if (typeof val === 'string') {
-    solicitud.value.dependencia = val
-    const encontrada = dependenciasStore.dependencias.find(
-      (d) => d.nombre.toLowerCase().trim() === val.toLowerCase().trim(),
-    )
-    if (encontrada?.responsable) {
-      solicitud.value.responsable = encontrada.responsable
-    }
-  }
-}
+// Mismas reglas que al crear la solicitud (el servidor también las valida)
+const telefonoLimpio = (val) => String(val || '').replace(/[\s-]/g, '')
+const reglasTelefono = [
+  (val) => !!String(val || '').trim() || 'El teléfono es obligatorio',
+  (val) => /^\+?\d{10,15}$/.test(telefonoLimpio(val)) || 'Mínimo 10 dígitos, solo números',
+]
+// Como en el servidor: "no pasada" solo se exige si la fecha de terminación cambió
+const {
+  opcionesFechaInicio,
+  opcionesFechaFin,
+  hintFechaFin: textoHintFechaFin,
+  reglasFechaInicio,
+  reglasFechaFin,
+} = reglasRangoFechas(
+  () => solicitud.value.fechaInicio,
+  () => solicitud.value.fechaFin,
+  () => aISO(solicitud.value.fechaFin) !== aISO(solicitud.value.fechaFinOriginal),
+)
+const hintFechaFin = computed(textoHintFechaFin)
 
 const puedeFirmar = computed(() => auth.tienePermiso(['RESPONSABLE_AREA']))
 
@@ -788,8 +762,6 @@ function ordenarPorMasReciente(lista) {
   })
 }
 
-const editando = ref(false)
-const codigoEditar = ref(null)
 const dialogoNovedades = ref(false)
 const solicitudSeleccionadaNovedad = ref(null)
 const novedadesSeleccionadas = ref([])
@@ -845,132 +817,28 @@ function abrirModalNovedades(fila) {
   dialogoNovedades.value = true
 }
 
-const rows = computed(() => {
-  const lista = store.solicitudes || []
-  if (!auth.usuario) return ordenarPorMasReciente(lista)
+// El servidor ya entrega a cada rol solo lo que le corresponde (el contratista, las suyas; el
+// supervisor, las que supervisa, las del coordinador al que apoya y las que firma por una
+// dependencia a su cargo; el responsable, las de su área). Aquí solo se ordenan.
+const rows = computed(() => ordenarPorMasReciente(store.solicitudes || []))
 
-  const rol = (auth.rolUsuario || '').toUpperCase()
-
-  // 1. Si es CONTRATISTA: Solo debe ver sus propias solicitudes
-  if (rol === 'CONTRATISTA') {
-    const u = auth.usuario
-    const miNombre = normalizarTexto(u.nombre || u.nombre_completo)
-    const miDocumento = String(u.documento || u.identificacion || '').trim()
-    const miCorreo = normalizarTexto(u.correo || u.correo_institucional)
-    const miContrato = normalizarTexto(u.numeroContrato || u.contrato)
-    const miId = String(u.id || u._id || '').trim()
-
-    let creadasSesion = []
-    try {
-      const claveUser = String(u.id || u._id || u.correo || 'default').trim()
-      creadasSesion = JSON.parse(sessionStorage.getItem(`solicitudes_creadas_${claveUser}`) || '[]')
-    } catch {
-      creadasSesion = []
-    }
-    const setCreadas = new Set(creadasSesion.map((x) => normalizarTexto(x)))
-
-    const filtradas = lista.filter((s) => {
-      const con = normalizarTexto(s.numeroContrato || s.contrato)
-      const sol = normalizarTexto(s.numeroSolicitud || s.solicitud)
-      const id = normalizarTexto(s._id || s.id)
-      const nom = normalizarTexto(s.contratista || s.nombreContratista || s.nombre_contratista)
-      const doc = String(s.documentoContratista || s.identificacion || s.documento || '').trim()
-      const cor = normalizarTexto(s.correo || s.correoContratista)
-      const conId = String(s.contratista_id || s.usuario_id || s.usuario?._id || s.usuario || s.creadoPorUsuario || '').trim()
-
-      // Si fue creada por este mismo contratista en esta sesión:
-      if (setCreadas.has(con) || setCreadas.has(sol) || setCreadas.has(id)) {
-        return true
-      }
-
-      // Si pertenece a este contratista:
-      if (miDocumento && doc && miDocumento === doc) return true
-      if (miId && conId && miId === conId) return true
-      if (miCorreo && cor && miCorreo === cor) return true
-      if (miContrato && con && (miContrato === con || con.includes(miContrato))) return true
-      if (miNombre && nom && (nom.includes(miNombre) || miNombre.includes(nom))) return true
-
-      return false
-    })
-    return ordenarPorMasReciente(filtradas)
-  }
-
-  // 2. Si es SUPERVISOR: Solo debe ver las solicitudes asignadas a su supervisión
-  if (rol === 'SUPERVISOR') {
-    const u = auth.usuario
-    const miNombre = normalizarTexto(u.nombre || u.nombre_completo)
-    const miCorreo = normalizarTexto(u.correo || u.correo_institucional)
-    const miId = String(u.id || u._id || '').trim()
-
-    const filtradas = lista.filter((s) => {
-      // Las suyas y las del coordinador al que apoya (el servidor ya filtró)
-      if (s.puedeSupervisar) return true
-      const resp = normalizarTexto(s.responsable || s.supervisor)
-      const supId = String(s.supervisor_id || s.supervisor?._id || '').trim()
-      const cor = normalizarTexto(s.correoSupervisor || s.correo_supervisor)
-
-      // Coincidencia directa por nombre, correo o ID de supervisor
-      if (miNombre && resp && (resp.includes(miNombre) || miNombre.includes(resp))) return true
-      if (miCorreo && cor && miCorreo === cor) return true
-      if (miId && supId && miId === supId) return true
-
-      // Coincidencia a través de los contratistas asignados a este supervisor
-      const nomCont = normalizarTexto(s.contratista || s.nombreContratista || s.nombre_contratista)
-      const matchCont = (contratistasStore.contratistas || []).find((c) => {
-        const nc = normalizarTexto(c.nombre)
-        return nc && (nc.includes(nomCont) || nomCont.includes(nc))
-      })
-      if (matchCont?.supervisor) {
-        const supDeCont = normalizarTexto(matchCont.supervisor)
-        if (miNombre && supDeCont && (supDeCont.includes(miNombre) || miNombre.includes(supDeCont))) {
-          return true
-        }
-      }
-
-      return false
-    })
-    return ordenarPorMasReciente(filtradas)
-  }
-
-  // 3. Si es RESPONSABLE_AREA: ve solicitudes de su área / pendientes de firma
-  if (rol === 'RESPONSABLE_AREA') {
-    const u = auth.usuario
-    const miDep = normalizarTexto(u.dependencia)
-    if (miDep) {
-      const filtradas = lista.filter((s) => {
-        // Las del coordinador al que apoya en la supervisión
-        if (s.puedeSupervisar) return true
-        const dep = normalizarTexto(s.dependencia)
-        if (dep && (dep.includes(miDep) || miDep.includes(dep))) return true
-        if (Array.isArray(s.firmas)) {
-          return s.firmas.some((f) => {
-            const nomF = normalizarTexto(f.dependenciaNombre || f.dependencia)
-            return nomF && (nomF.includes(miDep) || miDep.includes(nomF))
-          })
-        }
-        return false
-      })
-      if (filtradas.length > 0) return ordenarPorMasReciente(filtradas)
-    }
-    return ordenarPorMasReciente(lista)
-  }
-
-  // 4. Si es ADMINISTRADOR: ve todas las solicitudes
-  return ordenarPorMasReciente(lista)
-})
-
-const solicitud = ref({
+const formularioVacio = () => ({
+  _id: null,
   numeroSolicitud: '',
   numeroContrato: '',
   contratista: '',
+  supervisor: '',
   identificacion: '',
-  documentoContratista: '',
-  dependencia: '',
-  responsable: '',
-  fecha: new Date().toISOString().substring(0, 10),
-  estado: 'En revisión',
+  telefono: '',
+  dependenciaId: null,
+  objeto: '',
+  fechaInicio: '',
+  fechaFin: '',
+  fechaFinOriginal: '',
   observacionRechazo: '',
 })
+const solicitud = ref(formularioVacio())
+const guardando = ref(false)
 
 const columns = [
   {
@@ -1237,25 +1105,19 @@ function verCertificado(fila) {
 }
 
 async function guardarSolicitud() {
-  if (formRef.value) {
-    const esValido = await formRef.value.validate()
-    if (!esValido) return
-  }
-
-  const iden = (solicitud.value.identificacion || solicitud.value.documentoContratista || '').trim()
-  const datos = { ...solicitud.value, identificacion: iden, documentoContratista: iden }
-
+  if (formRef.value && !(await formRef.value.validate())) return
+  guardando.value = true
   try {
-    if (editando.value) {
-      // Solo se confirma cuando el servidor guarda (contrato en Borrador o Rechazado)
-      await store.actualizarSolicitud(codigoEditar.value, datos)
-      $q.notify({ type: 'positive', message: 'Solicitud actualizada correctamente.', timeout: 2500 })
-    } else {
-      await store.agregarSolicitud(datos)
-      paginationTable.value.page = 1
-      filtro.value = ''
-      $q.notify({ type: 'positive', message: 'Solicitud registrada correctamente.', timeout: 2500 })
-    }
+    // Solo se guarda si el servidor lo acepta (contrato en Borrador o Rechazado)
+    await store.actualizarSolicitud(solicitud.value._id, {
+      identificacion: String(solicitud.value.identificacion || '').trim(),
+      telefono: telefonoLimpio(solicitud.value.telefono),
+      dependencia: solicitud.value.dependenciaId,
+      objeto_contractual: String(solicitud.value.objeto || '').trim(),
+      fecha_inicio: aISO(solicitud.value.fechaInicio),
+      fecha_fin: aISO(solicitud.value.fechaFin),
+    })
+    $q.notify({ type: 'positive', message: 'Solicitud actualizada correctamente.', timeout: 2500 })
     limpiarFormulario()
   } catch (err) {
     $q.notify({
@@ -1263,93 +1125,29 @@ async function guardarSolicitud() {
       message: err.response?.data?.mensaje || 'No se pudo guardar la solicitud en el servidor.',
       timeout: 4000,
     })
+  } finally {
+    guardando.value = false
   }
 }
 
 function editarSolicitud(fila) {
-  const codigoExistente =
-    fila._id ||
-    fila.numeroSolicitud ||
-    fila.solicitud ||
-    fila.codigo ||
-    fila.numeroContrato ||
-    fila.contrato ||
-    ''
-
   solicitud.value = {
+    ...formularioVacio(),
     _id: fila._id,
-    numeroSolicitud: fila.numeroSolicitud || fila.solicitud || fila.codigo || codigoExistente,
-    numeroContrato: fila.numeroContrato || fila.contrato || '',
-    contratista: fila.contratista || fila.nombreContratista || '',
-    identificacion: fila.identificacion || fila.documentoContratista || fila.documento || '',
-    ciudad: !fila.ciudad || fila.ciudad === 'Ibagué' ? 'San Gil' : fila.ciudad,
-    regional: !fila.regional || fila.regional === 'Tolima' ? 'Santander' : fila.regional,
-    direccion: (fila.direccion || fila.dependencia || fila.nombreDependencia || '').replace(
-      /\s*\/\s*Contratista/i,
-      '',
-    ),
-    fechaContrato:
-      fila.fechaContrato ||
-      (fila.contrato && fila.contrato.includes('/') ? fila.contrato : '18/09/2026'),
-    causalTerminacion: fila.causalTerminacion || 'LIQUIDACION_MUTUO_ACUERDO',
-    clasificacion: fila.clasificacion || 'Publica',
-    dependencia: fila.dependencia || fila.nombreDependencia || '',
-    responsable: fila.responsable || fila.supervisor || '',
-    fecha: fila.fecha || new Date().toISOString().substring(0, 10),
-    estado: fila.estado || 'En revisión',
-    observacionRechazo: fila.observacionRechazo || fila.observaciones_supervisor || '',
+    numeroSolicitud: fila.numeroSolicitud || '',
+    numeroContrato: fila.numeroContrato || '',
+    contratista: fila.contratista || '',
+    supervisor: fila.supervisor || '',
+    identificacion: fila.identificacion || '',
+    telefono: fila.telefono || '',
+    dependenciaId: fila.dependencia_id ? String(fila.dependencia_id) : null,
+    objeto: fila.objeto_contractual || '',
+    fechaInicio: aISO(fila.fecha_inicio),
+    fechaFin: aISO(fila.fecha_fin),
+    fechaFinOriginal: aISO(fila.fecha_fin),
+    observacionRechazo: fila.observacionRechazo || '',
   }
-
-  codigoEditar.value = codigoExistente
-  editando.value = true
   dialogo.value = true
-}
-
-function obtenerSiguienteNumeroContrato(baseContrato) {
-  const existentes = new Set(
-    (store.solicitudes || []).map((s) =>
-      String(s.numeroContrato || s.contrato || '').toUpperCase().trim(),
-    ),
-  )
-
-  if (baseContrato && !existentes.has(String(baseContrato).toUpperCase().trim())) {
-    return String(baseContrato).trim()
-  }
-
-  let maxNum = 0
-  for (const c of existentes) {
-    const match = c.match(/CNT-2026-(\d+)/i)
-    if (match) {
-      const n = parseInt(match[1], 10)
-      if (n > maxNum && n < 9000) maxNum = n
-    }
-  }
-  let siguiente = Math.max(maxNum + 1, 56)
-  while (existentes.has(`CNT-2026-${String(siguiente).padStart(3, '0')}`)) {
-    siguiente++
-  }
-  return `CNT-2026-${String(siguiente).padStart(3, '0')}`
-}
-
-function alCambiarNumeroContrato(val) {
-  if (!editando.value && val) {
-    const digitos = String(val).replace(/\D/g, '').slice(-4).padStart(4, '0')
-    solicitud.value.numeroSolicitud = `SOL-${digitos || '2026'}`
-  }
-}
-
-function validarNumeroContratoUnico(val) {
-  if (editando.value) return true
-  if (!val) return true
-  const numNormalizado = String(val).trim().toUpperCase()
-  const existe = (store.solicitudes || []).some((s) => {
-    const c = String(s.numeroContrato || s.contrato || '').trim().toUpperCase()
-    return c === numNormalizado
-  })
-  if (existe) {
-    return `El contrato "${val}" ya tiene una solicitud registrada. Ingrese un número diferente (ej. nueva vigencia o consecutivo).`
-  }
-  return true
 }
 
 function cancelar() {
@@ -1357,21 +1155,8 @@ function cancelar() {
 }
 
 function limpiarFormulario() {
-  solicitud.value = {
-    numeroSolicitud: '',
-    numeroContrato: '',
-    contratista: '',
-    identificacion: '',
-    documentoContratista: '',
-    dependencia: '',
-    responsable: '',
-    fecha: new Date().toISOString().substring(0, 10),
-    estado: 'En revisión',
-    observacionRechazo: '',
-  }
+  solicitud.value = formularioVacio()
   dialogo.value = false
-  editando.value = false
-  codigoEditar.value = null
   if (formRef.value) {
     formRef.value.resetValidation()
   }
@@ -1379,6 +1164,26 @@ function limpiarFormulario() {
 </script>
 
 <style scoped>
+.dialogo-editar {
+  width: 640px;
+  max-width: 95vw;
+}
+
+.dialogo-editar__cuerpo {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.dialogo-editar__fijos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #f5f7f5;
+  border: 1px solid #e0e6e0;
+}
+
 .banner {
   display: flex;
   align-items: center;

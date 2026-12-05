@@ -327,6 +327,7 @@ const ultimaSolicitud = (fila) => ultimaPorContratista.value.get(String(fila?._i
 
 onMounted(async () => {
   cargarSolicitudes()
+  store.cargarContratistas()
   if (supervisoresStore.cargarSupervisores) {
     await supervisoresStore.cargarSupervisores()
   }

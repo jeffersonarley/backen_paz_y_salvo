@@ -1,11 +1,20 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import api from '../services/api'
+import { useAuthStore } from './authStore'
+
+// Solo el Supervisor y el Administrador pueden consultar la lista de contratistas
+const ROLES_CON_ACCESO = ['SUPERVISOR', 'ADMINISTRADOR']
 
 export const useContratistasStore = defineStore('contratistas', () => {
   const contratistas = ref([])
   const cargando = ref(false)
   async function cargarContratistas() {
+    const rol = String(useAuthStore().rolUsuario || '').toUpperCase()
+    if (!ROLES_CON_ACCESO.includes(rol)) {
+      contratistas.value = []
+      return
+    }
     cargando.value = true
     try {
       const resp = await api.get('/usuarios?rol=Contratista')

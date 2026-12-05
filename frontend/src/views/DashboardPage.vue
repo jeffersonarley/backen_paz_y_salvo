@@ -3,7 +3,7 @@
     <!-- Encabezado -->
     <div class="encabezado row items-center q-col-gutter-md q-mb-lg">
       <div class="col-12 col-md">
-        <div class="text-caption text-grey-7 text-capitalize">{{ fechaActual }}</div>
+        <div class="text-caption text-grey-7">{{ fechaActual }}</div>
         <div class="text-h5 text-weight-bold text-grey-9 q-mt-xs">
           {{ saludo }}, {{ primerNombre }}
         </div>
@@ -387,18 +387,31 @@ const contarRol = (clave) => usuariosActivos.value.filter((u) => normRol(u.rol).
 
 // ---------- Encabezado ----------
 const primerNombre = computed(() => String(auth.usuario?.nombre || 'Usuario').split(' ')[0])
+// Hora y fecha de Colombia, aunque el equipo tenga otra zona horaria
 const saludo = computed(() => {
-  const h = new Date().getHours()
+  const h = Number(
+    new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone: 'America/Bogota' }).format(
+      new Date(),
+    ),
+  )
   if (h < 12) return 'Buenos días'
   if (h < 19) return 'Buenas tardes'
   return 'Buenas noches'
 })
-const fechaActual = new Date().toLocaleDateString('es-CO', {
-  weekday: 'long',
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-})
+// "Sábado, 5 de diciembre de 2026": solo la primera letra en mayúscula
+const fechaActual = (() => {
+  const texto = new Date().toLocaleDateString('es-CO', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'America/Bogota',
+  })
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+})()
+
+// "1 supervisor", "3 supervisores"
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`
 
 const PERFILES = {
   ADMINISTRADOR: {
@@ -551,7 +564,7 @@ const siguientePaso = computed(() => {
 const tarjetas = computed(() => {
   if (esAdmin.value) {
     return [
-      { titulo: 'Usuarios activos', cantidad: usuariosActivos.value.length, icono: 'groups', descripcion: `${contarRol('SUPER')} supervisores · ${contarRol('RESPONSABLE')} responsables`, to: { name: 'usuarios' } },
+      { titulo: 'Usuarios activos', cantidad: usuariosActivos.value.length, icono: 'groups', descripcion: `${plural(contarRol('SUPER'), 'supervisor', 'supervisores')} · ${plural(contarRol('RESPONSABLE'), 'responsable', 'responsables')}`, to: { name: 'usuarios' } },
       { titulo: 'Contratistas', cantidad: contarRol('CONTRAT'), icono: 'badge', to: { name: 'contratistas' } },
       { titulo: 'Dependencias', cantidad: dependencias.value.length, icono: 'business', to: { name: 'dependencias' } },
       { titulo: 'En firmas', cantidad: contar(['Pendiente de Firmas', 'Pendiente de Firma del Contratista']), icono: 'draw', color: 'warning', to: { name: 'solicitudes' } },
