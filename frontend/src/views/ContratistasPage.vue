@@ -50,10 +50,17 @@
     >
       <template #body-cell-numeroContrato="props">
         <q-td :props="props">
-          <q-badge color="blue-1" text-color="primary" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="ultimaSolicitud(props.row)"
+            color="blue-1"
+            text-color="primary"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="description" class="q-mr-xs" />
-            {{ props.row.numeroContrato || 'Sin contrato' }}
+            {{ ultimaSolicitud(props.row).numero_contrato }}
+            <q-tooltip>Número asignado por el sistema a su última solicitud enviada</q-tooltip>
           </q-badge>
+          <span v-else class="text-caption text-grey-6">Sin solicitudes enviadas</span>
         </q-td>
       </template>
 
@@ -125,19 +132,20 @@
               :rules="[(val) => !!val || 'El nombre es obligatorio']"
             />
 
-            <q-input
-              v-model="contratista.numeroContrato"
-              label="Número de Contrato (Vigencia Actual) *"
-              placeholder="Ej. CNT-2026-001"
-              outlined
-              dense
-              :rules="[(val) => !!val || 'El número de contrato es obligatorio']"
-              hint="Código oficial del contrato supervisado (se actualiza por año/vigencia)"
-            >
-              <template #prepend>
+            <!-- El número de contrato no se escribe aquí: el sistema lo asigna (consecutivo por vigencia)
+                 cada vez que el contratista crea una solicitud -->
+            <q-banner rounded dense class="bg-grey-2 text-grey-8 q-mb-xs">
+              <template #avatar>
                 <q-icon name="description" color="primary" />
               </template>
-            </q-input>
+              <div class="text-caption">
+                <strong>Número de contrato:</strong> lo asigna el sistema automáticamente cuando el
+                contratista crea su solicitud (CNT-{{ new Date().getFullYear() }}-001, 002, ...).
+                <span v-if="ultimaSolicitud(contratista)">
+                  Última solicitud: <strong>{{ ultimaSolicitud(contratista).numero_contrato }}</strong>.
+                </span>
+              </div>
+            </q-banner>
 
             <!-- Asignación de Supervisor y Dependencia por Defecto -->
             <div v-if="esSupervisor" class="q-py-xs">
@@ -288,6 +296,7 @@ import { useQuasar } from 'quasar'
 import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useSupervisoresStore } from '../stores/useSupervisoresStore.js'
 import { useAuthStore } from '../stores/authStore.js'
+import api from '../services/api'
 
 // Instancia de los Stores
 const store = useContratistasStore()
@@ -297,7 +306,27 @@ const $q = useQuasar()
 
 const esSupervisor = computed(() => auth.rolUsuario === 'SUPERVISOR')
 
+// Última solicitud enviada de cada contratista (los borradores solo los ve el contratista)
+const ultimaPorContratista = ref(new Map())
+async function cargarSolicitudes() {
+  try {
+    const { data } = await api.get('/contratos')
+    const lista = Array.isArray(data) ? data : data?.contratos || []
+    const mapa = new Map()
+    // El servidor las entrega de la más reciente a la más antigua
+    for (const c of lista) {
+      const id = String(c.usuario?._id || c.usuario || '')
+      if (id && !mapa.has(id)) mapa.set(id, c)
+    }
+    ultimaPorContratista.value = mapa
+  } catch (e) {
+    console.warn('No se pudieron cargar las solicitudes de los contratistas:', e.message)
+  }
+}
+const ultimaSolicitud = (fila) => ultimaPorContratista.value.get(String(fila?._id || fila?.id || ''))
+
 onMounted(async () => {
+  cargarSolicitudes()
   if (supervisoresStore.cargarSupervisores) {
     await supervisoresStore.cargarSupervisores()
   }
@@ -387,8 +416,8 @@ const columns = [
   },
   {
     name: 'numeroContrato',
-    label: 'Contrato Asignado',
-    field: (row) => row.numeroContrato || '—',
+    label: 'Última Solicitud',
+    field: (row) => ultimaSolicitud(row)?.numero_contrato || '',
     align: 'left',
     sortable: true,
   },
@@ -518,8 +547,6 @@ async function guardarContratista() {
 
 function nuevoContratista() {
   limpiarFormulario()
-  const siguienteNum = (store.contratistas.length + 1).toString().padStart(3, '0')
-  contratista.value.numeroContrato = `CNT-2026-${siguienteNum}`
 
   if (esSupervisor.value) {
     const miNombre = auth.usuario?.nombre || 'Ing. Carlos Supervisor'
