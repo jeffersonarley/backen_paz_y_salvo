@@ -12,8 +12,8 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
       const resp = await api.get('/usuarios?rol=Supervisor')
       const lista = Array.isArray(resp.data) ? resp.data : resp.data?.usuarios || []
       if (Array.isArray(lista)) {
-        // Los desactivados no se listan (la cuenta se conserva para sus contratos)
-        const desdeAtlas = lista.filter((u) => u.activo !== false).map((u, idx) => ({
+        // Incluye los desactivados (activo: false): la página los muestra con un interruptor
+        const desdeAtlas = lista.map((u, idx) => ({
           _id: (u._id || u.id || `sup_${idx}`).toString(),
           id: (u._id || u.id || `sup_${idx}`).toString(),
           documento: u.documento || '',
@@ -28,6 +28,7 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
             u.apoyo_supervision_id?._id || u.apoyo_supervision_id || null,
           apoyo_supervision: u.apoyo_supervision_id?.nombre_completo || '',
           plantilla_predeterminada: u.plantilla_predeterminada || '',
+          activo: u.activo !== false,
           password: '',
         }))
 
@@ -82,10 +83,10 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
     await cargarSupervisores()
   }
 
-  // Desactiva la cuenta (no la borra) y recarga la lista desde el servidor
-  async function desactivar(id) {
-    if (!id) throw new Error('No se pudo identificar el supervisor.')
-    await api.patch(`/usuarios/estado/${id}`, { activo: false })
+  // Activa o desactiva la cuenta (nunca la borra) y recarga la lista desde el servidor
+  async function cambiarEstado(id, activo) {
+    if (!id) throw new Error('No se pudo identificar al supervisor.')
+    await api.patch(`/usuarios/estado/${id}`, { activo: !!activo })
     await cargarSupervisores()
   }
 
@@ -95,6 +96,6 @@ export const useSupervisoresStore = defineStore('supervisores', () => {
     cargarSupervisores,
     agregar,
     editar,
-    desactivar,
+    cambiarEstado,
   }
 })

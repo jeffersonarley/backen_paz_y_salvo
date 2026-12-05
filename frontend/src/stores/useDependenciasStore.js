@@ -132,14 +132,9 @@ export const useDependenciasStore = defineStore('dependencias', () => {
 
     if (idAtlas && idAtlas.length === 24) {
       try {
-        try {
-          await api.delete(`/dependencias/${idAtlas}`)
-        } catch {
-          await api.put(`/dependencias/${idAtlas}`, {
-            nombre_dependencia: dep.nombre || dep.nombre_dependencia,
-            activo: nuevoEstado === 'Activa',
-          })
-        }
+        // Solo cambia el estado (nunca se borra la dependencia): se indica el estado deseado
+        // en lugar de "alternar", para que un doble clic no deshaga el cambio
+        await api.put(`/dependencias/${idAtlas}`, { activo: nuevoEstado === 'Activa' })
         await cargarDependencias()
         return { ok: true }
       } catch (err) {

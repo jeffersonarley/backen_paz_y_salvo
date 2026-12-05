@@ -1081,6 +1081,20 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
     expect(String((await Usuario.findById(creado._id)).supervisor_id)).toBe(String(supervisor._id));
   });
 
+  test('desactivar un contratista no lo borra: sigue en la lista del supervisor y se puede reactivar', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const cont = await Usuario.create({ nombre_completo: 'Cont Reactivable PRUEBA', correo_institucional: 'cont.reactivable@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+
+    expect((await request(app).patch(`/api/usuarios/estado/${cont._id}`).set(auth(tokenS)).send({ activo: false })).status).toBe(200);
+    const lista = await request(app).get('/api/usuarios?rol=Contratista').set(auth(tokenS));
+    const enLista = (lista.body.usuarios || lista.body).find((u) => String(u._id) === String(cont._id));
+    expect(enLista).toBeDefined();
+    expect(enLista.activo).toBe(false);
+
+    expect((await request(app).patch(`/api/usuarios/estado/${cont._id}`).set(auth(tokenS)).send({ activo: true })).status).toBe(200);
+    expect((await Usuario.findById(cont._id)).activo).toBe(true);
+  });
+
   test('nombre, teléfono y correo se validan al crear (400) y se guardan normalizados', async () => {
     const base = { correo_institucional: 'valida.datos@empresa.edu', password: PASS, rol: 'Contratista' };
     const crear = (datos) => request(app).post('/api/usuarios').set(auth(tokenS)).send({ ...base, ...datos });

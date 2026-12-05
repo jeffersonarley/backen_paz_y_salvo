@@ -24,7 +24,7 @@
     </div>
 
     <!-- Filtro de Búsqueda -->
-    <div class="row q-mb-md">
+    <div class="row items-center q-mb-md">
       <q-input
         v-model="filtro"
         outlined
@@ -37,12 +37,20 @@
           <q-icon name="search" />
         </template>
       </q-input>
+      <!-- Desactivar no borra la cuenta: queda aquí como Inactivo y se puede volver a activar -->
+      <q-toggle
+        v-model="mostrarInactivos"
+        color="grey-7"
+        class="q-ml-md"
+        :label="`Mostrar inactivos (${totalInactivos})`"
+        :disable="totalInactivos === 0"
+      />
     </div>
 
     <!-- Tabla de Contratistas -->
     <q-table
       title="Listado de Contratistas"
-      :rows="store.contratistas || []"
+      :rows="filasVisibles"
       :columns="columnasVisibles"
       :filter="filtro"
       :filter-method="filtrarFilas"
@@ -114,6 +122,14 @@
         </q-td>
       </template>
 
+      <template #body-cell-estado="props">
+        <q-td :props="props" class="text-center">
+          <q-badge :color="props.row.activo ? 'positive' : 'grey-6'" class="q-pa-xs text-weight-bold">
+            {{ props.row.activo ? 'Activo' : 'Inactivo' }}
+          </q-badge>
+        </q-td>
+      </template>
+
       <template #body-cell-acciones="props">
         <q-td :props="props" class="text-no-wrap">
           <q-btn flat round dense color="primary" icon="edit" @click="editarContratista(props.row)">
@@ -124,11 +140,11 @@
             flat
             round
             dense
-            color="negative"
-            icon="person_off"
+            :color="props.row.activo ? 'negative' : 'positive'"
+            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
             @click="eliminarContratista(props.row)"
           >
-            <q-tooltip>Desactivar Contratista</q-tooltip>
+            <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} contratista</q-tooltip>
           </q-btn>
         </q-td>
       </template>
@@ -288,22 +304,38 @@
       </q-card>
     </q-dialog>
 
-    <!-- Diálogo Confirmar Desactivación -->
+    <!-- Diálogo Confirmar Desactivar / Activar (nunca borra la cuenta) -->
     <q-dialog v-model="dialogoEliminar">
-      <q-card style="width: 420px; max-width: 95vw">
-        <q-card-section class="row items-center">
-          <q-avatar icon="person_off" color="negative" text-color="white" class="q-mr-sm" />
-          <span class="text-h6">Confirmar desactivación</span>
+      <q-card style="width: 440px; max-width: 95vw">
+        <q-card-section class="row items-center no-wrap">
+          <q-avatar
+            :icon="activarSeleccionado ? 'person_add_alt' : 'person_off'"
+            :color="activarSeleccionado ? 'positive' : 'negative'"
+            text-color="white"
+            class="q-mr-sm"
+          />
+          <span class="text-h6">{{ activarSeleccionado ? 'Activar' : 'Desactivar' }} contratista</span>
         </q-card-section>
 
         <q-card-section class="q-pt-none text-body1">
-          <strong>{{ nombreContratistaEliminar }}</strong> no podrá iniciar sesión. Su cuenta y sus
-          solicitudes se conservan.
+          <template v-if="activarSeleccionado">
+            <strong>{{ nombreContratistaEliminar }}</strong> podrá volver a iniciar sesión.
+          </template>
+          <template v-else>
+            <strong>{{ nombreContratistaEliminar }}</strong> no podrá iniciar sesión. Su cuenta y sus solicitudes se conservan. Puede
+            volver a activarlo aquí con "Mostrar inactivos".
+          </template>
         </q-card-section>
 
         <q-card-actions align="right">
           <q-btn flat label="Cancelar" color="grey-8" v-close-popup />
-          <q-btn unelevated color="negative" label="Desactivar" @click="confirmarEliminar" />
+          <q-btn
+            unelevated
+            :color="activarSeleccionado ? 'positive' : 'negative'"
+            :label="activarSeleccionado ? 'Activar' : 'Desactivar'"
+            :loading="cambiandoEstado"
+            @click="confirmarEliminar"
+          />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -381,7 +413,7 @@ onMounted(async () => {
 })
 
 const opcionesSupervisores = computed(() =>
-  (supervisoresStore.supervisores || []).map((s) => ({
+  (supervisoresStore.supervisores || []).filter((s) => s.activo).map((s) => ({
     label: s.dependencia ? `${s.nombre} (${s.dependencia})` : s.nombre,
     value: s._id,
   })),
@@ -389,6 +421,14 @@ const opcionesSupervisores = computed(() =>
 
 const dialogo = ref(false)
 const dialogoEliminar = ref(false)
+const cambiandoEstado = ref(false)
+const activarSeleccionado = computed(() => contratistaSeleccionadoEliminar.value?.activo === false)
+// Los inactivos se conservan; se ven con el interruptor "Mostrar inactivos"
+const mostrarInactivos = ref(false)
+const totalInactivos = computed(() => (store.contratistas || []).filter((f) => !f.activo).length)
+const filasVisibles = computed(() =>
+  (store.contratistas || []).filter((f) => mostrarInactivos.value || f.activo),
+)
 const documentoEliminar = ref('')
 const contratistaSeleccionadoEliminar = ref(null)
 
@@ -470,6 +510,13 @@ const columns = [
     field: 'telefono',
     format: (v) => v || '—',
     align: 'left',
+    sortable: true,
+  },
+  {
+    name: 'estado',
+    label: 'Estado',
+    field: (row) => (row.activo ? 'Activo' : 'Inactivo'),
+    align: 'center',
     sortable: true,
   },
   {
@@ -607,21 +654,27 @@ function eliminarContratista(item) {
 }
 
 async function confirmarEliminar() {
-  const nombreCon = nombreContratistaEliminar.value
+  const nombre = nombreContratistaEliminar.value
   const id = contratistaSeleccionadoEliminar.value?._id || documentoEliminar.value
+  const activar = activarSeleccionado.value
+  cambiandoEstado.value = true
   try {
-    // Se desactiva la cuenta en el servidor (no se borra: sus solicitudes se conservan)
-    await store.desactivar(id)
-    $q.notify({ type: 'info', message: `Contratista "${nombreCon}" desactivado correctamente.` })
-  } catch (err) {
+    // Solo cambia el estado en el servidor: la cuenta y su historial se conservan
+    await store.cambiarEstado(id, activar)
     $q.notify({
-      type: 'negative',
-      message: err.response?.data?.mensaje || 'No se pudo desactivar el contratista en el servidor.',
+      type: activar ? 'positive' : 'info',
+      message: `Contratista "${nombre}" ${activar ? 'activado' : 'desactivado'}.`,
     })
-  } finally {
     documentoEliminar.value = ''
     contratistaSeleccionadoEliminar.value = null
     dialogoEliminar.value = false
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo cambiar el estado en el servidor.',
+    })
+  } finally {
+    cambiandoEstado.value = false
   }
 }
 

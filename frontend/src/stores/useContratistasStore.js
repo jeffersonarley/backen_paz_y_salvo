@@ -21,8 +21,8 @@ export const useContratistasStore = defineStore('contratistas', () => {
       const resp = await api.get('/usuarios?rol=Contratista')
       const lista = Array.isArray(resp.data) ? resp.data : resp.data?.usuarios || []
       if (Array.isArray(lista)) {
-        // Los desactivados no se listan (la cuenta y sus solicitudes se conservan)
-        const desdeAtlas = lista.filter((u) => u.activo !== false).map((u, idx) => ({
+        // Incluye los desactivados (activo: false): la página los muestra con un interruptor
+        const desdeAtlas = lista.map((u, idx) => ({
           _id: (u._id || u.id || `con_${idx}`).toString(),
           id: (u._id || u.id || `con_${idx}`).toString(),
           documento: u.documento || '',
@@ -35,6 +35,7 @@ export const useContratistasStore = defineStore('contratistas', () => {
           dependencia:
             u.dependencia || u.dependencia_id?.nombre_dependencia || '',
           dependencia_id: u.dependencia_id?._id || u.dependencia_id || null,
+          activo: u.activo !== false,
           password: '',
         }))
 
@@ -86,10 +87,10 @@ export const useContratistasStore = defineStore('contratistas', () => {
     await cargarContratistas()
   }
 
-  // Desactiva la cuenta (no la borra) y recarga la lista desde el servidor
-  async function desactivar(id) {
-    if (!id) throw new Error('No se pudo identificar el contratista.')
-    await api.patch(`/usuarios/estado/${id}`, { activo: false })
+  // Activa o desactiva la cuenta (nunca la borra) y recarga la lista desde el servidor
+  async function cambiarEstado(id, activo) {
+    if (!id) throw new Error('No se pudo identificar al contratista.')
+    await api.patch(`/usuarios/estado/${id}`, { activo: !!activo })
     await cargarContratistas()
   }
 
@@ -99,6 +100,6 @@ export const useContratistasStore = defineStore('contratistas', () => {
     cargarContratistas,
     agregar,
     editar,
-    desactivar,
+    cambiarEstado,
   }
 })
