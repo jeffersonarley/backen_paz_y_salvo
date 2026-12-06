@@ -270,7 +270,11 @@
             class="tr-row"
             :class="{ 'tr-no-aplica': fila.aplica === false }"
           >
-            <div class="td-dep" v-html="fila.dependencia"></div>
+            <div class="td-dep">
+              <template v-for="(linea, i) in lineasDe(fila.dependencia)" :key="i"
+                ><br v-if="i" />{{ linea }}</template
+              >
+            </div>
             <div class="td-marca" :class="{ 'td-marca-na': fila.aplica === false }">
               {{ fila.aplica === false ? 'N/A' : (fila.marca || 'X') }}
             </div>
@@ -278,7 +282,7 @@
               <span v-if="fila.aplica === false" class="texto-na-detalle">
                 No Aplica — Trámite no requerido para este contrato
               </span>
-              <span v-else v-html="fila.nombres"></span>
+              <span v-else>{{ fila.nombres }}</span>
             </div>
             <div
               class="td-firma"
@@ -783,6 +787,12 @@ const nombresOficialesDependencias = {
   12: 'Nelson Fabian Duarte Peñaloza / Eileen Erlensi Hurtado Ariza',
   13: 'Karen Andrea Garcia Carreño',
   14: 'Ing. Carlos Supervisor',
+}
+
+// El nombre de la dependencia trae saltos de línea como "<br>": se parte en líneas y cada una se
+// muestra como texto (antes se usaba v-html, que ejecutaría cualquier HTML guardado en estos datos).
+function lineasDe(texto) {
+  return String(texto ?? '').split(/<br\s*\/?>/i)
 }
 
 // Normaliza la respuesta del backend al formato que usa la tabla del certificado

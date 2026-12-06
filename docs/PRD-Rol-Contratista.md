@@ -130,7 +130,9 @@ Prefijo de IDs: **CON-AC-xx**.
 
 ### RF-CON-05 — Estado de la solicitud
 - **CON-AC-05.1** Tras la evaluación del Supervisor, el estado cambia a `Pendiente de Firmas`.
-- **CON-AC-05.2** Cuando todas las áreas aprueban, el estado cambia a `Finalizado`.
+- **CON-AC-05.2** Cuando todas las áreas aprueban, el estado cambia a
+  `Pendiente de Firma del Contratista`; al firmar el contratista queda `Finalizado` y recibe el PDF
+  por correo.
 - **CON-AC-05.3** Un rechazo de área muestra el trámite como `Rechazado` y sin PDF.
 
 ---
@@ -147,7 +149,7 @@ Prefijo de IDs: **CON-AC-xx**.
 | PUT    | `/api/contratos/:id`                  | Contratista     | solo en `Borrador` |
 | DELETE | `/api/contratos/:id`                  | Contratista     | cancela en `Borrador` |
 | DELETE | `/api/contratos/:id/bienes/:bienId`   | Contratista     | no deja el inventario vacío |
-| GET    | `/api/contratos/:id/pdf`              | dueño / Admin   | `application/pdf` (solo `Finalizado`) |
+| GET    | `/api/contratos/:id/pdf`              | dueño / su supervisor / Admin | `application/pdf` (solo `Finalizado`) |
 | GET    | `/api/contratos/:id/observaciones`    | dueño/supervisor/admin | observaciones del trámite |
 | GET    | `/api/dependencias`                   | autenticado     | para elegir dependencia |
 

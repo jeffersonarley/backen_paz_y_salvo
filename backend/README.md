@@ -181,20 +181,29 @@ backend/
 
 | Rol | Quién lo crea | Permisos clave |
 |---|---|---|
-| `Administrador` | (seed inicial) | Crear Supervisores, gestionar usuarios y dependencias, ver solicitudes enviadas, reportes y auditoría. No evalúa ni firma. |
-| `Supervisor` | Administrador | Crear Contratistas y Responsables de Área, configurar plantillas, aprobar con su firma o devolver; firma las casillas de las dependencias por las que responde. |
-| `ResponsableArea` | Supervisor | Firmar/rechazar la casilla de su dependencia, ver pendientes e historial |
+| `Administrador` | (seed inicial) | Crear Supervisores y Responsables de Área, gestionar usuarios y dependencias, asignar el apoyo de supervisión, ver solicitudes enviadas, reportes y auditoría. No evalúa ni firma. |
+| `Supervisor` | Administrador | Crear Contratistas y Responsables de Área (edita y desactiva solo los que él creó), configurar plantillas, aprobar con su firma o devolver; firma las casillas de las dependencias por las que responde. |
+| `ResponsableArea` | Administrador o Supervisor | Firmar/rechazar la casilla de su dependencia, ver pendientes e historial. Como **apoyo de supervisión** de un coordinador, actúa como su supervisor en sus solicitudes. |
 | `Contratista` | Supervisor | Registrar la solicitud y bienes, adjuntar Mi Inventario, enviar, firmar al final, descargar PDF |
 
 La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares/authMiddleware.js`):
 
-- **Administrador** → puede crear `Supervisor`.
+- **Administrador** → puede crear `Supervisor` y `ResponsableArea`.
 - **Supervisor** → puede crear `Contratista` y `ResponsableArea`.
 - Un rol **no puede crear** un rol de nivel igual o superior.
+
+**Apoyo de supervisión** (`src/utils/apoyoSupervision.js`): el campo `apoyo_supervision_id` del
+coordinador apunta a la persona que lo apoya (Responsable de Área u otro Supervisor). En cada
+petición `verificarToken` carga `coordinadores_apoyados` y `actuaComoSupervisor()` le permite ver,
+ajustar la plantilla, aprobar (firmando la fila 14) o devolver las solicitudes de ese coordinador.
+El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registra `como_apoyo_de`.
 
 ---
 
 ## 4. Tabla de endpoints
+
+> La referencia completa (47 operaciones, con roles, cuerpos y respuestas) está en Swagger:
+> `http://localhost:3000/api-docs`. Estas tablas son un resumen.
 
 ### Autenticación y seguridad
 
@@ -227,12 +236,12 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 | GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista |
 | PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia) |
 | PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario y horario de oficina) |
-| PUT | `/api/contratos/:id/formato` | Contratista / Supervisor / Admin | Datos del encabezado (ciudad, regional, cédula, causal...) |
+| PUT | `/api/contratos/:id/formato` | Contratista / Supervisor (o su apoyo) / Admin | Datos del encabezado (ciudad, regional, cédula, causal...) |
 | POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 5 MB) |
-| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor / Admin | Plantilla y firmantes (PUT solo antes de aprobar) |
-| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
+| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes (PUT solo antes de aprobar; los nombres escritos a mano se guardan como texto plano) |
+| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
 | PUT | `/api/contratos/:id/firma-contratista` | Contratista | Firma final; cierra el trámite (`Finalizado`) y envía el PDF por correo |
-| GET | `/api/contratos/:id/pdf` | Contratista / Supervisor / Admin | Descargar PDF |
+| GET | `/api/contratos/:id/pdf` | Contratista dueño / Supervisor (o su apoyo) / Admin | Descargar PDF (solo `Finalizado`) |
 | DELETE | `/api/contratos/:id` | Contratista | Cancelar en `Borrador` |
 | DELETE | `/api/contratos/:id/bienes/:bienId` | Contratista | Eliminar un bien |
 | GET | `/api/contratos/:id/observaciones` | con acceso | Observaciones del trámite |
@@ -283,7 +292,7 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 
 | Colección | Modelo | Campos clave |
 |---|---|---|
-| `usuarios` | `Usuario` | `nombre_completo`, `correo_institucional`, `password_hash`, `rol`, `dependencia_id`, `supervisor_id`, `cargo`, `activo`, `intentos_fallidos`, `bloqueado_hasta`, `token_recuperacion`, `token_expiracion` |
+| `usuarios` | `Usuario` | `nombre_completo`, `correo_institucional`, `documento` (único), `telefono`, `password_hash`, `rol`, `dependencia_id`, `supervisor_id`, `apoyo_supervision_id`, `plantilla_predeterminada`, `cargo`, `activo`, `intentos_fallidos`, `bloqueado_hasta`, `password_changed_at`, `token_recuperacion`, `token_expiracion`. **`password_hash` y los tokens nunca salen en las respuestas** (transformación `toJSON` del modelo). |
 | `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `nombre_contratista`, `telefono`, `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
 | `adjuntos_contrato` | `AdjuntoContrato` | `contrato_id`, certificado de Mi Inventario (PDF) |
 | `bienes_entregados` | `BienEntregado` | `contrato_id`, `descripcion`, `codigo_inventario`, `cantidad`, `estado_bien` |
@@ -316,6 +325,15 @@ devolver una solicitud a `Borrador` con observaciones.
 - **Manejo centralizado de errores** (`src/middlewares/errorHandler.js` + `src/utils/AppError.js`):
   errores de validación y duplicados con códigos HTTP consistentes.
 - **Logging** (`morgan`): registro de peticiones HTTP.
+- **Datos privados fuera de las respuestas:** `Usuario` quita `password_hash`, `token_recuperacion` y
+  `token_expiracion` de todo `res.json`, también cuando el usuario viene poblado dentro de otro documento.
+- **Texto plano en la plantilla:** los nombres escritos a mano y el nombre de dependencia que llegan
+  en `PUT /api/contratos/:id/plantilla` se guardan sin `<` ni `>` (máx. 120 caracteres, 10 nombres por
+  fila, filas 1 a 14). El frontend ya no usa `v-html`: los muestra como texto.
+- **Frontend:** `vercel.json` aplica una CSP estricta (`script-src 'self'`, `frame-ancestors 'none'`) y
+  las demás cabeceras de seguridad a las páginas de la SPA.
+- **Dependencias:** `npm audit --omit=dev` sin vulnerabilidades en `backend/` y `frontend/`. Vercel
+  instala el servidor con el `package.json` de la raíz: mantenga ahí las mismas versiones mínimas.
 - **Reglas de la solicitud** (`src/utils/reglasContrato.js`): teléfono de 10+ dígitos; fecha de
   terminación no pasada ni en fin de semana y de inicio no en fin de semana; envío al supervisor
   solo en horario de oficina (L–V 8:00–18:00, hora de Colombia, sin festivos); número de contrato
@@ -323,7 +341,7 @@ devolver una solicitud a `Borrador` con observaciones.
 
 ## 7. Pruebas
 
-Suite automatizada con **Jest + supertest** (284 pruebas en 13 archivos) usando la base local
+Suite automatizada con **Jest + supertest** (317 pruebas en 14 archivos) usando la base local
 `pazysalvo_sena_test` (MongoDB debe estar corriendo):
 
 ```bash
@@ -334,7 +352,9 @@ Cubre: autenticación y bloqueos, jerarquía de usuarios, cambio de contraseña 
 administrador, flujo lineal completo, firma del supervisor, supervisor con casillas de
 dependencia (una sola cuenta), certificado de Mi Inventario, rechazos y reenvíos, concurrencia
 de firmas, verificación de códigos, visibilidad por rol (borradores solo para su contratista),
-reglas de la solicitud (número consecutivo, teléfono, fechas, horario), seguridad NoSQL y PDF.
+reglas de la solicitud (número consecutivo, teléfono, fechas, horario), apoyo de supervisión,
+seguridad (NoSQL, datos privados fuera de las respuestas, texto plano en la plantilla), PDF y
+cobertura de la documentación Swagger (`tests/swagger.test.js`).
 
 ## 8. Documentación de la API (Swagger)
 
@@ -344,7 +364,14 @@ Interfaz interactiva OpenAPI disponible en:
 http://localhost:3000/api-docs
 ```
 
-(Definida en `src/config/swagger.js`.)
+- Definida en `src/config/swagger.js`: documenta las **47 operaciones** con roles, cuerpos,
+  parámetros y respuestas. Para probar: `POST /api/auth/login`, copiar el `token`, pulsar
+  **Authorize** y pegarlo.
+- `tests/swagger.test.js` compara `src/routes` con la documentación: al agregar o cambiar una ruta,
+  actualice `swagger.js` o la prueba fallará.
+- **Producción:** apagada. Se habilita con `ENABLE_DOCS=true` en Vercel (y un nuevo despliegue);
+  `vercel.json` incluye `node_modules/swagger-ui-dist/**` para que la página cargue sus estilos y
+  scripts. Ahí actúa sobre los datos reales: apáguela al terminar.
 
 ---
 
@@ -357,14 +384,14 @@ http://localhost:3000/api-docs
    asigna el número consecutivo de la vigencia y guarda la solicitud en `Borrador` con sus bienes
    dentro de una transacción (o fallback). El contratista adjunta Mi Inventario y la envía
    (`PUT /:id/enviar`, en horario de oficina) → `EnProceso`.
-3. **Validación del supervisor** (`/api/contratos/evaluar/:id`): solo el supervisor del contrato.
+3. **Validación del supervisor** (`/api/contratos/evaluar/:id`): el supervisor del contrato o su apoyo de supervisión.
    Devolución → `Borrador` + correo. Aprobación con su firma → `Pendiente de Firmas` y abre una
    casilla por cada dependencia que aplica según la plantilla.
 4. **Dictamen de área** (`/api/firmas/procesar`): firma con código HMAC-SHA256 de verificación;
    al firmar todas → `Pendiente de Firma del Contratista`. El contratista firma
    (`PUT /:id/firma-contratista`) → `Finalizado` + PDF con QR enviado por correo.
 5. **Recuperación de contraseña** (`/api/auth/recuperar` y `/api/auth/restablecer`): token
-   efímero `crypto.randomBytes`, expiración de 15 min, cifrado bcrypt (10 saltos) y limpieza
+   efímero `crypto.randomBytes` (se guarda solo su hash SHA-256), expiración de 15 min, bcrypt (12 rondas) y limpieza
    de tokens al finalizar.
 6. **Gestión de plantilla** (`/api/formatos/actualizar`): `findOneAndUpdate` con `upsert: true`
    y limpieza de la caché en RAM para que los nuevos contratos hereden la versión.
@@ -478,12 +505,30 @@ http://localhost:3000/api-docs
 - **Borradores visibles solo para su contratista** (listado y detalle).
 - **Diagnóstico de cuentas** de solo lectura (`scripts/diagnosticoCuenta.js`).
 
+### Registro de cambios — 05/12/2026 y 06/12/2026
+
+- **Supervisor gestiona Responsables de Área** (crea, edita y desactiva los que él creó).
+- **Apoyo de supervisión** visible en la auditoría de la plantilla y en el dashboard.
+- **Límite de la API por usuario** (antes por IP: una sede con una sola IP pública se bloqueaba).
+- **Fuga corregida:** `PATCH /api/usuarios/:id` devolvía `password_hash` y el token de
+  recuperación; ahora el modelo los quita de todas las respuestas.
+- **XSS almacenado corregido:** la plantilla aceptaba HTML en los nombres escritos a mano y el
+  certificado lo mostraba con `v-html`.
+- **CSP y cabeceras de seguridad** en las páginas del frontend (`vercel.json`).
+- **Dependencias actualizadas** (`mongoose`, `nodemailer` 10, `body-parser`, `qs` y las del
+  frontend); producción usaba `nodemailer` 9, vulnerable, por el `package.json` de la raíz.
+- **Validación:** `activo` debe ser booleano al activar/desactivar; los errores de validación ya no
+  salen con doble punto; `PUT /api/formatos/actualizar` aplica las validaciones del modelo.
+- **Swagger** con las 47 rutas y prueba de cobertura.
+
 ---
 
 ## 11. Verificación
 
 - Sintaxis verificada con `node --check` en todos los archivos.
-- **Suite automatizada**: `npm test` → 284/284 OK (Jest + supertest).
+- **Suite automatizada**: `npm test` → 317/317 OK (Jest + supertest).
+- **Escenarios end-to-end** (06/12/2026): 112/112 OK contra la API y la SPA compilada; barrido de
+  vistas y botones con los 4 roles sin errores ni violaciones de la CSP.
 - **Smoke test end-to-end**: 31/31 OK cubriendo: login de los 4 roles, jerarquía de creación,
   CRUD de dependencias y asignación de responsable, validación de bienes, creación de contrato,
   consulta/actualización, evaluación estricta del supervisor, apertura de casilleros, firma con

@@ -59,6 +59,14 @@ exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
 });
 
 // Plantilla aplicada a un contrato (la elige el Supervisor/Coordinador)
+// Texto libre que llega en la plantilla (nombres escritos a mano, nombre de dependencia): se guarda
+// como texto plano. Se quitan < y > porque el certificado muestra estos valores dentro del formato
+// y antes se podía guardar HTML/JavaScript que se ejecutaba al abrirlo (XSS almacenado).
+const textoPlano = (valor, max = 120) =>
+    typeof valor === 'string' ? valor.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+const nombresManuales = (lista) =>
+    (Array.isArray(lista) ? lista : []).map((n) => textoPlano(n)).filter(Boolean).slice(0, 10);
+
 exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     const contrato = await Contrato.findById(req.params.id);
     if (!contrato) {
@@ -139,8 +147,9 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     const filasNormalizadas = [];
 
     for (const fila of firmantesPorFila) {
+        if (!fila || typeof fila !== 'object') continue;
         const idFila = Number(fila.id_fila ?? fila.id);
-        if (!Number.isInteger(idFila)) continue;
+        if (!Number.isInteger(idFila) || idFila < 1 || idFila > 14) continue;
 
         const responsablesIds = (fila.responsables || [])
             .map((r) => (typeof r === 'string' ? r : r?.id))
@@ -159,9 +168,9 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
             id_fila: idFila,
             dependencia_id: dependencia?._id || null,
             dependencia_nombre:
-                dependencia?.nombre_dependencia || fila.dependencia_nombre || '',
+                dependencia?.nombre_dependencia || textoPlano(fila.dependencia_nombre),
             responsables: usuarios.map((u) => u._id),
-            nombres: nombres.length ? nombres : Array.isArray(fila.nombres) ? fila.nombres : [],
+            nombres: nombres.length ? nombres : nombresManuales(fila.nombres),
             aplica: fila.aplica !== false,
             marca: fila.aplica !== false ? 'X' : 'N/A',
         });

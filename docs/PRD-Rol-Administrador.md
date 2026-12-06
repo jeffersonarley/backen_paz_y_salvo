@@ -28,8 +28,9 @@ la consulta de firmas y la **auditoría**.
 > edita); se retiró la pantalla "Plantilla GCCON-F-088". La administración del formato queda
 > fuera del alcance funcional de la UI. Sí existe la pantalla **Auditoría** (`/app/auditoria`).
 
-Cadena jerárquica: `Administrador -> Supervisor -> (Contratista | ResponsableArea)`.
-El Administrador **solo puede crear Supervisores**.
+Cadena jerárquica: `Administrador -> (Supervisor | ResponsableArea)` y
+`Supervisor -> (Contratista | ResponsableArea)`.
+El Administrador crea **Supervisores y Responsables de Área** (actualizado 06/12/2026).
 
 ---
 
@@ -107,8 +108,8 @@ Prefijo de IDs: **ADM-AC-xx**.
 ### RF-ADM-02 — Gestión de usuarios
 - **ADM-AC-02.1** Dado el Administrador, cuando crea un **Supervisor** (`POST /api/usuarios`
   con `rol:"Supervisor"`), entonces `201` y aparece en `/app/usuarios`.
-- **ADM-AC-02.2** Dado el Administrador, cuando intenta crear un `Administrador`, `Contratista`
-  o `ResponsableArea`, entonces `403` (solo puede crear Supervisores).
+- **ADM-AC-02.2** Dado el Administrador, cuando intenta crear un `Administrador` o un
+  `Contratista`, entonces `403`. Crear un `ResponsableArea` sí está permitido (`201`).
 - **ADM-AC-02.3** Dado dos usuarios, cuando crea un tercero con un correo ya existente,
   entonces `400` con mensaje de duplicado (nunca `500`).
 - **ADM-AC-02.4** Dado un usuario existente, cuando lo deshabilita

@@ -223,7 +223,8 @@ Formato de criterios: **Dado / Cuando / Entonces** (Gherkin simplificado). IDs `
 ### RF-07 — Firmas por dependencia y finalización (Flujo 4, RF-013)
 
 - **AC-07.1** ResponsableArea con casillero aprueba -> `200`.
-- **AC-07.2** Cuando todas las áreas aprueban, el contrato pasa a `Finalizado` (una sola vez).
+- **AC-07.2** Cuando todas las áreas aprueban, el contrato pasa a
+  `Pendiente de Firma del Contratista` (una sola vez); al firmar el contratista queda `Finalizado`.
 - **AC-07.3** Un rechazo de cualquier área deja el contrato en `Rechazado`; otra área que intente
   aprobar recibe `409` y el estado no cambia.
 - **AC-07.4** Tras `Rechazado`, la descarga de PDF -> `400`.
@@ -281,15 +282,20 @@ Formato de criterios: **Dado / Cuando / Entonces** (Gherkin simplificado). IDs `
 
 ## 8. Máquina de estados del contrato
 
+> Actualizado 06/12/2026 al trámite lineal vigente.
+
 ```
-Borrador ──(evaluar: aprobado=true)──> Pendiente de Firmas ──(todas las áreas aprueban vía firma)──> Finalizado
-   ▲                                            │
-   │                                            └──(evaluar: aprobado=false)──> Borrador (con observación)
+Borrador ──(contratista envía)──> EnProceso ──(supervisor aprueba con su firma)──> Pendiente de Firmas
+   ▲                                  │
+   └──(supervisor devuelve con observación)
+
+Pendiente de Firmas ──(todas las áreas firman)──> Pendiente de Firma del Contratista ──(contratista firma)──> Finalizado
    │
-   └──(alguna área Rechazar)──> Rechazado (terminal para el trámite: no finaliza)
+   └──(alguna área rechaza)──> Rechazado ──(contratista corrige y reenvía)──> EnProceso
 ```
 
-Estados válidos: `Borrador`, `Pendiente de Firmas`, `Finalizado`, `Rechazado`.
+Estados válidos: `Borrador`, `EnProceso`, `Pendiente de Firmas`,
+`Pendiente de Firma del Contratista`, `Finalizado`, `Rechazado`.
 
 Reglas:
 - Solo se edita/cancela en `Borrador`.

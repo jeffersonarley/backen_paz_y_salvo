@@ -254,6 +254,21 @@ describe('Recuperación y cambio de contraseña (Flujo 5, RF-015)', () => {
 const PNG_1X1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 describe('Seguridad', () => {
+  test('los errores de validación se unen sin doble punto', async () => {
+    const res = await request(app).post('/api/auth/login').send({});
+    expect(res.status).toBe(400);
+    expect(res.body.mensaje).not.toMatch(/\.\./);
+    expect(res.body.mensaje).toMatch(/documento\. La contraseña es obligatoria\.$/);
+  });
+
+  test('activar/desactivar exige un booleano: el texto "false" no activa la cuenta', async () => {
+    const tokenA = (await login(admin.correo_institucional)).body.token;
+    const res = await request(app).patch(`/api/usuarios/estado/${responsable._id}`)
+      .set({ Authorization: `Bearer ${tokenA}` }).send({ activo: 'false' });
+    expect(res.status).toBe(400);
+    expect((await Usuario.findById(responsable._id)).activo).not.toBe(false);
+  });
+
   test('/api/test-db ya no existe (404)', async () => {
     const res = await request(app).get('/api/test-db');
     expect(res.status).toBe(404);
@@ -1003,6 +1018,27 @@ describe('Flujo multi-área: brechas cerradas', () => {
     expect((await Contrato.findById(id)).estado).toBe('EnProceso');
     expect(await TrazabilidadFirma.countDocuments({ contrato_id: id })).toBe(0);
     await DependenciaArea.updateOne({ _id: sinResp._id }, { $set: { activo: false } });
+  });
+
+  test('la plantilla guarda como texto plano los nombres escritos a mano (sin HTML) y descarta filas fuera de 1-14', async () => {
+    const antes = (await Contrato.findById(id).lean()).plantilla_firmantes;
+    try {
+      const res = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
+        plantilla_tipo: 'PERSONALIZADA',
+        filas: [
+          { id_fila: 2, aplica: true, nombres: ['<img src=x onerror=alert(1)>Ana Pérez', 'x'.repeat(500)], dependencia_nombre: '<script>alert(1)</script>Archivo' },
+          { id_fila: 99, aplica: true, nombres: ['Fila inexistente'] }
+        ]
+      });
+      expect(res.status).toBe(200);
+      const guardado = (await Contrato.findById(id).lean()).plantilla_firmantes;
+      expect(guardado.map((f) => f.id_fila)).toEqual([2]);
+      expect(JSON.stringify(guardado)).not.toMatch(/[<>]/);
+      expect(guardado[0].nombres[0]).toBe('img src=x onerror=alert(1)Ana Pérez');
+      expect(guardado[0].nombres[1]).toHaveLength(120);
+    } finally {
+      await Contrato.updateOne({ _id: id }, { $set: { plantilla_firmantes: antes } });
+    }
   });
 
   test('la dependencia propia del supervisor (fila 14) no abre un casillero imposible de firmar', async () => {

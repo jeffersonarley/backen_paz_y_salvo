@@ -28,9 +28,12 @@ Es el **responsable de coordinación** del trámite GCCON-F-088. Sus funciones:
 6. **Evaluar** cada contrato (`Borrador` -> `Pendiente de Firmas`), o rechazarlo (`-> Borrador` con observación).
 7. Consultar los contratos que tiene asignados y las observaciones del trámite.
 
-> Importante: El Coordinador **no firma** por las áreas. La firma la realiza el **Responsable de Área** en su **casillero exacto**. Los casilleros solo se generan para **dependencias activas**. La plantilla define qué filas aplican y **quién** firma cada una. Cada contratista ve la **plantilla del coordinador** que le corresponde.
+> Importante: por regla general la firma de cada área la realiza su **Responsable de Área** en su **casillero exacto**. Si el Coordinador además responde por dependencias del formato, firma esas casillas **con su misma cuenta**; siempre firma la fila 14 al aprobar. Los casilleros solo se generan para **dependencias activas**. La plantilla define qué filas aplican y **quién** firma cada una. Cada contratista ve la **plantilla del coordinador** que le corresponde.
 
 Cadena jerárquica: `Administrador -> Coordinador/Supervisor -> (Contratista | ResponsableArea)`.
+El Supervisor edita y desactiva solo los Contratistas y Responsables de Área que él creó. Su
+**apoyo de supervisión** puede revisar, ajustar la plantilla, aprobar (firmando la fila 14) o
+devolver sus solicitudes.
 
 ---
 
@@ -130,7 +133,7 @@ Prefijo de IDs: **SUP-AC-xx**.
 - **SUP-AC-04.7** Evaluar un contrato ya en `Pendiente de Firmas` o `Finalizado` -> `409`.
 - **SUP-AC-04.8** Evaluar un contrato que **no le está asignado** -> `403`.
 - **SUP-AC-04.9** Evaluar sin dependencias activas/aplicables -> `409` (no debe quedar "en firmas" sin firmantes).
-- **SUP-AC-04.10** La evaluación completa requiere el dictamen de las áreas (ResponsableArea) en **su casillero exacto**; solo cuando todas aprueban el contrato pasa a `Finalizado`.
+- **SUP-AC-04.10** La evaluación completa requiere el dictamen de las áreas (ResponsableArea) en **su casillero exacto**; cuando todas aprueban el contrato pasa a `Pendiente de Firma del Contratista`; el contratista firma y queda `Finalizado`.
 
 ### RF-SUP-05 — Consulta
 - **SUP-AC-05.1** `GET /api/contratos` -> solo los contratos con `supervisor` = él mismo.
@@ -170,14 +173,15 @@ Prefijo de IDs: **SUP-AC-xx**.
 
 ## 6b. Brechas conocidas (estado 2026-10-17)
 
-1. **SUP-AC-04.x / permisos (PENDIENTE, API):** `PUT /api/contratos/evaluar/:id` permite también
-   `Administrador` (`backend/src/routes/supervisionRoutes.js:7`); se espera **solo Supervisor**.
-   *(Backend fuera de alcance: se documenta como brecha.)*
-2. **Alta de ResponsableArea sin dependencia (PENDIENTE):** el formulario de `/app/usuarios` no
-   incluye dependencia (`frontend/src/views/UsuariosPage.vue`); un ResponsableArea creado así
-   **no podrá firmar** (`403` en `/firmas/procesar`). El backend tampoco la exige.
-3. **Supervisor sin acceso a PDF (POR DISEÑO):** `GET /contratos/:id/pdf` solo permite
-   Contratista/Admin -> `403`.
+> Actualizado 06/12/2026: las tres brechas de esta lista ya están resueltas.
+
+1. **SUP-AC-04.x / permisos (RESUELTA):** `PUT /api/contratos/evaluar/:id` admite solo al
+   Supervisor del contrato o a su apoyo de supervisión (`ResponsableArea`); el Administrador
+   recibe `403`.
+2. **Alta de ResponsableArea sin dependencia (RESUELTA):** la página *Responsables*
+   (`ResponsablesPage.vue`) asigna la dependencia al crear o editar.
+3. **PDF para el Supervisor (RESUELTA):** `GET /contratos/:id/pdf` permite al contratista dueño, al
+   supervisor del contrato (o su apoyo) y al Administrador, solo con el trámite `Finalizado`.
 
 ### Resueltas en la migración (2026-10-17)
 

@@ -445,7 +445,8 @@ exports.cambiarEstadoUsuario = asyncHandler(async (req, res) => {
     const { id } = req.params;
     const { activo } = req.body;
 
-    if (activo === undefined) {
+    // Debe ser booleano: antes el texto "false" se tomaba como verdadero y activaba la cuenta
+    if (typeof activo !== 'boolean') {
         throw new AppError('Debe indicar el campo "activo" (true/false).', 400);
     }
 

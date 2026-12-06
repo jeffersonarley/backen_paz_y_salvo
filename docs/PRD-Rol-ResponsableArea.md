@@ -22,7 +22,10 @@
 Es quien **evalúa/dictamina por su dependencia** en la etapa de firmas. Recibe un **casillero
 de firma** por cada contrato que entra en `Pendiente de Firmas` y lo resuelve **Aprobando** o
 **Rechazando** (con observación). Cuando **todas** las áreas aprueban, el contrato pasa a
-`Finalizado` y se genera el PDF.
+`Pendiente de Firma del Contratista`; cuando el contratista firma queda `Finalizado` y se genera
+el PDF. Si es **apoyo de supervisión** de un coordinador, además actúa como supervisor en las
+solicitudes de ese coordinador (revisar, ajustar la plantilla, aprobar firmando la fila 14 o
+devolver).
 
 > La evaluación es un proceso de dos etapas: **Supervisor (valida el contrato) + Responsable de
 > Área (dictamina/firma su casillero)**. El Responsable de Área **sí evalúa**, a través de la
@@ -103,7 +106,8 @@ Prefijo de IDs: **RA-AC-xx**.
 ### RF-RA-03 — Dictamen (aprobar / rechazar)
 - **RA-AC-03.1** Aprueba su casillero (`POST /api/firmas/procesar`,
   `{ contratoId, accion:"Aprobar", firma_base64:<PNG válido> }`) -> `200`.
-- **RA-AC-03.2** Cuando **todas** las áreas aprueban, el contrato pasa a `Finalizado` (una sola vez).
+- **RA-AC-03.2** Cuando **todas** las áreas aprueban, el contrato pasa a
+  `Pendiente de Firma del Contratista` (una sola vez).
 - **RA-AC-03.3** Rechaza (`accion:"Rechazar", observacion_rechazo` obligatoria) -> `200`; el
   contrato queda `Rechazado` y ya no puede finalizarse.
 - **RA-AC-03.4** Tras un rechazo de otra área, intentar aprobar -> `409` y el estado no cambia.
