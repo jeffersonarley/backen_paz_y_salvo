@@ -100,6 +100,17 @@ usuarioSchema.index(
     { unique: true, partialFilterExpression: { documento: { $type: 'string', $gt: '' } } }
 );
 
+// Campos que nunca deben salir en una respuesta de la API: al serializar un usuario (res.json,
+// también cuando viene poblado dentro de otro documento) se quitan siempre. Antes, editar un
+// usuario devolvía el hash de su contraseña y el de su token de recuperación.
+const CAMPOS_PRIVADOS = ['password_hash', 'token_recuperacion', 'token_expiracion'];
+usuarioSchema.set('toJSON', {
+    transform: (_doc, ret) => {
+        CAMPOS_PRIVADOS.forEach((campo) => delete ret[campo]);
+        return ret;
+    }
+});
+
 // En cada petición se buscan los coordinadores a los que apoya el usuario
 usuarioSchema.index({ apoyo_supervision_id: 1 });
 

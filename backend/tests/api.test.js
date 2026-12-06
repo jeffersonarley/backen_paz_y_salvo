@@ -376,6 +376,24 @@ describe('Seguridad', () => {
     }
   });
 
+  test('las respuestas nunca incluyen el hash de la contraseña ni el token de recuperación', async () => {
+    const token = (await login(admin.correo_institucional)).body.token;
+    const auth = { Authorization: `Bearer ${token}` };
+    await Usuario.updateOne({ _id: responsable._id }, { $set: { token_recuperacion: 'hash_de_prueba', token_expiracion: new Date(Date.now() + 60000) } });
+    try {
+      const editado = await request(app).patch(`/api/usuarios/${responsable._id}`).set(auth).send({ telefono: '3007654321' });
+      expect(editado.status).toBe(200);
+      expect(editado.body.usuario.telefono).toBe('3007654321');
+      for (const campo of ['password_hash', 'token_recuperacion', 'token_expiracion']) {
+        expect(editado.body.usuario).not.toHaveProperty(campo);
+      }
+      // Ni en el texto completo de la respuesta
+      expect(JSON.stringify(editado.body)).not.toMatch(/password_hash|token_recuperacion|hash_de_prueba|\$2[aby]\$/);
+    } finally {
+      await Usuario.updateOne({ _id: responsable._id }, { $set: { token_recuperacion: null, token_expiracion: null } });
+    }
+  });
+
   test('perfil: muestra los nombres de la dependencia y del supervisor, y solo su supervisor ve al contratista', async () => {
     const hash = await bcrypt.hash(PASS, 8);
     const supPropio = await Usuario.create({ nombre_completo: 'Supervisor Perfil PRUEBA', correo_institucional: 'sup.perfil@institucion.edu.co', password_hash: hash, rol: 'Supervisor', dependencia_id: area._id });
