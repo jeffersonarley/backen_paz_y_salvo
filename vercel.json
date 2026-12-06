@@ -4,7 +4,7 @@
     {
       "src": "api/index.js",
       "use": "@vercel/node",
-      "config": { "includeFiles": "backend/**" }
+      "config": { "includeFiles": ["backend/**", "node_modules/swagger-ui-dist/**"] }
     },
     { "src": "package.json", "use": "@vercel/static-build", "config": { "distDir": "frontend/dist/spa" } }
   ],
