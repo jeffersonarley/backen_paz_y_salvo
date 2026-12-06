@@ -13,7 +13,7 @@ const {
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { ESTADOS_ANTES_DE_APROBAR } = require('../utils/flujo');
-const { actuaComoSupervisor } = require('../utils/apoyoSupervision');
+const { actuaComoSupervisor, esApoyoDelSupervisor } = require('../utils/apoyoSupervision');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -180,6 +180,12 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
             contrato_id: contrato._id,
             plantilla_tipo: contrato.plantilla_tipo,
             filas: filasNormalizadas.length,
+            // Igual que al aprobar o devolver: se deja constancia si lo hizo el apoyo de supervisión
+            como_apoyo_de: req.usuario?.rol !== 'Administrador'
+                && esApoyoDelSupervisor(req.usuario, contrato)
+                && String(contrato.supervisor) !== String(usuarioId)
+                ? String(contrato.supervisor)
+                : undefined,
         },
     });
 

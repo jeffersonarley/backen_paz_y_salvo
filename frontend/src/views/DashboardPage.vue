@@ -314,9 +314,17 @@ async function cargar() {
       return
     }
     if (clave === 'apoyo') {
-      porRevisarApoyo.value = lista(r.value.data, 'contratos').filter(
+      const deApoyo = lista(r.value.data, 'contratos')
+      porRevisarApoyo.value = deApoyo.filter(
         (c) => c.puede_supervisar === true && c.estado === 'EnProceso',
       )
+      apoyaA.value = [
+        ...new Set(
+          deApoyo
+            .filter((c) => c.como_apoyo_supervision && c.supervisor?.nombre_completo)
+            .map((c) => c.supervisor.nombre_completo),
+        ),
+      ]
     }
     if (clave === 'contratos') {
       const todos = lista(r.value.data, 'contratos')
@@ -452,7 +460,19 @@ const PERFILES = {
     ],
   },
 }
-const perfil = computed(() => PERFILES[rol.value] || PERFILES.CONTRATISTA)
+// Coordinadores a los que apoya en la supervisión (según las solicitudes que puede revisar por ellos)
+const apoyaA = ref([])
+const perfil = computed(() => {
+  const base = PERFILES[rol.value] || PERFILES.CONTRATISTA
+  if (!esResponsable.value || !apoyaA.value.length) return base
+  return {
+    ...base,
+    funciones: [
+      ...base.funciones,
+      `Como apoyo de supervisión de ${apoyaA.value.join(' y ')}, revisa las solicitudes de sus contratistas: ajusta la plantilla, las aprueba firmando la fila 14 o las devuelve con una observación.`,
+    ],
+  }
+})
 
 // ---------- Contratista ----------
 const solicitudActual = computed(() => contratos.value[0] || null)
