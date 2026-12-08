@@ -8,7 +8,7 @@
     texto-marca="Recupere el acceso en pocos pasos, sin tener que contactar al administrador."
     :puntos="pasos"
   >
-    <q-form ref="formulario" class="q-gutter-y-md" novalidate @submit.prevent="enviar">
+    <q-form greedy ref="formulario" class="q-gutter-y-md" novalidate @submit.prevent="enviar">
       <q-input
         v-model="correo"
         type="text"

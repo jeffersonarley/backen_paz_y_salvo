@@ -140,7 +140,7 @@
 
         <q-separator />
 
-        <q-form @submit.prevent="guardarSupervisor">
+        <q-form greedy @submit.prevent="guardarSupervisor">
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="supervisor.documento"

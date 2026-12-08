@@ -166,7 +166,7 @@
 
         <q-separator />
 
-        <q-form @submit.prevent="guardarDependencia">
+        <q-form greedy @submit.prevent="guardarDependencia">
           <q-card-section class="q-gutter-y-sm">
             <q-banner dense rounded class="bg-green-1 text-positive q-mb-sm">
               <template #avatar>

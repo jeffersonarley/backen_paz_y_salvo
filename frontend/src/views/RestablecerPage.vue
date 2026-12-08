@@ -40,7 +40,7 @@
     texto-marca="Elija una contraseña que no use en otros sistemas y que solo usted conozca."
     :puntos="consejos"
   >
-    <q-form class="q-gutter-y-md" novalidate @submit.prevent="restablecer">
+    <q-form greedy class="q-gutter-y-md" novalidate @submit.prevent="restablecer">
       <div v-if="tokenUrl && estadoEnlace === 'verificando'" class="enlace-ok enlace-verificando">
         <q-spinner size="20px" />
         <span>Comprobando que el enlace siga vigente…</span>

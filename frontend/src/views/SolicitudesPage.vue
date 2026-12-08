@@ -470,6 +470,7 @@
 
         <q-form
           ref="formRef"
+          greedy
           class="col column no-wrap"
           novalidate
           @submit.prevent="guardarSolicitud"

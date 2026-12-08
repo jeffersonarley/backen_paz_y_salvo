@@ -65,7 +65,7 @@
             </div>
           </q-card-section>
           <q-separator />
-          <q-form ref="formulario" @submit.prevent="actualizarPassword">
+          <q-form greedy ref="formulario" @submit.prevent="actualizarPassword">
             <q-card-section class="q-gutter-y-sm">
               <q-input
                 v-model="claves.actual"

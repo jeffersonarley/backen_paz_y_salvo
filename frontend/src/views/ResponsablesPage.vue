@@ -157,7 +157,7 @@
 
         <q-separator />
 
-        <q-form @submit.prevent="guardar">
+        <q-form greedy @submit.prevent="guardar">
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="form.documento"

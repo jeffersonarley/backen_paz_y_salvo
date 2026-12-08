@@ -15,7 +15,7 @@
       Por seguridad debe cambiar la contraseña antes de usar el sistema.
     </p>
 
-    <q-form class="q-gutter-y-md" novalidate @submit.prevent="actualizar">
+    <q-form greedy class="q-gutter-y-md" novalidate @submit.prevent="actualizar">
       <input
         type="text"
         name="username"

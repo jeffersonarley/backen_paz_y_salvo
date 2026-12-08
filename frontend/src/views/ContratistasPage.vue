@@ -167,7 +167,7 @@
 
         <q-separator />
 
-        <q-form @submit.prevent="guardarContratista">
+        <q-form greedy @submit.prevent="guardarContratista">
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="contratista.documento"

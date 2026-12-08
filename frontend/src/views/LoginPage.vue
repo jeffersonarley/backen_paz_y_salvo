@@ -40,7 +40,7 @@
         <h2 class="form-titulo">Iniciar sesión</h2>
         <p class="form-subtitulo">Ingrese con su correo institucional o su número de documento.</p>
 
-        <q-form class="q-gutter-y-md" @submit.prevent="ingresar">
+        <q-form greedy class="q-gutter-y-md" @submit.prevent="ingresar">
           <q-input
             v-model="credencial"
             id="email"
