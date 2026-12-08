@@ -17,6 +17,17 @@ const {
     hoyColombia, aDMY, validarAmpliacionPlazo
 } = require('../utils/reglasContrato');
 const { actuaComoSupervisor, esApoyoDelSupervisor, esSupervisorAsignado, ausenciaVigente } = require('../utils/apoyoSupervision');
+const { ciudadValida, REGIONAL } = require('../utils/datosFormato');
+
+// Datos del formato que elige el contratista; el resto sale de su cuenta o del trámite
+const CAMPOS_FORMATO_EDITABLES = ['clasificacion', 'ciudad', 'causal_terminacion'];
+const NOMBRES_CAMPOS_FORMATO = {
+    identificacion_contratista: 'identificación',
+    nombre_contratista: 'nombre',
+    regional: 'regional',
+    direccion_oficina: 'dirección u oficina',
+    valor_obligaciones_pendientes: 'valor de obligaciones pendientes'
+};
 
 // Coordinadores a los que el usuario autenticado apoya en la supervisión
 const coordinadoresDe = (req) => req.usuario?.coordinadores_apoyados || [];
@@ -34,8 +45,6 @@ const atencionApoyoPara = (contrato, rol) => {
 };
 const {
     ESTADOS_EDITABLES_CONTRATISTA,
-    ESTADOS_FORMATO_EDITABLE_SUPERVISION,
-    ESTADOS_DEVOLVIBLES,
     ESTADOS_EN_CURSO,
     ESTADOS_CERRADOS
 } = require('../utils/flujo');
@@ -242,10 +251,15 @@ exports.crearContrato = asyncHandler(async (req, res) => {
     // La plantilla la define el Supervisor (Coordinador): se toma su predeterminada
     const plantillaPredeterminada = supervisorAsignado.plantilla_predeterminada || 'COMPLETA';
 
+    // La cédula del formato es la de la cuenta del contratista (no se escribe a mano)
+    const cuentaContratista = await Usuario.findById(usuarioId).select('documento nombre_completo');
+
     const crearConBienes = async (numeroContrato) => {
         const nuevoContrato = new Contrato({
             numero_contrato: numeroContrato,
-            nombre_contratista: req.usuario.nombre || req.usuario.nombre_completo || 'Contratista',
+            nombre_contratista: cuentaContratista?.nombre_completo || req.usuario.nombre || req.usuario.nombre_completo || 'Contratista',
+            identificacion_contratista: cuentaContratista?.documento || null,
+            regional: REGIONAL,
             correo_contratista: req.usuario.correo || req.usuario.correo_institucional || req.usuario.email,
             telefono,
             dependencia: dependenciaArea._id,
@@ -1019,7 +1033,7 @@ exports.obtenerObservaciones = asyncHandler(async (req, res) => {
     });
 });
 
-// RF-15 / RF-16 (T9): guardar los datos del formato GCCON-F-088 (causal, ciudad, regional, etc.)
+// RF-15 / RF-16 (T9): guardar los datos del formato GCCON-F-088 que elige el contratista
 exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
     const contrato = await Contrato.findById(req.params.id);
     if (!contrato) {
@@ -1027,47 +1041,36 @@ exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
     }
 
     const usuarioId = req.usuario?.id;
-    const rol = req.usuario?.rol;
-    const esDueno = String(contrato.usuario) === String(usuarioId);
-    const esSupervisor = actuaComoSupervisor(req.usuario, contrato); // coordinador asignado o su apoyo
-    if (!esDueno && !esSupervisor && rol !== 'Administrador') {
-        throw new AppError('Acceso denegado.', 403);
-    }
-
-    // El contratista los corrige mientras la solicitud está en sus manos (Borrador o Rechazado).
-    // La supervisión (coordinador, su apoyo o el administrador), igual que la plantilla, solo en
-    // Borrador: enviada a revisión queda fija y, si hay que corregirla, se devuelve.
-    if (esDueno && rol === 'Contratista') {
-        exigirEditableContratista(contrato);
-    } else if (!ESTADOS_FORMATO_EDITABLE_SUPERVISION.includes(contrato.estado)) {
-        const motivo = ESTADOS_DEVOLVIBLES.includes(contrato.estado)
-            ? 'Si hay que corregirlos, devuelva la solicitud al contratista: vuelve a Borrador.'
-            : contrato.estado === 'Rechazado'
-                ? 'La solicitud está en manos del contratista: él la corrige y la reenvía.'
-                : 'El trámite ya avanzó y las firmas se hicieron sobre estos datos.';
+    // Solo el contratista dueño llena los datos del formato; la supervisión, si algo está mal,
+    // devuelve la solicitud con la observación para que él lo corrija.
+    if (String(contrato.usuario) !== String(usuarioId) || req.usuario?.rol !== 'Contratista') {
         throw new AppError(
-            `Los datos del formato solo se pueden modificar con la solicitud en Borrador (estado actual: "${contrato.estado}"). ${motivo}`,
-            409
+            'Solo el contratista puede modificar los datos del formato. Si hay algo que corregir, devuelva la solicitud con la observación.',
+            403
         );
     }
+    // Mientras la solicitud está en sus manos (Borrador o Rechazado)
+    exigirEditableContratista(contrato);
 
-    const {
-        causal_terminacion,
-        clasificacion,
-        ciudad,
-        regional,
-        identificacion_contratista,
-        direccion_oficina,
-        valor_obligaciones_pendientes
-    } = req.body;
+    // Del formato, el contratista solo elige la clasificación, la ciudad y la causal. El nombre y la
+    // identificación salen de su cuenta (si están mal, los corrige el supervisor o el administrador
+    // en la cuenta y la solicitud abierta se actualiza sola); la regional y la oficina, del trámite.
+    const noEditables = Object.keys(req.body || {}).filter((campo) => !CAMPOS_FORMATO_EDITABLES.includes(campo));
+    if (noEditables.length > 0) {
+        throw new AppError(
+            `Del formato solo puede modificar la clasificación de la información, la ciudad y la causal de terminación (no: ${noEditables.map((c) => NOMBRES_CAMPOS_FORMATO[c] || c).join(', ')}). El nombre y la identificación salen de su cuenta: si están mal, pida a su supervisor o al administrador que los corrijan.`,
+            400
+        );
+    }
+    const { causal_terminacion, clasificacion, ciudad } = req.body;
 
     if (causal_terminacion !== undefined) contrato.causal_terminacion = causal_terminacion;
     if (clasificacion !== undefined) contrato.clasificacion = clasificacion;
-    if (ciudad !== undefined) contrato.ciudad = ciudad;
-    if (regional !== undefined) contrato.regional = regional;
-    if (identificacion_contratista !== undefined) contrato.identificacion_contratista = identificacion_contratista;
-    if (direccion_oficina !== undefined) contrato.direccion_oficina = direccion_oficina;
-    if (valor_obligaciones_pendientes !== undefined) contrato.valor_obligaciones_pendientes = valor_obligaciones_pendientes;
+    if (ciudad !== undefined) contrato.ciudad = ciudadValida(ciudad);
+
+    // La cédula de la cuenta (por si la solicitud se creó sin ella)
+    const dueno = await Usuario.findById(usuarioId).select('documento');
+    if (dueno?.documento) contrato.identificacion_contratista = dueno.documento;
 
     await contrato.save();
 

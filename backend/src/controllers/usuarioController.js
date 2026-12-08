@@ -14,7 +14,7 @@ const { validarNombre, validarTelefonoOpcional } = require('../utils/validarUsua
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { ROLES_QUE_PUEDEN_APOYAR } = require('../utils/apoyoSupervision');
-const { ESTADOS_ANTES_DE_APROBAR } = require('../utils/flujo');
+const { ESTADOS_ANTES_DE_APROBAR, ESTADOS_CERRADOS } = require('../utils/flujo');
 const { hoyColombia } = require('../utils/reglasContrato');
 
 const usuarioIdActual = (req) => req.usuario?.id;
@@ -543,8 +543,11 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         }
     }
 
+    // El nombre y la cédula del contratista también van en sus solicitudes abiertas (ver más abajo)
+    let cambioIdentidad = false;
     if (nombre_completo !== undefined && nombre_completo !== usuario.nombre_completo) {
         usuario.nombre_completo = validarNombre(nombre_completo);
+        cambioIdentidad = true;
     }
     if (telefono !== undefined && String(telefono ?? '').trim() !== String(usuario.telefono ?? '')) {
         usuario.telefono = validarTelefonoOpcional(telefono);
@@ -579,6 +582,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
 
     if (documento !== undefined) {
         if (documento === null || String(documento).trim() === '') {
+            if (usuario.documento) cambioIdentidad = true;
             usuario.documento = undefined; // sin documento: campo ausente (no choca con el índice único)
         } else {
             const nuevoDocumento = validarDocumento(documento);
@@ -586,6 +590,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
                 && await Usuario.exists({ documento: nuevoDocumento, _id: { $ne: usuario._id } })) {
                 throw new AppError('Ya existe un usuario registrado con ese número de documento.', 400);
             }
+            if (nuevoDocumento !== usuario.documento) cambioIdentidad = true;
             usuario.documento = nuevoDocumento;
         }
     }
@@ -652,6 +657,15 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     }
 
     await usuario.save();
+
+    // El nombre y la cédula del formato salen de la cuenta del contratista: si se corrigen en la
+    // cuenta, sus solicitudes aún no finalizadas se actualizan (el PDF emitido no cambia).
+    if (cambioIdentidad && usuario.rol === 'Contratista') {
+        await Contrato.updateMany(
+            { usuario: usuario._id, estado: { $nin: ESTADOS_CERRADOS } },
+            { $set: { identificacion_contratista: usuario.documento || null, nombre_contratista: usuario.nombre_completo } }
+        );
+    }
 
     // Lo que el coordinador le había pedido al apoyo anterior ya no le corresponde
     if (apoyoAnterior) {

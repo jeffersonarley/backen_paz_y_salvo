@@ -7,6 +7,7 @@ const plantillaController = require('../controllers/plantillaController');
 
 const { verificarToken, verificarRol } = require('../middlewares/authMiddleware');
 const validarCampos = require('../middlewares/validarCampos');
+const { ciudadValida } = require('../utils/datosFormato');
 
 // Fechas opcionales en formato ISO y coherentes entre sí
 const validarFechas = [
@@ -79,11 +80,12 @@ const CAUSALES_TERMINACION = ['LIQUIDACION_MUTUO_ACUERDO', 'CESION', 'LIQUIDACIO
 const validarDatosFormato = [
   body('causal_terminacion').optional({ nullable: true }).isIn(CAUSALES_TERMINACION).withMessage('Causal de terminación inválida.'),
   body('clasificacion').optional({ nullable: true }).isIn(['Publica', 'Publica Clasificada', 'Publica Reservada']).withMessage('Clasificación de la información inválida.'),
-  body('ciudad').optional({ nullable: true }).isString().withMessage('La ciudad debe ser texto.').isLength({ max: 100 }).withMessage('La ciudad es demasiado larga.'),
-  body('regional').optional({ nullable: true }).isString().withMessage('La regional debe ser texto.').isLength({ max: 100 }).withMessage('La regional es demasiado larga.'),
-  body('identificacion_contratista').optional({ nullable: true }).isString().withMessage('La identificación debe ser texto.').isLength({ max: 30 }).withMessage('La identificación es demasiado larga.'),
-  body('direccion_oficina').optional({ nullable: true }).isString().withMessage('La dirección debe ser texto.').isLength({ max: 300 }).withMessage('La dirección es demasiado larga.'),
-  body('valor_obligaciones_pendientes').optional({ nullable: true }).isString().withMessage('El valor debe ser texto.').isLength({ max: 100 }).withMessage('El valor es demasiado largo.'),
+  // Ciudad: uno de los municipios de Santander del formulario
+  body('ciudad').optional({ nullable: true }).custom((v) => {
+    if (v === null || !ciudadValida(v)) throw new Error('Elija la ciudad de la lista de municipios de Santander.');
+    return true;
+  }),
+  // El resto de campos (nombre, identificación, regional, oficina) no se envían: el controlador responde 400
   validarCampos
 ];
 
@@ -108,7 +110,8 @@ router.get('/mis-solicitudes', verificarToken, verificarRol('Contratista'), cont
 // RF-010: descargar PDF (Contratista dueño / Admin)
 router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'), reporteController.descargarPdf);
 
-// RF-15/RF-16: guardar los datos del formato GCCON-F-088
+// RF-15/RF-16: guardar los datos del formato GCCON-F-088. Solo el contratista dueño: a los demás
+// roles el controlador les explica que deben devolver la solicitud (403)
 router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'), validarDatosFormato, contratoController.actualizarDatosFormato);
 
 // Trámite lineal: el contratista envía su solicitud al supervisor (Borrador/Rechazado -> EnProceso)

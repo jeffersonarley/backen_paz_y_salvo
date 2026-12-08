@@ -138,17 +138,13 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
 
     const contratoId = resp.data?.contrato?._id || null
 
-    // Guardar los datos del formato GCCON-F-088 (cédula, ciudad, regional, causal, etc.)
+    // Datos del formato GCCON-F-088 que elige el contratista: el servidor solo acepta estos tres
+    // (la cédula, el nombre y la regional los toma de su cuenta y del trámite)
     if (contratoId) {
       const datosFormato = {
         causal_terminacion: payload.causalTerminacion,
         clasificacion: payload.clasificacion,
         ciudad: payload.ciudad,
-        regional: payload.regional,
-        identificacion_contratista:
-          payload.identificacion || payload.documentoContratista || payload.documento,
-        direccion_oficina: payload.direccion,
-        valor_obligaciones_pendientes: payload.valorObligacionesPendientes,
       }
       const tieneDatos = Object.values(datosFormato).some(
         (v) => v !== undefined && v !== null && v !== '',
@@ -166,9 +162,9 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     return contratoId
   }
 
-  // Actualiza un contrato en Borrador o Rechazado: datos contractuales y la cédula del formato.
+  // Actualiza un contrato en Borrador o Rechazado: datos contractuales.
   // Solo se envían los campos presentes, para no pisar datos del formato con valores por defecto
-  // (ciudad, regional, causal, etc. se editan desde el certificado).
+  // (la ciudad, la clasificación y la causal se eligen desde el certificado).
   async function actualizarSolicitud(idBusqueda, datos) {
     const item = solicitudes.value.find(
       (s) =>
@@ -196,13 +192,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
       }),
     )
 
-    // 2. Cédula del contratista en el formato GCCON-F-088
-    const identificacion = datos.identificacion || datos.documentoContratista || datos.documento
-    if (identificacion) {
-      await api.put(`/contratos/${idParaApi}/formato`, {
-        identificacion_contratista: identificacion,
-      })
-    }
+    // La cédula del formato no se envía: el servidor la toma de la cuenta del contratista
 
     await cargarSolicitudes()
     return item

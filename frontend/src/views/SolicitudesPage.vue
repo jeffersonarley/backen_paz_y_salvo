@@ -514,8 +514,9 @@
                   outlined
                   dense
                   v-model="solicitud.identificacion"
+                  readonly
                   label="Cédula *"
-                  :rules="[(val) => !!String(val || '').trim() || 'La cédula es obligatoria']"
+                  hint="Tomada de su cuenta"
                 >
                   <template #prepend><q-icon name="badge" color="primary" /></template>
                 </q-input>
@@ -1607,7 +1608,6 @@ async function guardarSolicitud() {
   try {
     // Solo se guarda si el servidor lo acepta (contrato en Borrador o Rechazado)
     await store.actualizarSolicitud(solicitud.value._id, {
-      identificacion: String(solicitud.value.identificacion || '').trim(),
       telefono: telefonoLimpio(solicitud.value.telefono),
       dependencia: solicitud.value.dependenciaId,
       objeto_contractual: String(solicitud.value.objeto || '').trim(),

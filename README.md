@@ -16,7 +16,7 @@ y lo envía por correo.
 | **Correo** | Nodemailer (Gmail, contraseña de aplicación) |
 | **PDF** | PDFKit + QR (`backend/src/services/pdfService.js`) |
 | **Despliegue** | Vercel: función `api/index.js` + SPA estática `frontend/dist/spa` |
-| **Pruebas** | Jest + supertest: 380 pruebas unitarias y de integración |
+| **Pruebas** | Jest + supertest: 384 pruebas unitarias y de integración |
 
 ---
 
@@ -266,7 +266,7 @@ node scripts/restaurarCatalogoDesdeRespaldo.js <carpeta-del-respaldo> [--confirm
 
 ```bash
 cd backend
-npm test                    # 380 pruebas (Jest + supertest); requiere MongoDB local en ejecución
+npm test                    # 384 pruebas (Jest + supertest); requiere MongoDB local en ejecución
 npm test -- tests/api.test.js -t "nombre de la prueba"   # una sola prueba
 
 cd frontend

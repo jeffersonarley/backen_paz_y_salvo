@@ -367,19 +367,15 @@ const paths = {
   },
   '/api/contratos/{id}/formato': {
     put: op({
-      tag: 'Contratos', roles: ['Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'], resumen: 'Datos del formato GCCON-F-088 (RF-15/RF-16)',
-      descripcion: 'El contratista los corrige en Borrador o Rechazado; el supervisor, su apoyo o el administrador, solo en Borrador. En otro estado responde 409 con el motivo (por ejemplo, devolver la solicitud).',
+      tag: 'Contratos', roles: ['Contratista'], resumen: 'Datos del formato GCCON-F-088 (RF-15/RF-16)',
+      descripcion: 'Solo el contratista dueño, con la solicitud en Borrador o Rechazado (otro estado: 409; otro usuario: 403). Solo se modifican la clasificación, la ciudad (municipio de Santander de la lista) y la causal: cualquier otro campo responde 400. El nombre y la identificación salen de la cuenta del contratista; la regional es Santander y la oficina, la dependencia de la solicitud.',
       params: [pathId()],
       body: cuerpo(objeto({
         causal_terminacion: { type: 'string', enum: CAUSALES, nullable: true },
         clasificacion: { type: 'string', enum: ['Publica', 'Publica Clasificada', 'Publica Reservada'], nullable: true },
-        ciudad: texto('Ciudad', { maxLength: 100 }),
-        regional: texto('Regional', { maxLength: 100 }),
-        identificacion_contratista: texto('Identificación del contratista', { maxLength: 30 }),
-        direccion_oficina: texto('Dirección de la oficina', { maxLength: 300 }),
-        valor_obligaciones_pendientes: texto('Valor de obligaciones pendientes', { maxLength: 100 })
+        ciudad: texto('Municipio de Santander (de la lista del formulario)', { maxLength: 100 })
       }), false),
-      respuestas: { 200: R.ok('Datos guardados'), 404: R[404], 409: R[409] }
+      respuestas: { 200: R.ok('Datos guardados'), 400: R[400], 403: R[403], 404: R[404], 409: R[409] }
     })
   },
   '/api/contratos/{id}/firma-contratista': {

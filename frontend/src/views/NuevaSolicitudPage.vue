@@ -85,10 +85,9 @@
                   v-model="form.identificacion"
                   outlined
                   dense
+                  readonly
                   label="Identificación / Cédula *"
-                  placeholder="Ej. 1098765432"
-                  hint="Cédula para GCCON-F-088"
-                  :rules="[(val) => !!val || 'La identificación es obligatoria']"
+                  hint="Tomada de su cuenta"
                 >
                   <template #prepend>
                     <q-icon name="badge" color="primary" />
@@ -553,12 +552,6 @@ async function guardarSolicitud() {
 
   cargando.value = true
 
-  const docContratista = (
-    form.value.identificacion ||
-    auth.usuario?.documento ||
-    auth.usuario?.identificacion ||
-    ''
-  ).trim()
   const supId =
     typeof form.value.supervisor === 'object' ? form.value.supervisor?.id : form.value.supervisor
 
@@ -577,11 +570,9 @@ async function guardarSolicitud() {
     objeto_contractual: form.value.objeto || '',
     fecha_inicio: form.value.fechaInicio || null,
     fecha_fin: form.value.fechaFin || null,
-    // Datos del formato GCCON-F-088 (se guardan vía PUT /:id/formato)
-    identificacion: docContratista,
-    documentoContratista: docContratista,
-    // Ciudad y regional: San Gil / Santander por defecto (editables en "Editar Formato" del certificado)
-    direccion: form.value.dependencia ? dependenciaSeleccionada.value?.nombre || '' : '',
+    // Datos del formato GCCON-F-088 que elige el contratista (PUT /:id/formato). La cédula y el
+    // nombre los pone el servidor desde su cuenta; la ciudad (San Gil por defecto), la clasificación
+    // y la causal se cambian en "Editar Formato" del certificado.
     causalTerminacion: 'LIQUIDACION_MUTUO_ACUERDO',
     clasificacion: 'Publica',
     plantillaTipo: form.value.plantillaTipo || 'COMPLETA',

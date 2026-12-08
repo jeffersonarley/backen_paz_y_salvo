@@ -37,9 +37,7 @@
           v-if="puedeEditarFormato"
           @click="abrirModalEditarDatos"
         >
-          <q-tooltip
-            >Modificar o completar datos del contratista, contrato, regional y causal</q-tooltip
-          >
+          <q-tooltip>Elegir la clasificación de la información, la ciudad y la causal</q-tooltip>
         </q-btn>
 
         <!-- Botón Ajustar plantilla (dependencias que firman): supervisor del contrato o administrador,
@@ -556,8 +554,9 @@
 
         <q-card-section class="q-pa-lg scroll" style="max-height: 75vh">
           <div class="text-caption text-grey-8 q-mb-md">
-            Esta información se guardará permanentemente para este usuario y se reflejará de forma
-            exacta en el certificado impreso.
+            Puede cambiar la clasificación de la información, la ciudad y la causal de terminación. El
+            nombre y la identificación salen de su cuenta: si están mal, pida a su supervisor o al
+            administrador que los corrijan.
           </div>
 
           <!-- Clasificación de la Información -->
@@ -602,7 +601,9 @@
             <div class="col-12 col-md-5">
               <q-input
                 v-model="formularioEdicion.identificacion"
+                readonly
                 label="Identificación / Cédula *"
+                hint="Tomada de su cuenta"
                 outlined
                 dense
               >
@@ -622,9 +623,9 @@
                 use-input
                 fill-input
                 hide-selected
-                new-value-mode="add-unique"
                 @filter="filtrarCiudades"
                 label="Ciudad (Santander) *"
+                hint="Elija un municipio de la lista"
                 outlined
                 dense
               >
@@ -634,7 +635,13 @@
               </q-select>
             </div>
             <div class="col-12 col-md-4">
-              <q-input v-model="formularioEdicion.regional" label="Regional *" outlined dense>
+              <q-input
+                v-model="formularioEdicion.regional"
+                readonly
+                label="Regional *"
+                outlined
+                dense
+              >
                 <template #prepend>
                   <q-icon name="map" color="primary" />
                 </template>
@@ -659,10 +666,11 @@
           <div class="q-mb-md">
             <q-input
               v-model="formularioEdicion.direccion"
+              readonly
               label="Dirección u Oficina donde se ejecutó el contrato *"
               outlined
               dense
-              hint="Ej. Gestión Tecnológica (TIC), Centro Agroturístico San Gil, Bienestar al Aprendiz, etc."
+              hint="La dependencia de su solicitud"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -1726,6 +1734,7 @@ async function guardarFirmaCertificado() {
   }
 }
 
+// Debe coincidir con backend/src/utils/datosFormato.js (el servidor solo acepta estas ciudades)
 const listaCiudadesSantander = [
   'San Gil',
   'Socorro',
@@ -1877,9 +1886,6 @@ async function guardarDatosFormato() {
       causal_terminacion: f.causalTerminacion,
       clasificacion: f.clasificacion,
       ciudad: (f.ciudad || '').trim() || null,
-      regional: (f.regional || '').trim() || null,
-      identificacion_contratista: (f.identificacion || '').trim() || null,
-      direccion_oficina: (f.direccion || '').trim() || null,
     })
     await recargarDesdeServidor()
     store.cargarSolicitudes()
@@ -1950,17 +1956,11 @@ const listaNovedadesCertificado = computed(() => {
 const contratoActualId = ref(null)
 const guardandoFirma = ref(false)
 
-// Trámite lineal (backend/src/utils/flujo.js): el contratista corrige los datos del formato
-// mientras la solicitud está en sus manos (Borrador o Rechazado); la supervisión y el
-// administrador, igual que la plantilla, solo en Borrador (enviada a revisión queda fija).
+// Igual que el servidor: solo el contratista elige la clasificación, la ciudad y la causal, mientras la
+// solicitud está en sus manos (Borrador o Rechazado). La supervisión, si algo está mal, la devuelve.
 const puedeEditarFormato = computed(() => {
-  if (!contratoActualId.value) return false
-  const estado = datosSolicitud.value.estado || 'Borrador'
-  if (auth.rolUsuario === 'CONTRATISTA') return ['Borrador', 'Rechazado'].includes(estado)
-  if (auth.rolUsuario === 'ADMINISTRADOR' || esSupervisorDelContrato.value) {
-    return estado === 'Borrador'
-  }
-  return false
+  if (!contratoActualId.value || auth.rolUsuario !== 'CONTRATISTA') return false
+  return ['Borrador', 'Rechazado'].includes(datosSolicitud.value.estado || 'Borrador')
 })
 
 // Ajustar plantilla: mismas reglas que el servidor (Supervisor del contrato o Administrador, solo en Borrador)

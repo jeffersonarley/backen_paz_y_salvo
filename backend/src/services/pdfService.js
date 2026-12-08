@@ -111,7 +111,8 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('DIRECCIÓN U OFICINA DONDE SE EJECUTÓ EL CONTRATO:');
-  doc.font('Helvetica').fontSize(10).text(contrato.direccion_oficina || 'N/A');
+  // Sin dirección guardada, la oficina es la dependencia de la solicitud (igual que en pantalla)
+  doc.font('Helvetica').fontSize(10).text(contrato.direccion_oficina || contrato.dependencia?.nombre_dependencia || 'N/A');
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('NÚMERO DE CONTRATO:');

@@ -182,7 +182,7 @@ describe('Flujo contractual completo (Flujos 2-4)', () => {
     expect(res.body.contrato.estado).toBe('EnProceso');
     const editar = await request(app).put(`/api/contratos/${contratoId}`).set('Authorization', `Bearer ${tokenC}`).send({ telefono: '3009999999' });
     expect(editar.status).toBe(409);
-    const formato = await request(app).put(`/api/contratos/${contratoId}/formato`).set('Authorization', `Bearer ${tokenC}`).send({ ciudad: 'Otra' });
+    const formato = await request(app).put(`/api/contratos/${contratoId}/formato`).set('Authorization', `Bearer ${tokenC}`).send({ ciudad: 'Socorro' });
     expect(formato.status).toBe(409);
     expect((await enviarConCertificado(contratoId, tokenC)).status).toBe(409);
   });
@@ -218,7 +218,7 @@ describe('Flujo contractual completo (Flujos 2-4)', () => {
 
     const firma = await request(app).put(`/api/contratos/${contratoId}/firma-contratista`).set(auth).send({ firma_contratista: null });
     expect(firma.status).toBe(409);
-    const formato = await request(app).put(`/api/contratos/${contratoId}/formato`).set(auth).send({ ciudad: 'Otra' });
+    const formato = await request(app).put(`/api/contratos/${contratoId}/formato`).set(auth).send({ ciudad: 'Socorro' });
     expect(formato.status).toBe(409);
     const adjunto = await request(app).post(`/api/contratos/${contratoId}/adjunto`).set(auth)
       .send({ nombre: 'x.pdf', archivo_base64: Buffer.from('%PDF-1.4 prueba').toString('base64') });
@@ -965,7 +965,7 @@ describe('Datos del formato y firma del contratista (T9)', () => {
 
   beforeAll(async () => {
     const hash = await bcrypt.hash(PASS, 8);
-    const cont = await crearUsuario({ nombre_completo: 'Cont Formato', correo_institucional: 'cont.formato@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });
+    const cont = await crearUsuario({ nombre_completo: 'Cont Formato', correo_institucional: 'cont.formato@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id, documento: '123456789' });
     tokenC = (await login(cont.correo_institucional)).body.token;
     tokenS = (await login(supervisor.correo_institucional)).body.token;
     const res = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({
@@ -975,17 +975,67 @@ describe('Datos del formato y firma del contratista (T9)', () => {
     id = res.body.contrato._id;
   });
 
-  test('guarda los datos del formato y se devuelven al consultar (sobrevive a recargar)', async () => {
+  test('la solicitud nueva toma la cédula de la cuenta del contratista', async () => {
+    expect((await Contrato.findById(id)).identificacion_contratista).toBe('123456789');
+  });
+
+  test('guarda la clasificación, la ciudad y la causal, y se devuelven al consultar (sobrevive a recargar)', async () => {
     const res = await request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send({
-      causal_terminacion: 'CESION', ciudad: 'San Gil', regional: 'Santander',
-      identificacion_contratista: '123456789', direccion_oficina: 'Calle 1', valor_obligaciones_pendientes: '0'
+      causal_terminacion: 'CESION', ciudad: 'San Gil', clasificacion: 'Publica Clasificada'
     });
     expect(res.status).toBe(200);
     expect(res.body.contrato.causal_terminacion).toBe('CESION');
 
     const det = await request(app).get(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`);
     expect(det.body.contrato.ciudad).toBe('San Gil');
+    expect(det.body.contrato.clasificacion).toBe('Publica Clasificada');
     expect(det.body.contrato.identificacion_contratista).toBe('123456789');
+    expect(det.body.contrato.regional).toBe('Santander');
+  });
+
+  test('el contratista no cambia identificación, nombre, regional ni oficina (400 y nada cambia)', async () => {
+    const put = (datos) => request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send(datos);
+    for (const datos of [
+      { identificacion_contratista: '999999999' },
+      { nombre_contratista: 'Otro Nombre' },
+      { regional: 'Antioquia' },
+      { direccion_oficina: 'Otra oficina' },
+      { valor_obligaciones_pendientes: '0' },
+      { ciudad: 'Socorro', identificacion_contratista: '123456789' }
+    ]) {
+      const r = await put(datos);
+      expect(r.status).toBe(400);
+      expect(r.body.mensaje).toMatch(/solo puede modificar la clasificación/i);
+    }
+    const c = await Contrato.findById(id);
+    expect(c.identificacion_contratista).toBe('123456789');
+    expect(c.nombre_contratista).toBe('Cont Formato');
+    expect(c.regional).toBe('Santander');
+    expect(c.direccion_oficina).toBeFalsy();
+    expect(c.ciudad).toBe('San Gil');
+  });
+
+  test('la ciudad debe ser un municipio de Santander de la lista (400 si no)', async () => {
+    const put = (datos) => request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send(datos);
+    expect((await put({ ciudad: 'Medellín' })).status).toBe(400);
+    expect((await put({ ciudad: '' })).status).toBe(400);
+    // Sin tildes ni mayúsculas se guarda el nombre oficial
+    expect((await put({ ciudad: 'curiti' })).status).toBe(200);
+    expect((await Contrato.findById(id)).ciudad).toBe('Curití');
+  });
+
+  test('si el administrador corrige la cédula o el nombre en la cuenta, la solicitud abierta se actualiza', async () => {
+    const tokenA = (await login(admin.correo_institucional)).body.token;
+    const cont = await Usuario.findOne({ correo_institucional: 'cont.formato@empresa.edu' });
+    const res = await request(app).put(`/api/usuarios/${cont._id}`).set('Authorization', `Bearer ${tokenA}`)
+      .send({ documento: '123456780', nombre_completo: 'Cont Formato Corregido' });
+    expect(res.status).toBe(200);
+    const c = await Contrato.findById(id);
+    expect(c.identificacion_contratista).toBe('123456780');
+    expect(c.nombre_contratista).toBe('Cont Formato Corregido');
+    // La cuenta vuelve a su cédula para las demás pruebas
+    await request(app).put(`/api/usuarios/${cont._id}`).set('Authorization', `Bearer ${tokenA}`).send({ documento: '123456789' });
+    expect((await Contrato.findById(id)).identificacion_contratista).toBe('123456789');
   });
 
   test('la causal solo acepta las cuatro del formato (400 para inválida)', async () => {
@@ -1003,9 +1053,10 @@ describe('Datos del formato y firma del contratista (T9)', () => {
     expect(det.body.contrato.estado).toBe('Borrador');
   });
 
-  test('el supervisor puede editar datos del formato pero NO firmar (403)', async () => {
+  test('el supervisor no edita los datos del formato ni firma por el contratista (403)', async () => {
     const edit = await request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenS}`).send({ ciudad: 'Bucaramanga' });
-    expect(edit.status).toBe(200);
+    expect(edit.status).toBe(403);
+    expect((await Contrato.findById(id)).ciudad).not.toBe('Bucaramanga');
     const firma = await request(app).put(`/api/contratos/${id}/firma-contratista`).set('Authorization', `Bearer ${tokenS}`).send({ firma_contratista: PNG_1X1 });
     expect(firma.status).toBe(403);
   });
@@ -1579,17 +1630,20 @@ describe('Trámite lineal del paz y salvo', () => {
     expect((await Contrato.findById(id)).estado).toBe('Borrador');
   });
 
-  test('el supervisor ajusta datos del formato solo en Borrador: en revisión y tras aprobar, 409', async () => {
-    expect((await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Bucaramanga' })).status).toBe(200);
+  test('solo el contratista edita los datos del formato (supervisor: 403); en revisión y tras aprobar, nadie', async () => {
+    const sup = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Socorro' });
+    expect(sup.status).toBe(403);
+    expect(sup.body.mensaje).toMatch(/solo el contratista/i);
+    expect((await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenC)).send({ ciudad: 'Bucaramanga' })).status).toBe(200);
     expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
-    const enRevision = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Otra' });
+    expect((await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Socorro' })).status).toBe(403);
+    const enRevision = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenC)).send({ ciudad: 'Socorro' });
     expect(enRevision.status).toBe(409);
-    expect(enRevision.body.mensaje).toMatch(/devuelva la solicitud/i);
 
     expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firmas');
 
-    const formato = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Otra' });
+    const formato = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenC)).send({ ciudad: 'Socorro' });
     expect(formato.status).toBe(409);
     const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({ plantilla_tipo: 'COMPLETA' });
     expect(plantilla.status).toBe(409);
@@ -1606,9 +1660,9 @@ describe('Trámite lineal del paz y salvo', () => {
     // El supervisor no aprueba ni devuelve un rechazo, ni cambia sus datos: está en manos del contratista
     expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(409);
     expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: false, observaciones_supervisor: 'x' })).status).toBe(409);
-    const formatoSup = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Otra' });
-    expect(formatoSup.status).toBe(409);
-    expect(formatoSup.body.mensaje).toMatch(/manos del contratista/i);
+    const formatoSup = await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenS)).send({ ciudad: 'Socorro' });
+    expect(formatoSup.status).toBe(403);
+    expect(formatoSup.body.mensaje).toMatch(/solo el contratista/i);
 
     expect((await request(app).put(`/api/contratos/${id}/formato`).set(auth(tokenC)).send({ ciudad: 'Piedecuesta' })).status).toBe(200);
     const reenvio = await enviarConCertificado(id, tokenC);

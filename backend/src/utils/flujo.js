@@ -21,10 +21,6 @@ const ESTADOS_ANTES_DE_APROBAR = ['Borrador', 'EnProceso', 'Rechazado'];
 // revisión queda fija: si hay que ajustarla, el supervisor devuelve la solicitud (vuelve a Borrador).
 const ESTADOS_PLANTILLA_EDITABLE = ['Borrador'];
 
-// Lo mismo para los datos del formato cuando los edita la supervisión (coordinador, su apoyo o el
-// administrador). El contratista los corrige en Borrador o Rechazado (ESTADOS_EDITABLES_CONTRATISTA).
-const ESTADOS_FORMATO_EDITABLE_SUPERVISION = ['Borrador'];
-
 // El supervisor solo aprueba lo que el contratista le envió
 const ESTADOS_APROBABLES = ['EnProceso'];
 
@@ -41,7 +37,6 @@ module.exports = {
     ESTADOS_EDITABLES_CONTRATISTA,
     ESTADOS_ANTES_DE_APROBAR,
     ESTADOS_PLANTILLA_EDITABLE,
-    ESTADOS_FORMATO_EDITABLE_SUPERVISION,
     ESTADOS_APROBABLES,
     ESTADOS_DEVOLVIBLES,
     ESTADOS_EN_CURSO,
