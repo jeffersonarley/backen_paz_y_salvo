@@ -174,6 +174,7 @@ describe('authMiddleware.verificarJerarquia', () => {
 describe('casos de borde de usuarioController', () => {
   test('crearUsuario no duplica al responsable si ya estaba en la dependencia', async () => {
     Usuario.findOne.mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
     const usuarioNuevo = {
       _id: ID_USUARIO,
       nombre_completo: 'Nuevo Usuario',
@@ -199,6 +200,7 @@ describe('casos de borde de usuarioController', () => {
           correo_institucional: 'nuevo@x.co',
           password: 'ClaveSegura123!',
           rol: 'ResponsableArea',
+          documento: '1095888014',
           dependencia_id: ID_AREA,
         },
         params: {},
@@ -243,7 +245,7 @@ describe('casos de borde de usuarioController', () => {
   });
 
   test('actualizarUsuario permite un cambio de rol dentro de la jerarquía', async () => {
-    const usuario = usuarioSimulado({ _id: 'contratista-1', rol: 'Contratista', supervisor_id: 'sup-1' });
+    const usuario = usuarioSimulado({ _id: 'contratista-1', rol: 'Contratista', supervisor_id: 'sup-1', documento: '1095888015' });
     Usuario.findById.mockResolvedValue(usuario);
 
     const { res } = await ejecutar(

@@ -161,13 +161,13 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="form.documento"
-              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
+              label="Documento de Identidad *"
               outlined
               dense
               mask="##########"
               inputmode="numeric"
               hint="Solo números, sin puntos (5 a 10 dígitos)"
-              :rules="reglasDocumento(() => !editando)"
+              :rules="reglasDocumento()"
             />
 
             <q-input

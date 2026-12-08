@@ -115,7 +115,7 @@ describe('Autenticación (Flujo 1)', () => {
 describe('Jerarquía de usuarios (RF-009, RF-011)', () => {
   test('admin crea supervisor (201)', async () => {
     const token = (await login(admin.correo_institucional)).body.token;
-    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Sup Nuevo', correo_institucional: 'sup.nuevo@institucion.edu.co', password: PASS, rol: 'Supervisor' });
+    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Sup Nuevo', correo_institucional: 'sup.nuevo@institucion.edu.co', password: PASS, rol: 'Supervisor', documento: '1095888016' });
     expect(res.status).toBe(201);
     // Crear un Supervisor auto-genera una dependencia activa "X - Supervisión". Se desactiva para
     // que no contamine los flujos de firma posteriores, que asumen un número conocido de áreas.
@@ -430,7 +430,7 @@ describe('Seguridad', () => {
     const depPropia = await DependenciaArea.create({ nombre_dependencia: 'Dependencia Responsable Nuevo PRUEBA' });
     const resp = await request(app).post('/api/usuarios').set(auth).send({
       nombre_completo: 'Responsable Nuevo PRUEBA', correo_institucional: 'resp.nuevo@empresa.edu', password: PASS,
-      rol: 'ResponsableArea', dependencia_id: depPropia._id.toString()
+      rol: 'ResponsableArea', documento: '1095888010', dependencia_id: depPropia._id.toString()
     });
     expect(resp.status).toBe(201);
     const creado = await Usuario.findOne({ correo_institucional: 'resp.nuevo@empresa.edu' });
@@ -451,7 +451,7 @@ describe('Seguridad', () => {
     const auth = { Authorization: `Bearer ${token}` };
     const resp = await request(app).post('/api/usuarios').set(auth).send({
       nombre_completo: 'Responsable Del Supervisor PRUEBA', correo_institucional: 'resp.sup@empresa.edu', password: PASS,
-      rol: 'ResponsableArea'
+      rol: 'ResponsableArea', documento: '1095888011'
     });
     expect(resp.status).toBe(201);
     const creado = await Usuario.findOne({ correo_institucional: 'resp.sup@empresa.edu' });
@@ -1314,7 +1314,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
   test('crear un usuario con una dependencia inexistente no deja el usuario creado (404)', async () => {
     const res = await request(app).post('/api/usuarios').set(auth(tokenS)).send({
       nombre_completo: 'Resp Huerfano', correo_institucional: 'huerfano.gap@institucion.edu.co', password: PASS,
-      rol: 'ResponsableArea', dependencia_id: '507f1f77bcf86cd799439099'
+      rol: 'ResponsableArea', documento: '1095888012', dependencia_id: '507f1f77bcf86cd799439099'
     });
     expect(res.status).toBe(404);
     expect(await Usuario.exists({ correo_institucional: 'huerfano.gap@institucion.edu.co' })).toBeNull();
@@ -1612,12 +1612,35 @@ describe('Documento único e inicio de sesión por documento', () => {
     expect((await Usuario.findById(c._id)).documento).toBe('1095777667');
   });
 
-  test('varios usuarios sin documento no chocan entre sí, y quitarlo lo deja ausente', async () => {
-    expect((await crear({ nombre_completo: 'Sin Doc Uno', correo_institucional: 'sin.doc1@institucion.edu.co' })).status).toBe(201);
-    expect((await crear({ nombre_completo: 'Sin Doc Dos', correo_institucional: 'sin.doc2@institucion.edu.co' })).status).toBe(201);
+  test('varias cuentas antiguas sin documento no chocan entre sí (índice único parcial)', async () => {
+    // Solo el administrador puede no tener documento; las cuentas antiguas se crearon sin él
+    await crearUsuario({ nombre_completo: 'Sin Doc Uno', correo_institucional: 'sin.doc1@institucion.edu.co', password_hash: 'x', rol: 'Administrador' });
+    await crearUsuario({ nombre_completo: 'Sin Doc Dos', correo_institucional: 'sin.doc2@institucion.edu.co', password_hash: 'x', rol: 'ResponsableArea' });
+    expect(await Usuario.countDocuments({ correo_institucional: { $in: ['sin.doc1@institucion.edu.co', 'sin.doc2@institucion.edu.co'] } })).toBe(2);
+  });
+
+  test('supervisores y responsables deben tener documento: al crearlos y al editarlos (400)', async () => {
+    const sup = await crear({ nombre_completo: 'Sup Sindoc', correo_institucional: 'sup.sindoc@institucion.edu.co' });
+    expect(sup.status).toBe(400);
+    expect(sup.body.mensaje).toMatch(/documento del supervisor es obligatorio/);
+    const resp = await crear({ rol: 'ResponsableArea', nombre_completo: 'Resp Sindoc', correo_institucional: 'resp.sindoc@institucion.edu.co' });
+    expect(resp.status).toBe(400);
+    expect(resp.body.mensaje).toMatch(/documento del responsable de área es obligatorio/);
+    expect(await Usuario.exists({ correo_institucional: { $in: ['sup.sindoc@institucion.edu.co', 'resp.sindoc@institucion.edu.co'] } })).toBeNull();
+
+    // Quitarle el documento a un supervisor se rechaza y lo conserva
     const u2 = await Usuario.findOne({ correo_institucional: 'sup.doc2@institucion.edu.co' });
-    expect((await request(app).put(`/api/usuarios/${u2._id}`).set(auth(tokenA)).send({ documento: '' })).status).toBe(200);
-    expect((await Usuario.findById(u2._id)).documento).toBeUndefined();
+    expect((await request(app).put(`/api/usuarios/${u2._id}`).set(auth(tokenA)).send({ documento: '' })).status).toBe(400);
+    expect((await Usuario.findById(u2._id)).documento).toBe('1095777002');
+
+    // Una cuenta antigua sin documento se puede seguir editando (p. ej. el teléfono), pero no
+    // pasarla a supervisor sin completar el documento
+    const antigua = await Usuario.findOne({ correo_institucional: 'sin.doc2@institucion.edu.co' });
+    expect((await request(app).put(`/api/usuarios/${antigua._id}`).set(auth(tokenA)).send({ telefono: '3001234567' })).status).toBe(200);
+    const cambioRol = await request(app).put(`/api/usuarios/${antigua._id}`).set(auth(tokenA)).send({ rol: 'Supervisor' });
+    expect(cambioRol.status).toBe(400);
+    expect(cambioRol.body.mensaje).toMatch(/documento del supervisor es obligatorio/);
+    expect((await Usuario.findById(antigua._id)).rol).toBe('ResponsableArea');
   });
 });
 

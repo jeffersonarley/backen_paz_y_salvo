@@ -9,7 +9,7 @@ const { registrar } = require('../services/auditoriaService');
 const { enviarCorreo, plantillaHtml, escaparHtml, urlSistema } = require('../services/emailService');
 const { ROLES_CREABLES_POR_ROL } = require('../middlewares/authMiddleware');
 const validarPassword = require('../utils/validarPassword');
-const { validarDocumento } = require('../utils/documento');
+const { validarDocumento, exigirDocumentoDelRol } = require('../utils/documento');
 const { validarNombre, validarTelefonoOpcional } = require('../utils/validarUsuario');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
@@ -196,10 +196,8 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
     const documentoNormalizado = documento !== undefined && documento !== null && String(documento).trim() !== ''
         ? validarDocumento(documento)
         : undefined;
-    // Del documento del contratista sale la identificación del paz y salvo: es obligatorio
-    if (rol === 'Contratista' && !documentoNormalizado) {
-        throw new AppError('El número de documento del contratista es obligatorio: con él se llena la identificación del paz y salvo.', 400);
-    }
+    // Contratistas y responsables de área deben tener documento
+    exigirDocumentoDelRol(rol, documentoNormalizado);
     if (documentoNormalizado && await Usuario.exists({ documento: documentoNormalizado })) {
         throw new AppError('Ya existe un usuario registrado con ese número de documento.', 400);
     }
@@ -514,6 +512,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     }
 
     // Cambio de rol (RF-009 esc.2): re-validar con la jerarquía
+    let cambioDeRol = false;
     if (rol !== undefined && rol !== usuario.rol) {
         if (String(usuario._id) === String(usuarioIdActual(req))) {
             throw new AppError('No puedes cambiar tu propio rol.', 400);
@@ -524,6 +523,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         }
         await validarCambioDeRol(usuario, rol);
         usuario.rol = rol;
+        cambioDeRol = true;
     }
 
     if (supervisorSolicitado && req.usuario.rol === 'Administrador' && usuario.rol === 'Contratista'
@@ -586,9 +586,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
 
     if (documento !== undefined) {
         if (documento === null || String(documento).trim() === '') {
-            if ((rol ?? usuario.rol) === 'Contratista') {
-                throw new AppError('El número de documento del contratista es obligatorio: con él se llena la identificación del paz y salvo.', 400);
-            }
+            exigirDocumentoDelRol(usuario.rol, null);
             if (usuario.documento) cambioIdentidad = true;
             usuario.documento = undefined; // sin documento: campo ausente (no choca con el índice único)
         } else {
@@ -662,6 +660,10 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
             usuario.supervisor_id = nuevoSupervisor;
         }
     }
+
+    // Pasar a contratista o responsable exige que la cuenta tenga documento (las cuentas antiguas
+    // sin documento se pueden seguir editando; el formulario pide completarlo)
+    if (cambioDeRol) exigirDocumentoDelRol(usuario.rol, usuario.documento);
 
     await usuario.save();
 

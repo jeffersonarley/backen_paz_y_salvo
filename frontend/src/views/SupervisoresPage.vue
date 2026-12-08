@@ -144,10 +144,10 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="supervisor.documento"
-              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
+              label="Documento de Identidad *"
               outlined
               dense
-              :rules="reglasDocumento(() => !editando)"
+              :rules="reglasDocumento()"
               mask="##########"
               inputmode="numeric"
               hint="Solo números, sin puntos (5 a 10 dígitos)"

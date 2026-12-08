@@ -79,6 +79,7 @@ describe('usuarioController.crearUsuario', () => {
         correo_institucional: 'x@x.co',
         password: 'ClaveSegura123!',
         rol: 'Supervisor',
+        documento: '1095888017',
         apoyo_supervision_id: 'no-valido',
       })
     );
@@ -164,6 +165,7 @@ describe('usuarioController.crearUsuario', () => {
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'ResponsableArea',
+        documento: '1095888013',
         dependencia_id: ID_DEPENDENCIA,
       })
     );
@@ -193,6 +195,7 @@ describe('usuarioController.crearUsuario', () => {
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'ResponsableArea',
+        documento: '1095888013',
         dependencia_id: ID_DEPENDENCIA,
       })
     );

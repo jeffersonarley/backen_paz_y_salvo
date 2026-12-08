@@ -20,4 +20,15 @@ const validarDocumento = (valor, actual) => {
   return documento;
 };
 
-module.exports = { normalizarDocumento, validarDocumento, DOCUMENTO_VALIDO };
+// Roles que deben tener número de documento: del contratista sale la identificación del paz y
+// salvo; el supervisor y el responsable de área firman el formato. El administrador no firma.
+const DOCUMENTO_OBLIGATORIO = {
+  Contratista: 'El número de documento del contratista es obligatorio: con él se llena la identificación del paz y salvo.',
+  ResponsableArea: 'El número de documento del responsable de área es obligatorio: identifica a quien firma el paz y salvo.',
+  Supervisor: 'El número de documento del supervisor es obligatorio: identifica a quien aprueba y firma el paz y salvo.',
+};
+const exigirDocumentoDelRol = (rol, documento) => {
+  if (DOCUMENTO_OBLIGATORIO[rol] && !documento) throw new AppError(DOCUMENTO_OBLIGATORIO[rol], 400);
+};
+
+module.exports = { normalizarDocumento, validarDocumento, exigirDocumentoDelRol, DOCUMENTO_VALIDO };
