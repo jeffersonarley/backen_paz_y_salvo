@@ -37,6 +37,20 @@ describe('generarPdf (T10)', () => {
   const bienes = [{ descripcion: 'Laptop', codigo_inventario: 'INV-1', cantidad: 1, estado_bien: 'Bueno' }];
   const firmas = [{ area_id: { nombre_dependencia: 'Gestión Tecnológica' }, estado: 'Aprobado', hash_verificacion: 'a'.repeat(64) }];
 
+  test('la fecha de expedición es la del cierre en hora de Colombia, no el inicio del contrato', async () => {
+    // 22:00 del 07/12 en Colombia ya es 08/12 en UTC; el inicio del contrato es posterior
+    const pdf = await generarPdf({
+      contrato: { ...contrato, updatedAt: new Date('2026-12-08T03:00:00Z'), fecha_inicio: new Date('2026-12-21T00:00:00Z') },
+      bienes,
+      firmas,
+    });
+    const texto = extraerTexto(pdf);
+    const esperada = new Date('2026-12-08T03:00:00Z').toLocaleDateString('es-CO', { timeZone: 'America/Bogota' });
+    expect(esperada).toMatch(/^0?7\/12\/2026$/);
+    expect(texto).toContain(esperada);
+    expect(texto).not.toMatch(/2[01]\/12\/2026/);
+  });
+
   test('el PDF contiene cabecera, código, número de contrato, clasificación y estado', async () => {
     const pdf = await generarPdf({ contrato, bienes, firmas, firma: null });
 
@@ -48,5 +62,36 @@ describe('generarPdf (T10)', () => {
     expect(texto).toContain('CLASIFICACI');
     expect(texto).toContain('Salvo');
     expect(texto).toContain('SENA');
+  });
+});
+
+describe('generarPdf: distribución de firmas, QR y sello', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const paginas = (buffer) => (buffer.toString('latin1').match(/\/Type \/Page\b/g) || []).length;
+  const base = {
+    numero_contrato: 'CT-PDF-200',
+    nombre_contratista: 'Contratista PRUEBA',
+    estado: 'Finalizado',
+    firma_supervisor: PNG,
+    firma_contratista: PNG,
+    hash_firma_supervisor: 'a'.repeat(64),
+    hash_firma_contratista: 'b'.repeat(64),
+    supervisor: { nombre_completo: 'Supervisor PRUEBA' },
+  };
+  const firmas = [{ area_id: { nombre_dependencia: 'Almacén' }, estado: 'Aprobado', hash_verificacion: 'c'.repeat(64) }];
+
+  test('con firmas y pocos bienes, todo cabe en una sola página', async () => {
+    const pdf = await generarPdf({ contrato: base, bienes: [{ descripcion: 'Portátil', codigo_inventario: 'INV-1' }], firmas });
+    expect(paginas(pdf)).toBe(1);
+    const texto = extraerTexto(pdf);
+    expect(texto).toContain('PAZ Y SALVO');
+    expect(texto).toContain('VERIFICACIÓN DE AUTENTICIDAD');
+  });
+
+  test('con muchos bienes, el sello y el QR pasan completos a la página siguiente', async () => {
+    const bienes = Array.from({ length: 40 }, (_, i) => ({ descripcion: `Bien ${i + 1}`, codigo_inventario: `INV-${i + 1}` }));
+    const pdf = await generarPdf({ contrato: base, bienes, firmas });
+    // Antes el texto del sello se partía en páginas sueltas (4 o más)
+    expect(paginas(pdf)).toBe(2);
   });
 });

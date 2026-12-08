@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <q-table
     title="Listado de Usuarios"
     :rows="rows"

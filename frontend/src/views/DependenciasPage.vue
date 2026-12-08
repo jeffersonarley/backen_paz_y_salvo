@@ -36,11 +36,13 @@
 
     <!-- Tabla de Dependencias -->
     <q-table
+      class="tabla-movil"
       title="Listado de Dependencias"
       :rows="store.dependencias"
       :columns="columns"
       :filter="filtro"
       row-key="codigo"
+      wrap-cells
       flat
       bordered
       :loading="store.cargando"
@@ -84,7 +86,10 @@
               >
                 {{ obtenerIniciales(resp.nombre) }}
               </div>
-              <span class="user-name text-weight-medium text-grey-9 q-ml-xs notranslate" translate="no">
+              <span
+                class="user-name text-weight-medium text-grey-9 q-ml-xs notranslate"
+                translate="no"
+              >
                 {{ resp.nombre }}
               </span>
               <span
@@ -92,15 +97,21 @@
                 class="user-role-badge q-ml-xs notranslate"
                 translate="no"
               >
-                Coord.
+                Superv.
               </span>
 
-              <q-tooltip class="bg-dark text-white shadow-3 notranslate" translate="no" :offset="[4, 4]">
+              <q-tooltip
+                class="bg-dark text-white shadow-3 notranslate"
+                translate="no"
+                :offset="[4, 4]"
+              >
                 <div class="text-weight-bold notranslate" translate="no">{{ resp.nombre }}</div>
                 <div class="text-caption text-positive notranslate" translate="no">
-                  {{ resp.rol === 'Supervisor' ? 'Coordinador (Supervisor)' : 'Responsable de Área' }}
+                  {{ resp.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }}
                 </div>
-                <div v-if="resp.correo" class="text-caption text-grey-4 notranslate" translate="no">{{ resp.correo }}</div>
+                <div v-if="resp.correo" class="text-caption text-grey-4 notranslate" translate="no">
+                  {{ resp.correo }}
+                </div>
               </q-tooltip>
             </div>
           </div>
@@ -121,8 +132,16 @@
             flat
             round
             dense
-            :color="props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva' ? 'positive' : 'negative'"
-            :icon="props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva' ? 'check_circle' : 'domain_disabled'"
+            :color="
+              props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
+                ? 'positive'
+                : 'negative'
+            "
+            :icon="
+              props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
+                ? 'check_circle'
+                : 'domain_disabled'
+            "
             @click="eliminarDependencia(props.row)"
           >
             <q-tooltip>{{
@@ -137,8 +156,8 @@
 
     <!-- Diálogo Formulario Creación / Edición -->
     <q-dialog v-model="dialogo" persistent>
-      <q-card style="min-width: 540px; max-width: 90vw">
-        <q-card-section class="row items-center justify-between">
+      <q-card style="width: 540px; max-width: 95vw">
+        <q-card-section class="row items-center justify-between no-wrap">
           <div class="text-h6 text-primary text-weight-bold">
             {{ editando ? 'Editar Dependencia' : 'Nueva Dependencia' }}
           </div>
@@ -154,8 +173,9 @@
                 <q-icon name="verified_user" color="positive" />
               </template>
               <div class="text-caption">
-                <strong>Destinatarios oficiales:</strong> Toda solicitud o paz y salvo vinculado a esta
-                dependencia va dirigido a los responsables asignados para su revisión y firma oficial.
+                <strong>Destinatarios oficiales:</strong> Toda solicitud o paz y salvo vinculado a
+                esta dependencia va dirigido a los responsables asignados para su revisión y firma
+                oficial.
               </div>
             </q-banner>
 
@@ -190,6 +210,7 @@
               map-options
               @filter="filtrarNombresDependencias"
               @update:model-value="onSeleccionarNombreDependencia"
+              @input-value="onEscribirNombreDependencia"
               :rules="[(val) => !!val || 'El nombre es obligatorio']"
               hint="Elija un área estándar (ej. Coordinación Académica, TIC, Almacén) o escriba un nombre personalizado"
             >
@@ -225,16 +246,17 @@
               :options="opcionesResponsables"
               option-label="etiqueta"
               @update:model-value="onSeleccionarResponsables"
-              :rules="[
-                (val) => (val && val.length > 0) || 'Debe asignar al menos un responsable',
-              ]"
-              hint="Cada dependencia puede tener varios responsables (Coordinador o Responsable de Área); cualquiera de ellos puede firmar"
+              :rules="[(val) => (val && val.length > 0) || 'Debe asignar al menos un responsable']"
+              hint="Cada dependencia puede tener varios responsables (Supervisor o Responsable de Área); cualquiera de ellos puede firmar"
             >
               <template #prepend>
                 <q-icon name="people" color="primary" />
               </template>
               <template #selected-item="scope">
-                <div class="user-chip-selected row items-center no-wrap q-mr-xs q-my-xs notranslate" translate="no">
+                <div
+                  class="user-chip-selected row items-center no-wrap q-mr-xs q-my-xs notranslate"
+                  translate="no"
+                >
                   <div
                     class="user-avatar text-weight-bold notranslate"
                     translate="no"
@@ -242,7 +264,11 @@
                   >
                     {{ obtenerIniciales(scope.opt.nombre) }}
                   </div>
-                  <span class="text-weight-medium q-ml-xs user-chip-text notranslate" translate="no">{{ scope.opt.nombre }}</span>
+                  <span
+                    class="text-weight-medium q-ml-xs user-chip-text notranslate"
+                    translate="no"
+                    >{{ scope.opt.nombre }}</span
+                  >
                   <q-icon
                     name="cancel"
                     size="16px"
@@ -264,9 +290,12 @@
                     </div>
                   </q-item-section>
                   <q-item-section>
-                    <q-item-label class="text-weight-bold notranslate" translate="no">{{ scope.opt.nombre }}</q-item-label>
+                    <q-item-label class="text-weight-bold notranslate" translate="no">{{
+                      scope.opt.nombre
+                    }}</q-item-label>
                     <q-item-label caption>
-                      {{ scope.opt.rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área' }} — {{ scope.opt.correo }}
+                      {{ scope.opt.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }} —
+                      {{ scope.opt.correo }}
                     </q-item-label>
                   </q-item-section>
                 </q-item>
@@ -306,7 +335,7 @@
 
     <!-- Diálogo Confirmar Cambio de Estado (Activar / Desactivar) -->
     <q-dialog v-model="dialogoEliminar">
-      <q-card style="min-width: 400px">
+      <q-card style="width: 400px; max-width: 95vw">
         <q-card-section class="row items-center">
           <q-avatar
             :icon="esInactivaSeleccionada ? 'check_circle' : 'domain_disabled'"
@@ -436,6 +465,12 @@ function filtrarNombresDependencias(val, update) {
   })
 }
 
+// Con use-input + fill-input el texto escrito solo se confirmaba al pulsar Enter: si se
+// escribía un nombre y se guardaba directamente, se perdía. Se toma el texto al escribirlo.
+function onEscribirNombreDependencia(texto) {
+  dependencia.value.nombre = typeof texto === 'string' ? texto : ''
+}
+
 function onSeleccionarNombreDependencia(val) {
   if (!val) return
   const nombreTexto = typeof val === 'object' ? val.nombre : val
@@ -465,7 +500,7 @@ async function cargarResponsables() {
           nombre,
           correo,
           rol: u.rol,
-          etiqueta: `${nombre} — ${u.rol === 'Supervisor' ? 'Coordinador' : 'Responsable de Área'} (${correo || 'sin correo'})`,
+          etiqueta: `${nombre} — ${u.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'} (${correo || 'sin correo'})`,
         })
       })
     } catch {
@@ -513,11 +548,7 @@ const nombreEliminar = computed(() => {
   }
   const cod = codigoEliminar.value
   const d = store.dependencias.find(
-    (item) =>
-      item._idReal === cod ||
-      item._id === cod ||
-      item.id === cod ||
-      item.codigo === cod,
+    (item) => item._idReal === cod || item._id === cod || item.id === cod || item.codigo === cod,
   )
   return d?.nombre || d?.nombre_dependencia || 'la dependencia'
 })
@@ -613,6 +644,9 @@ async function guardarDependencia() {
       ? 'Dependencia y responsables actualizados correctamente.'
       : 'Dependencia registrada con sus responsables exitosamente.',
   })
+  if (resultado?.aviso) {
+    $q.notify({ type: 'warning', message: resultado.aviso, timeout: 9000, icon: 'warning' })
+  }
 
   limpiarFormulario()
 }
@@ -622,11 +656,8 @@ function nuevaDependencia() {
   const siguienteNum = (store.dependencias.length + 1).toString().padStart(2, '0')
   dependencia.value.codigo = `DEP-${siguienteNum}`
 
-  if (nombresDependenciasSugeridas.length > 0) {
-    const primeraSugerencia = nombresDependenciasSugeridas[0]
-    dependencia.value.nombre = primeraSugerencia.nombre
-    onSeleccionarNombreDependencia(primeraSugerencia.nombre)
-  }
+  // El nombre empieza vacío: antes se proponía la primera sugerencia, que suele existir ya
+  dependencia.value.nombre = ''
   dialogo.value = true
 }
 
@@ -635,16 +666,20 @@ function editarDependencia(fila) {
   const actuales = fila.responsables || []
   responsablesSeleccionados.value = actuales.length
     ? actuales
-        .map((r) =>
-          opcionesResponsables.value.find(
-            (op) => String(op.id) === String(r.id || r._id) || op.nombre === r.nombre,
-          ) || r,
+        .map(
+          (r) =>
+            opcionesResponsables.value.find(
+              (op) => String(op.id) === String(r.id || r._id) || op.nombre === r.nombre,
+            ) || r,
         )
         .filter(Boolean)
     : []
   dependencia.value.responsables = responsablesSeleccionados.value
   indiceEditar.value =
-    fila._idReal || fila._id || fila.id || store.dependencias.findIndex((item) => item.codigo === fila.codigo)
+    fila._idReal ||
+    fila._id ||
+    fila.id ||
+    store.dependencias.findIndex((item) => item.codigo === fila.codigo)
   editando.value = true
   dialogo.value = true
 }
@@ -686,6 +721,9 @@ async function confirmarEliminar() {
       ? `Dependencia "${nombreDep}" activada correctamente.`
       : `Dependencia "${nombreDep}" desactivada correctamente.`,
   })
+  if (resultado?.aviso) {
+    $q.notify({ type: 'warning', message: resultado.aviso, timeout: 9000, icon: 'warning' })
+  }
 }
 
 function cancelar() {
@@ -710,7 +748,9 @@ function limpiarFormulario() {
 
 function obtenerIniciales(nombre) {
   if (!nombre) return 'U'
-  const limpio = String(nombre).replace(/^(lic\.|ing\.|dr\.|dra\.|sr\.|sra\.|abg\.)\s+/i, '').trim()
+  const limpio = String(nombre)
+    .replace(/^(lic\.|ing\.|dr\.|dra\.|sr\.|sra\.|abg\.)\s+/i, '')
+    .trim()
   const partes = limpio.split(/\s+/).filter(Boolean)
   if (!partes.length) return 'U'
   if (partes.length === 1) return partes[0].substring(0, 2).toUpperCase()

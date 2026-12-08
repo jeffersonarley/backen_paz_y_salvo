@@ -40,9 +40,13 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   const clasificacion = contrato.clasificacion || 'Publica';
   const causal = contrato.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO';
   const version = contrato.version_formato || 1;
-  const fechaExpedicion = contrato.fecha_inicio
-    ? new Date(contrato.fecha_inicio).toLocaleDateString('es-CO')
-    : new Date().toLocaleDateString('es-CO');
+  // Fecha en que se expide el documento, igual que la muestra el certificado en pantalla: la
+  // última actualización de la solicitud (en una finalizada, el cierre), en hora de Colombia.
+  // Antes se tomaba la fecha de inicio del contrato (una fecha futura) y, al formatearla en la
+  // zona del servidor, además salía un día antes.
+  const fechaBase = contrato.updatedAt ? new Date(contrato.updatedAt) : new Date();
+  const fechaExpedicion = (Number.isNaN(fechaBase.getTime()) ? new Date() : fechaBase)
+    .toLocaleDateString('es-CO', { timeZone: 'America/Bogota' });
 
   // ---------------------------------------------------------------------------
   // Cabecera oficial SENA
@@ -78,6 +82,8 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
     doc.font('Helvetica').fontSize(8).fillColor('#000000')
       .text(`${marcada ? '[X]' : '[ ]'} ${c}`, x + 4, yClasif + 7, { width: colW - 8 });
   });
+  // Vuelve el cursor al margen izquierdo: el texto de la última celda lo dejó en la tercera columna
+  doc.x = doc.page.margins.left;
   doc.y = yClasif + 28;
   doc.moveDown(0.5);
 
@@ -93,11 +99,11 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('CIUDAD:');
-  doc.font('Helvetica').fontSize(10).text(contrato.ciudad || 'N/A');
+  doc.font('Helvetica').fontSize(10).text(contrato.ciudad || 'San Gil');
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('REGIONAL:');
-  doc.font('Helvetica').fontSize(10).text(contrato.regional || 'N/A');
+  doc.font('Helvetica').fontSize(10).text(contrato.regional || 'Santander');
   doc.moveDown(0.3);
 
   doc.font('Helvetica-Bold').fontSize(9).text('FECHA DE EXPEDICIÓN:');
@@ -146,59 +152,135 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
   }
   firmas.forEach((f) => {
     const nombreArea = f.area_id?.nombre_dependencia || f.area_id || 'N/A';
+    // Si firmó el apoyo de supervisión en nombre de un coordinador, queda la constancia
+    const enNombre = f.nombre_en_nombre_de
+      ? ` — Firmó ${f.nombre_firmante || 'su apoyo'}, apoyo de supervisión de ${f.nombre_en_nombre_de}`
+      : '';
     doc.font('Helvetica').fontSize(9)
-      .text(`Área: ${nombreArea} — Estado: ${f.estado || 'Pendiente'} — Hash: ${f.hash_verificacion || 'N/A'}`);
+      .text(`Área: ${nombreArea} — Estado: ${f.estado || 'Pendiente'}${enNombre} — Hash: ${f.hash_verificacion || 'N/A'}`);
   });
   doc.moveDown(0.5);
 
   // ---------------------------------------------------------------------------
-  // Firma del contratista (en su casilla)
+  // Firmas del supervisor (fila 14, al aprobar) y del contratista, lado a lado.
+  // Antes de cada bloque se comprueba que quepa en la página: si no, se pasa a la
+  // siguiente (sin esto el sello y el QR quedaban partidos en varias páginas).
   // ---------------------------------------------------------------------------
+  const izquierda = doc.page.margins.left;
+  const limiteInferior = () => doc.page.height - doc.page.margins.bottom;
+  const asegurarEspacio = (alto) => {
+    if (doc.y + alto > limiteInferior()) doc.addPage();
+    doc.x = izquierda;
+  };
+
+  const casillasFirma = [];
+  const firmaSupervisor = decodificarFirmaContratista(contrato.firma_supervisor);
+  if (firmaSupervisor) {
+    // Si firmó el apoyo de supervisión en nombre del coordinador, se indica quién firmó
+    const firmante = contrato.firmante_supervisor;
+    const firmoApoyo = firmante?.nombre_completo
+        && String(firmante._id) !== String(contrato.supervisor?._id || contrato.supervisor);
+    const nombreSup = firmoApoyo
+        ? `${firmante.nombre_completo}, apoyo de supervisión de ${contrato.supervisor?.nombre_completo || 'el coordinador'}`
+        : contrato.supervisor?.nombre_completo || '';
+    casillasFirma.push({
+      titulo: 'FIRMA DEL SUPERVISOR DEL CONTRATO:',
+      nombre: nombreSup,
+      imagen: firmaSupervisor,
+      hash: contrato.hash_firma_supervisor,
+    });
+  }
   const firmaContratista = decodificarFirmaContratista(contrato.firma_contratista);
   if (firmaContratista) {
-    doc.font('Helvetica-Bold').fontSize(9).text('FIRMA DEL CONTRATISTA:');
-    try {
-      doc.image(firmaContratista, { fit: [220, 90] });
-    } catch (e) {
-      doc.font('Helvetica').fontSize(9).text('(firma no disponible)');
-    }
-    doc.moveDown(0.5);
+    casillasFirma.push({
+      titulo: 'FIRMA DEL CONTRATISTA:',
+      nombre: contrato.nombre_contratista || '',
+      imagen: firmaContratista,
+      hash: contrato.hash_firma_contratista,
+    });
+  }
+
+  if (casillasFirma.length) {
+    const altoFirma = 120;
+    asegurarEspacio(altoFirma);
+    const yFirmas = doc.y;
+    const anchoCasilla = (anchoUtil - 20) / 2;
+    let finCasillas = yFirmas + altoFirma;
+    casillasFirma.forEach((casilla, i) => {
+      const x = izquierda + i * (anchoCasilla + 20);
+      doc.font('Helvetica-Bold').fontSize(9).fillColor('#000000')
+        .text(casilla.titulo, x, yFirmas, { width: anchoCasilla });
+      const yImagen = yFirmas + 14;
+      try {
+        doc.image(casilla.imagen, x, yImagen, { fit: [anchoCasilla, 60] });
+      } catch (e) {
+        doc.font('Helvetica').fontSize(9).text('(firma no disponible)', x, yImagen + 20, { width: anchoCasilla });
+      }
+      // Línea de firma, nombre y código de verificación
+      doc.moveTo(x, yImagen + 64).lineTo(x + anchoCasilla, yImagen + 64).lineWidth(0.5).strokeColor('#666666').stroke();
+      // El código va debajo del nombre, sea cual sea su alto: un nombre largo (por ejemplo,
+      // «X, apoyo de supervisión de Y») ocupa dos líneas y antes se montaba sobre el código
+      let yTexto = yImagen + 68;
+      if (casilla.nombre) {
+        doc.font('Helvetica').fontSize(8).fillColor('#000000')
+          .text(casilla.nombre, x, yTexto, { width: anchoCasilla });
+        yTexto += doc.heightOfString(casilla.nombre, { width: anchoCasilla }) + 2;
+      }
+      if (casilla.hash) {
+        doc.font('Helvetica').fontSize(6).fillColor('#555555')
+          .text(`Hash: ${casilla.hash}`, x, yTexto, { width: anchoCasilla });
+        yTexto += doc.heightOfString(`Hash: ${casilla.hash}`, { width: anchoCasilla });
+      }
+      finCasillas = Math.max(finCasillas, yTexto + 8);
+    });
+    doc.fillColor('#000000').strokeColor('#000000').lineWidth(1);
+    doc.x = izquierda;
+    doc.y = finCasillas;
   }
 
   // ---------------------------------------------------------------------------
-  // Sello de Paz y Salvo
-  // ---------------------------------------------------------------------------
-  const selloY = doc.y;
-  doc.roundedRect(doc.page.width - doc.page.margins.right - 150, selloY, 150, 60, 6)
-    .lineWidth(2).strokeColor('#0a7d33').stroke();
-  doc.font('Helvetica-Bold').fontSize(12).fillColor('#0a7d33')
-    .text('PAZ Y SALVO', doc.page.width - doc.page.margins.right - 150, selloY + 8, { width: 150, align: 'center' });
-  doc.font('Helvetica').fontSize(9).fillColor('#0a7d33')
-    .text(contrato.estado === 'Finalizado' ? 'CONTRACTUAL' : 'BORRADOR / EN TRÁMITE', doc.page.width - doc.page.margins.right - 150, selloY + 28, { width: 150, align: 'center' });
-  doc.font('Helvetica').fontSize(8).fillColor('#0a7d33')
-    .text('GCCON-F-088', doc.page.width - doc.page.margins.right - 150, selloY + 44, { width: 150, align: 'center' });
-  doc.fillColor('#000000');
-  doc.moveDown(4);
-
-  // ---------------------------------------------------------------------------
-  // Código QR de verificación (apunta a /api/firmas/verificar/:hash)
+  // Código QR de verificación (izquierda) y sello de Paz y Salvo (derecha), en la misma fila
   // ---------------------------------------------------------------------------
   const hashFirma = (firmas || []).find((f) => f.hash_verificacion)?.hash_verificacion
     || contrato.hash_firma_contratista
     || null;
 
+  let qrPng = null;
+  let qrTexto = '';
   if (hashFirma) {
-    const base = (process.env.APP_URL || process.env.FRONTEND_URL || '').replace(/\/+$/, '');
-    const qrTexto = base ? `${base}/api/firmas/verificar/${hashFirma}` : `/api/firmas/verificar/${hashFirma}`;
+    const base = (process.env.APP_URL || process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/+$/, '');
+    qrTexto = `${base}/api/firmas/verificar/${hashFirma}`;
     try {
-      const qrPng = await QRCode.toBuffer(qrTexto, { type: 'png', width: 160, margin: 1 });
-      doc.font('Helvetica-Bold').fontSize(8).text('VERIFICACIÓN DE AUTENTICIDAD:');
-      doc.image(qrPng, { fit: [90, 90] });
-      doc.font('Helvetica').fontSize(7).fillColor('#444444').text(qrTexto);
+      qrPng = await QRCode.toBuffer(qrTexto, { type: 'png', width: 160, margin: 1 });
     } catch (e) {
-      /* QR opcional: si falla no detiene la generación del PDF */
+      qrPng = null; /* QR opcional: si falla no detiene la generación del PDF */
     }
   }
+
+  const altoCierre = qrPng ? 125 : 70;
+  asegurarEspacio(altoCierre);
+  const yCierre = doc.y + 4;
+
+  if (qrPng) {
+    doc.font('Helvetica-Bold').fontSize(8).fillColor('#000000')
+      .text('VERIFICACIÓN DE AUTENTICIDAD:', izquierda, yCierre, { width: 300 });
+    doc.image(qrPng, izquierda, yCierre + 12, { fit: [85, 85] });
+    doc.font('Helvetica').fontSize(6.5).fillColor('#444444')
+      .text(qrTexto, izquierda, yCierre + 100, { width: anchoUtil - 170 });
+  }
+
+  const xSello = doc.page.width - doc.page.margins.right - 150;
+  const ySello = yCierre + (qrPng ? 20 : 0);
+  doc.roundedRect(xSello, ySello, 150, 60, 6).lineWidth(2).strokeColor('#0a7d33').stroke();
+  doc.font('Helvetica-Bold').fontSize(12).fillColor('#0a7d33')
+    .text('PAZ Y SALVO', xSello, ySello + 8, { width: 150, align: 'center' });
+  doc.font('Helvetica').fontSize(9).fillColor('#0a7d33')
+    .text(contrato.estado === 'Finalizado' ? 'CONTRACTUAL' : 'BORRADOR / EN TRÁMITE', xSello, ySello + 28, { width: 150, align: 'center' });
+  doc.font('Helvetica').fontSize(8).fillColor('#0a7d33')
+    .text('GCCON-F-088', xSello, ySello + 44, { width: 150, align: 'center' });
+  doc.fillColor('#000000').strokeColor('#000000').lineWidth(1);
+  doc.x = izquierda;
+  doc.y = yCierre + altoCierre;
 
   doc.end();
   return bufferFinal;

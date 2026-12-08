@@ -19,10 +19,29 @@ const validarFechas = [
     }).withMessage('La fecha de fin no puede ser anterior a la fecha de inicio.')
 ];
 
+// Un mismo código de inventario no puede aparecer dos veces en la solicitud (se escribió dos
+// veces el mismo bien). Se pueden repetir los textos que se usan para los bienes sin placa.
+const SIN_PLACA = /^(n\/?a|s\/?n|sin\s*(placa|c[oó]digo)|no\s*aplica|-+|0+)$/i;
+const sinCodigosRepetidos = body('bienes').optional().custom((bienes) => {
+  if (!Array.isArray(bienes)) return true;
+  const vistos = new Set();
+  for (const b of bienes) {
+    const codigo = typeof b?.codigo_inventario === 'string' ? b.codigo_inventario.trim().toUpperCase() : '';
+    if (!codigo || SIN_PLACA.test(codigo)) continue;
+    if (vistos.has(codigo)) {
+      throw new Error(`El código de inventario "${b.codigo_inventario.trim()}" está repetido: cada bien debe tener su propio código.`);
+    }
+    vistos.add(codigo);
+  }
+  return true;
+});
+
 // Validación de entrada del registro contractual (Flujo 2)
 // isString() evita que lleguen objetos donde se esperan textos.
 const validarContrato = [
-  body('numero').isString().withMessage('El número de contrato debe ser texto.').bail().trim().notEmpty().withMessage('El número de contrato es obligatorio.').isLength({ max: 100 }).withMessage('El número de contrato es demasiado largo.'),
+  // El número lo asigna el sistema (consecutivo de la vigencia); solo integraciones antiguas lo envían
+  body('numero').optional({ values: 'falsy' }).isString().withMessage('El número de contrato debe ser texto.').bail().trim().isLength({ max: 100 }).withMessage('El número de contrato es demasiado largo.'),
+  body('vigencia').optional({ values: 'falsy' }).isInt({ min: 2000, max: 2100 }).withMessage('La vigencia no es válida.'),
   body('telefono').isString().withMessage('El teléfono debe ser texto.').bail().trim().notEmpty().withMessage('El teléfono es obligatorio.').isLength({ max: 30 }).withMessage('El teléfono es demasiado largo.'),
   body('dependencia').isString().withMessage('La dependencia debe ser texto.').bail().trim().notEmpty().withMessage('La dependencia es obligatoria.'),
   body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }).withMessage('El objeto contractual es demasiado largo.'),
@@ -31,7 +50,8 @@ const validarContrato = [
   body('bienes.*.descripcion').isString().withMessage('La descripción de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener descripción.').isLength({ max: 500 }).withMessage('La descripción de un bien es demasiado larga.'),
   body('bienes.*.codigo_inventario').isString().withMessage('El código de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener código de inventario.').isLength({ max: 100 }).withMessage('El código de inventario es demasiado largo.'),
   body('bienes.*.cantidad').optional().isInt({ min: 1, max: 100000 }).withMessage('La cantidad de cada bien debe ser un entero mayor a 0.'),
-  body('bienes.*.estado_bien').optional().isString().withMessage('El estado de cada bien debe ser texto.').isLength({ max: 100 }),
+  body('bienes.*.estado_bien').optional().isIn(['Bueno', 'Regular', 'Malo']).withMessage('El estado de cada bien debe ser Bueno, Regular o Malo.'),
+  sinCodigosRepetidos,
   validarCampos
 ];
 
@@ -42,6 +62,13 @@ const validarActualizacion = [
   body('dependencia').optional().isString().withMessage('La dependencia debe ser texto.'),
   body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }),
   ...validarFechas,
+  // Inventario opcional: si se envía, reemplaza la lista completa
+  body('bienes').optional().isArray({ min: 1, max: 200 }).withMessage('Debe incluir entre 1 y 200 bienes.'),
+  body('bienes.*.descripcion').optional().isString().withMessage('La descripción de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener descripción.').isLength({ max: 500 }).withMessage('La descripción de un bien es demasiado larga.'),
+  body('bienes.*.codigo_inventario').optional().isString().withMessage('El código de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener código de inventario.').isLength({ max: 100 }).withMessage('El código de inventario es demasiado largo.'),
+  body('bienes.*.cantidad').optional().isInt({ min: 1, max: 100000 }).withMessage('La cantidad de cada bien debe ser un entero mayor a 0.'),
+  body('bienes.*.estado_bien').optional().isIn(['Bueno', 'Regular', 'Malo']).withMessage('El estado de cada bien debe ser Bueno, Regular o Malo.'),
+  sinCodigosRepetidos,
   validarCampos
 ];
 
@@ -73,13 +100,26 @@ router.post('/', verificarToken, verificarRol('Contratista'), validarContrato, c
 router.post('/nuevo', verificarToken, verificarRol('Contratista'), validarContrato, contratoController.crearContrato);
 
 // RF-005: consultar mis solicitudes (Contratista)
+// Vista previa del número de contrato que se asignará (consecutivo de la vigencia)
+router.get('/siguiente-numero', verificarToken, verificarRol('Contratista'), contratoController.siguienteNumero);
+
 router.get('/mis-solicitudes', verificarToken, verificarRol('Contratista'), contratoController.misSolicitudes);
 
 // RF-010: descargar PDF (Contratista dueño / Admin)
-router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Administrador'), reporteController.descargarPdf);
+router.get('/:id/pdf', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'), reporteController.descargarPdf);
 
 // RF-15/RF-16: guardar los datos del formato GCCON-F-088
-router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador'), validarDatosFormato, contratoController.actualizarDatosFormato);
+router.put('/:id/formato', verificarToken, verificarRol('Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'), validarDatosFormato, contratoController.actualizarDatosFormato);
+
+// Trámite lineal: el contratista envía su solicitud al supervisor (Borrador/Rechazado -> EnProceso)
+router.put('/:id/enviar', verificarToken, verificarRol('Contratista'), contratoController.enviarARevision);
+
+// El coordinador le pide a su apoyo de supervisión que atienda la revisión (o la retoma)
+router.put('/:id/apoyo', verificarToken, verificarRol('Supervisor'), contratoController.pedirApoyo);
+router.delete('/:id/apoyo', verificarToken, verificarRol('Supervisor'), contratoController.retirarPedidoApoyo);
+
+// Ampliar el plazo (fecha de terminación) de un trámite en curso: supervisor, su apoyo o administrador
+router.put('/:id/plazo', verificarToken, verificarRol('Supervisor', 'ResponsableArea', 'Administrador'), contratoController.ampliarPlazo);
 
 // RF-11: guardar la firma del contratista
 router.put('/:id/firma-contratista', verificarToken, verificarRol('Contratista'), validarFirmaContratista, contratoController.guardarFirmaContratista);
@@ -99,7 +139,7 @@ router.get('/:id/observaciones', verificarToken, contratoController.obtenerObser
 
 // Plantilla de dependencias y firmantes del contrato (la elige el Supervisor/Coordinador)
 router.get('/:id/plantilla', verificarToken, plantillaController.obtenerPlantilla);
-router.put('/:id/plantilla', verificarToken, verificarRol('Supervisor', 'Administrador'), plantillaController.actualizarPlantilla);
+router.put('/:id/plantilla', verificarToken, verificarRol('Supervisor', 'Administrador', 'ResponsableArea'), plantillaController.actualizarPlantilla);
 
 // RF-003: eliminar un bien del inventario (Contratista, en Borrador)
 router.delete('/:id/bienes/:bienId', verificarToken, verificarRol('Contratista'), contratoController.eliminarBien);

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Contrato = require('../models/Contrato');
+const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const DependenciaArea = require('../models/DependenciaArea');
 const Usuario = require('../models/Usuario');
 const { registrar } = require('../services/auditoriaService');
@@ -11,6 +12,8 @@ const {
 } = require('../services/plantillaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { ESTADOS_PLANTILLA_EDITABLE, ESTADOS_DEVOLVIBLES } = require('../utils/flujo');
+const { actuaComoSupervisor, esApoyoDelSupervisor } = require('../utils/apoyoSupervision');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -56,6 +59,14 @@ exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
 });
 
 // Plantilla aplicada a un contrato (la elige el Supervisor/Coordinador)
+// Texto libre que llega en la plantilla (nombres escritos a mano, nombre de dependencia): se guarda
+// como texto plano. Se quitan < y > porque el certificado muestra estos valores dentro del formato
+// y antes se podía guardar HTML/JavaScript que se ejecutaba al abrirlo (XSS almacenado).
+const textoPlano = (valor, max = 120) =>
+    typeof valor === 'string' ? valor.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+const nombresManuales = (lista) =>
+    (Array.isArray(lista) ? lista : []).map((n) => textoPlano(n)).filter(Boolean).slice(0, 10);
+
 exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     const contrato = await Contrato.findById(req.params.id);
     if (!contrato) {
@@ -68,10 +79,29 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     if (rol === 'Contratista' && String(contrato.usuario) !== String(usuarioId)) {
         throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
     }
-    if (rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
-    }
-    if (!['Contratista', 'Supervisor', 'Administrador'].includes(rol)) {
+    // El Supervisor ve la plantilla de sus contratos; la de otros solo si tiene casillero en ellos
+    // (cuando además responde por una dependencia del formato).
+    // El coordinador asignado y su apoyo de supervisión la ven siempre
+    const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
+    const supervisorAjeno = rol === 'Supervisor' && !puedeSupervisar;
+    // El Responsable de Área necesita la plantilla para ver su casilla (y su firma) en el formato:
+    // se le permite solo si tiene un casillero de firma en este contrato.
+    if ((rol === 'ResponsableArea' && !puedeSupervisar) || supervisorAjeno) {
+        const dependencias = await DependenciaArea.find({
+            $or: [{ responsable_id: usuarioId }, { responsables_ids: usuarioId }]
+        }).select('_id');
+        const idsDependencias = [req.usuario?.dependencia_id, ...dependencias.map((d) => d._id)]
+            .filter(Boolean)
+            .map(String);
+        const tieneCasillero = await TrazabilidadFirma.exists({
+            contrato_id: contrato._id,
+            $or: [{ area_id: { $in: idsDependencias } }, { firmantes_autorizados: usuarioId }]
+        });
+        // o si firma en ese contrato como apoyo de un coordinador que no puede hacerlo
+        if (!tieneCasillero && (await require('./firmasController').contratosSuplidos(req.usuario, contrato._id)).length === 0) {
+            throw new AppError('Acceso denegado. Este contrato no está asignado a su área.', 403);
+        }
+    } else if (!['Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'].includes(rol)) {
         throw new AppError('Acceso denegado.', 403);
     }
 
@@ -89,11 +119,26 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     const rol = req.usuario?.rol;
     const usuarioId = usuarioIdActual(req);
 
-    if (rol === 'Supervisor' && String(contrato.supervisor) !== String(usuarioId)) {
+    // El coordinador asignado o su apoyo de supervisión (cualquiera sea su rol)
+    const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
+    if (rol === 'Supervisor' && !puedeSupervisar) {
         throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
     }
-    if (!['Supervisor', 'Administrador'].includes(rol)) {
+    if (rol !== 'Administrador' && !puedeSupervisar) {
         throw new AppError('Acceso denegado. Solo el Supervisor o el Administrador puede configurar la plantilla.', 403);
+    }
+    // Solo en Borrador: enviada a revisión la plantilla queda fija (si hay que ajustarla, se
+    // devuelve la solicitud). Al aprobar, las casillas se abren con la plantilla vigente.
+    if (!ESTADOS_PLANTILLA_EDITABLE.includes(contrato.estado)) {
+        const motivo = ESTADOS_DEVOLVIBLES.includes(contrato.estado)
+            ? 'Si necesita ajustarla, devuelva la solicitud al contratista: vuelve a Borrador.'
+            : contrato.estado === 'Rechazado'
+                ? 'El contratista debe corregirla y reenviarla; si hay que ajustar la plantilla, devuélvala desde la revisión.'
+                : 'El trámite ya avanzó y las firmas se calcularon con esta plantilla.';
+        throw new AppError(
+            `La plantilla solo se puede cambiar con la solicitud en Borrador (estado actual: "${contrato.estado}"). ${motivo}`,
+            409
+        );
     }
 
     const { plantilla_tipo, filas } = req.body;
@@ -109,8 +154,9 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     const filasNormalizadas = [];
 
     for (const fila of firmantesPorFila) {
+        if (!fila || typeof fila !== 'object') continue;
         const idFila = Number(fila.id_fila ?? fila.id);
-        if (!Number.isInteger(idFila)) continue;
+        if (!Number.isInteger(idFila) || idFila < 1 || idFila > 14) continue;
 
         const responsablesIds = (fila.responsables || [])
             .map((r) => (typeof r === 'string' ? r : r?.id))
@@ -129,9 +175,9 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
             id_fila: idFila,
             dependencia_id: dependencia?._id || null,
             dependencia_nombre:
-                dependencia?.nombre_dependencia || fila.dependencia_nombre || '',
+                dependencia?.nombre_dependencia || textoPlano(fila.dependencia_nombre),
             responsables: usuarios.map((u) => u._id),
-            nombres: nombres.length ? nombres : Array.isArray(fila.nombres) ? fila.nombres : [],
+            nombres: nombres.length ? nombres : nombresManuales(fila.nombres),
             aplica: fila.aplica !== false,
             marca: fila.aplica !== false ? 'X' : 'N/A',
         });
@@ -150,6 +196,12 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
             contrato_id: contrato._id,
             plantilla_tipo: contrato.plantilla_tipo,
             filas: filasNormalizadas.length,
+            // Igual que al aprobar o devolver: se deja constancia si lo hizo el apoyo de supervisión
+            como_apoyo_de: req.usuario?.rol !== 'Administrador'
+                && esApoyoDelSupervisor(req.usuario, contrato)
+                && String(contrato.supervisor) !== String(usuarioId)
+                ? String(contrato.supervisor)
+                : undefined,
         },
     });
 

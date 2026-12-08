@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="sesion-wrap">
     <div class="sesion-card">
       <q-icon name="schedule" size="96px" color="primary" />

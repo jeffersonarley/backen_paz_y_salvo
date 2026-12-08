@@ -27,12 +27,36 @@ const trazabilidadFirmaSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Imagen de la firma manuscrita del responsable (PNG/JPEG base64, máx. 512 KB).
+    // select:false para no inflar los listados; se pide explícitamente con '+firma_imagen'.
+    firma_imagen: {
+        type: String,
+        default: null,
+        select: false
+    },
     hash_verificacion: {
         type: String,
         default: ''
     },
     fecha_firma: {
         type: Date
+    },
+    // Nombre de quien firmó o rechazó, guardado al momento: se sigue mostrando aunque su cuenta
+    // se elimine o cambie de nombre. No forma parte del hash de verificación.
+    nombre_firmante: {
+        type: String,
+        default: null
+    },
+    // Firmó (o rechazó) el apoyo de supervisión en nombre de un coordinador que no podía hacerlo:
+    // estaba no disponible o le pidió atender esa solicitud. Null si firmó el propio responsable.
+    en_nombre_de: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Usuario',
+        default: null
+    },
+    nombre_en_nombre_de: {
+        type: String,
+        default: null
     }
 }, {
     timestamps: true,

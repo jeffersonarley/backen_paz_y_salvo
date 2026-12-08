@@ -9,3 +9,8 @@ frontend-backup-main/
 backend/coverage/
 .quasar/
 dist/
+
+# Scripts de mantenimiento y documentación del equipo: se conservan solo en local
+backend/scripts/*
+!backend/scripts/seedAdmin.js
+docs/

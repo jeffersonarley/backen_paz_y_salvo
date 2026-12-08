@@ -28,7 +28,9 @@
                 <q-icon name="info" color="primary" />
               </template>
               <div>
-                <strong>Vigencia y Contrato Anual:</strong> Los contratistas van cambiando el número de contrato por año (vigencia fiscal). Seleccione el año de vigencia y verifique el número de contrato e identificación para el certificado oficial GCCON-F-088.
+                <strong>Vigencia y Contrato Anual:</strong> Seleccione el año de vigencia. El número
+                de contrato lo asigna el sistema de forma consecutiva al guardar la solicitud.
+                Verifique su identificación para el certificado oficial GCCON-F-088.
               </div>
             </q-banner>
 
@@ -54,10 +56,10 @@
                   v-model="form.numeroContrato"
                   outlined
                   dense
-                  label="Número de Contrato *"
-                  placeholder="Ej. CNT-2026-014"
-                  hint="Contrato del año a liquidar"
-                  :rules="[(val) => !!val || 'El número de contrato es obligatorio']"
+                  readonly
+                  label="Número de Contrato"
+                  placeholder="Se asigna al guardar"
+                  hint="Consecutivo asignado por el sistema"
                 >
                   <template #prepend>
                     <q-icon name="description" color="primary" />
@@ -69,9 +71,9 @@
                   v-model="form.contratista"
                   outlined
                   dense
-                  label="Nombre del Contratista *"
-                  placeholder="Nombre completo"
-                  :rules="[(val) => !!val || 'El nombre es obligatorio']"
+                  readonly
+                  label="Nombre del Contratista"
+                  hint="Tomado de su cuenta"
                 >
                   <template #prepend>
                     <q-icon name="person" color="primary" />
@@ -96,7 +98,7 @@
             </div>
 
             <div class="row q-col-gutter-sm">
-              <div class="col-12">
+              <div class="col-12 col-sm-8">
                 <q-select
                   v-model="form.dependencia"
                   outlined
@@ -104,12 +106,32 @@
                   label="Dependencia / Centro *"
                   hint="Dependencia principal de adscripción. Un único trámite valida todas las áreas del formato GCCON-F-088."
                   :options="opcionesDependencias"
+                  option-label="nombre"
+                  option-value="id"
+                  emit-value
+                  map-options
                   :rules="[(val) => !!val || 'Seleccione la dependencia']"
                 >
                   <template #prepend>
                     <q-icon name="apartment" color="primary" />
                   </template>
                 </q-select>
+              </div>
+              <div class="col-12 col-sm-4">
+                <q-input
+                  v-model="form.telefono"
+                  outlined
+                  dense
+                  type="tel"
+                  maxlength="15"
+                  label="Teléfono de Contacto *"
+                  hint="Mínimo 10 dígitos, solo números"
+                  :rules="reglasTelefono"
+                >
+                  <template #prepend>
+                    <q-icon name="phone" color="primary" />
+                  </template>
+                </q-input>
               </div>
             </div>
 
@@ -120,15 +142,15 @@
                   <q-icon name="supervised_user_circle" color="primary" />
                 </template>
                 <div>
-                  <strong>Responsable de Área:</strong>
+                  <strong>Responsable de la dependencia:</strong>
                   {{ responsableDependenciaActual.responsable }}
                   <span v-if="responsableDependenciaActual.correo" class="text-grey-8">
                     ({{ responsableDependenciaActual.correo }})</span
                   >
                 </div>
                 <div class="text-grey-7 q-mt-xs">
-                  Esta solicitud irá dirigida a este Responsable de Área para la validación de
-                  bienes y firma de paz y salvo.
+                  Su solicitud va primero a su supervisor para que la apruebe; después firman las
+                  dependencias que su supervisor defina en la plantilla del formato.
                 </div>
               </q-banner>
             </div>
@@ -150,48 +172,111 @@
                   v-model="form.fechaInicio"
                   outlined
                   dense
-                  type="date"
+                  readonly
                   label="Fecha de Inicio *"
                   stack-label
-                  :rules="[(val) => !!val || 'Seleccione la fecha inicial']"
-                />
+                  hint="Desde hoy, en días hábiles (lunes a viernes no festivos)"
+                  :rules="reglasFechaInicio"
+                  @click="abrirCalendario($event, popupInicio)"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy
+                        ref="popupInicio"
+                        cover
+                        transition-show="scale"
+                        transition-hide="scale"
+                      >
+                        <q-date
+                          v-model="form.fechaInicio"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaInicio"
+                          today-btn
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
               </div>
               <div class="col-12 col-sm-6">
                 <q-input
                   v-model="form.fechaFin"
                   outlined
                   dense
-                  type="date"
+                  readonly
                   label="Fecha de Terminación *"
                   stack-label
-                  :rules="[(val) => !!val || 'Seleccione la fecha final']"
-                />
+                  :hint="hintFechaFin"
+                  :rules="reglasFechaFin"
+                  @click="abrirCalendario($event, popupFin)"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy
+                        ref="popupFin"
+                        cover
+                        transition-show="scale"
+                        transition-hide="scale"
+                      >
+                        <q-date
+                          v-model="form.fechaFin"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaFin"
+                          today-btn
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
               </div>
             </div>
 
+            <!-- Inventario de Bienes -->
+            <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
+              2. Inventario de Bienes a Cargo
+            </div>
+            <q-banner dense rounded class="bg-blue-1 text-primary q-my-xs text-caption">
+              <template #avatar>
+                <q-icon name="inventory_2" color="primary" />
+              </template>
+              <div>
+                Relacione los bienes devolutivos a su cargo (mínimo uno), con su código de
+                inventario, la cantidad y el estado en que los entrega.
+              </div>
+            </q-banner>
+
+            <InventarioBienes
+              ref="inventario"
+              v-model="form.bienes"
+              :mostrar-error="intentoGuardar"
+              :disable="cargando"
+            />
+
             <!-- Asignación de Supervisor -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              2. Asignación de Supervisión
+              3. Asignación de Supervisión
             </div>
 
-            <q-select
-              v-model="form.supervisor"
-              outlined
-              dense
-              label="Supervisor Asignado *"
-              :options="opcionesSupervisores"
-              option-label="nombre"
-              option-value="id"
-              :rules="[(val) => !!val || 'Seleccione el supervisor']"
-            >
-              <template #prepend>
-                <q-icon name="supervisor_account" />
+            <!-- El backend asigna el supervisor que creó la cuenta del contratista
+                 (req.usuario.supervisor_id): no se elige aquí. -->
+            <q-banner dense rounded class="bg-grey-2 text-grey-9">
+              <template #avatar>
+                <q-icon name="supervisor_account" color="primary" />
               </template>
-            </q-select>
+              Su solicitud será evaluada por el supervisor asignado a su cuenta (quien la creó).
+            </q-banner>
 
             <!-- Plantilla de Formato GCCON-F-088: la asigna el Supervisor (Coordinador) -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              3. Plantilla de Dependencias (GCCON-F-088)
+              4. Plantilla de Dependencias (GCCON-F-088)
             </div>
 
             <q-banner dense rounded class="bg-blue-1 text-primary">
@@ -199,23 +284,46 @@
                 <q-icon name="tune" color="primary" />
               </template>
               <div class="text-caption">
-                <strong>Plantilla de firmas y dependencias:</strong> es asignada por tu
-                Supervisor (Coordinador) y aparecerá automáticamente en tu certificado GCCON-F-088
-                con las dependencias que apliquen y sus responsables.
+                <strong>Plantilla de firmas y dependencias:</strong> la asigna su supervisor y
+                aparecerá automáticamente en su certificado GCCON-F-088 con las dependencias que
+                apliquen y sus responsables.
               </div>
             </q-banner>
 
             <!-- Documentos adjuntos -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              4. Soportes Requeridos
+              5. Soportes Requeridos
             </div>
 
+            <q-banner rounded class="bg-blue-1 text-blue-10 q-mt-sm q-mb-sm">
+              <template #avatar><q-icon name="inventory_2" color="primary" /></template>
+              <div class="text-weight-medium">
+                Certificado de Mi Inventario (obligatorio para enviar)
+              </div>
+              <div class="text-body2">
+                El formato exige generar el reporte en Mi Inventario del SENA con su número de
+                documento y anexarlo, garantizando que no tiene elementos a su cargo.
+              </div>
+              <template #action>
+                <q-btn
+                  flat
+                  no-caps
+                  color="primary"
+                  icon="open_in_new"
+                  label="Abrir Mi Inventario"
+                  href="https://miinventario.sena.edu.co/Inicio.aspx"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+              </template>
+            </q-banner>
             <q-file
               v-model="form.adjunto"
               outlined
               dense
-              label="Adjuntar Informe Final o Soportes (PDF)"
-              accept=".pdf"
+              label="Certificado de Mi Inventario (PDF, máx. 5 MB)"
+              accept=".pdf,application/pdf"
+              hint="Puede adjuntarlo ahora o después desde Solicitudes, antes de enviar la solicitud."
             >
               <template #prepend>
                 <q-icon name="attach_file" />
@@ -244,17 +352,17 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Notify } from 'quasar'
+import { Notify, Dialog } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
-import { useSupervisoresStore } from '../stores/useSupervisoresStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
+import { ahoraColombia, esDiaHabil, reglasRangoFechas } from '../utils/rangoFechas.js'
+import InventarioBienes from '../components/InventarioBienes.vue'
 
 const router = useRouter()
 const store = useSolicitudesStore()
 const dependenciasStore = useDependenciasStore()
-const supervisoresStore = useSupervisoresStore()
 const auth = useAuthStore()
 const cargando = ref(false)
 
@@ -263,10 +371,10 @@ const opcionesVigencia = ref(['2024', '2025', '2026', '2027', '2028'])
 
 const form = ref({
   vigencia: String(anioActual),
-  numeroContrato:
-    auth.usuario?.numeroContrato || `CNT-${anioActual}-000`,
+  numeroContrato: '', // lo asigna el servidor; aquí solo se muestra la vista previa
   contratista: auth.usuario?.nombre || '',
   identificacion: auth.usuario?.documento || auth.usuario?.identificacion || '',
+  telefono: auth.usuario?.telefono || '',
   dependencia: null,
   objeto: '',
   fechaInicio: '',
@@ -274,50 +382,86 @@ const form = ref({
   supervisor: null,
   plantillaTipo: 'COMPLETA',
   adjunto: null,
+  bienes: [],
 })
 
+const inventario = ref(null)
+// Los avisos de "falta un bien" solo aparecen después de intentar registrar
+const intentoGuardar = ref(false)
+
+// Vista previa del número consecutivo que asignará el servidor para la vigencia elegida
+async function cargarSiguienteNumero() {
+  try {
+    const { data } = await api.get('/contratos/siguiente-numero', {
+      params: { vigencia: form.value.vigencia },
+    })
+    form.value.numeroContrato = data?.numero || ''
+  } catch (e) {
+    console.warn('No se pudo consultar el siguiente número de contrato:', e.message)
+    form.value.numeroContrato = ''
+  }
+}
 
 function alCambiarVigencia(nuevoAnio) {
   form.value.vigencia = String(nuevoAnio)
-  if (form.value.numeroContrato) {
-    if (/CNT-\d{4}-/i.test(form.value.numeroContrato)) {
-      form.value.numeroContrato = form.value.numeroContrato.replace(/CNT-\d{4}-/i, `CNT-${nuevoAnio}-`)
-    } else if (/^\d{4}-/i.test(form.value.numeroContrato)) {
-      form.value.numeroContrato = form.value.numeroContrato.replace(/^\d{4}-/i, `${nuevoAnio}-`)
-    } else {
-      const consecutivo = form.value.numeroContrato.replace(/\D/g, '').slice(-3) || '014'
-      form.value.numeroContrato = `CNT-${nuevoAnio}-${consecutivo}`
-    }
-  } else {
-    form.value.numeroContrato = `CNT-${nuevoAnio}-000`
-  }
+  cargarSiguienteNumero()
+}
+
+// ---- Validaciones: teléfono, fechas (días hábiles) y horario de oficina (hora de Colombia) ----
+const telefonoLimpio = (val) => String(val || '').replace(/[\s-]/g, '')
+const telefonoValido = (val) => /^\+?\d{10,15}$/.test(telefonoLimpio(val))
+const reglasTelefono = [
+  (val) => !!String(val || '').trim() || 'El teléfono es obligatorio',
+  (val) => telefonoValido(val) || 'Mínimo 10 dígitos, solo números',
+]
+
+const {
+  opcionesFechaInicio,
+  opcionesFechaFin,
+  hintFechaFin: textoHintFechaFin,
+  reglasFechaInicio,
+  reglasFechaFin,
+} = reglasRangoFechas(
+  () => form.value.fechaInicio,
+  () => form.value.fechaFin,
+)
+const hintFechaFin = computed(textoHintFechaFin)
+
+// El calendario se abre al tocar cualquier parte del campo (no solo el ícono), lo natural en celular
+const popupInicio = ref(null)
+const popupFin = ref(null)
+function abrirCalendario(evento, popup) {
+  if (evento.target?.closest?.('.q-field__append')) return
+  popup?.show()
+}
+
+// Lunes a viernes no festivos de 8:00 a. m. a 6:00 p. m. (el servidor también lo valida)
+const enHorarioOficina = () => {
+  const ahora = ahoraColombia()
+  const hora = ahora.getUTCHours()
+  return esDiaHabil(ahora.toISOString().slice(0, 10)) && hora >= 8 && hora < 18
 }
 
 const opcionesDependencias = computed(() =>
   dependenciasStore.dependencias
     .filter((d) => d.estado !== 'Inactiva')
-    .map((d) => d.nombre || d.nombre_dependencia)
+    .map((d) => ({
+      id: d._idReal || d._id || d.id,
+      nombre: d.nombre || d.nombre_dependencia,
+    })),
 )
 
-const opcionesSupervisores = computed(() =>
-  supervisoresStore.supervisores.map((s) => ({
-    id: s.id || s._id,
-    nombre: s.nombre || s.nombre_completo || 'Supervisor',
-  }))
+const dependenciaSeleccionada = computed(() =>
+  dependenciasStore.dependencias.find(
+    (d) =>
+      (d._idReal || d._id || d.id) === form.value.dependencia ||
+      d.id === form.value.dependencia ||
+      (d.nombre || d.nombre_dependencia) === form.value.dependencia,
+  ),
 )
 
 const responsableDependenciaActual = computed(() => {
-  if (!form.value.dependencia) return null
-  const depNombre =
-    typeof form.value.dependencia === 'object'
-      ? form.value.dependencia.nombre || form.value.dependencia.label || ''
-      : form.value.dependencia
-
-  const encontrada = dependenciasStore.dependencias.find(
-    (d) =>
-      (d.nombre || d.nombre_dependencia || '').trim().toLowerCase() ===
-      depNombre.trim().toLowerCase(),
-  )
+  const encontrada = dependenciaSeleccionada.value
   if (encontrada && (encontrada.responsable || encontrada.responsable_id)) {
     const nom =
       encontrada.responsable ||
@@ -338,24 +482,25 @@ const responsableDependenciaActual = computed(() => {
 })
 
 onMounted(async () => {
+  // El teléfono no viene en la sesión: se toma de la cuenta del contratista si la tiene
+  if (!form.value.telefono && auth.usuario?.id) {
+    api
+      .get(`/usuarios/${auth.usuario.id}`)
+      .then(({ data }) => {
+        const tel = (data?.usuario || data)?.telefono
+        if (tel && !form.value.telefono) form.value.telefono = tel
+      })
+      .catch(() => {})
+  }
   if (!form.value.contratista && auth.usuario?.nombre) {
     form.value.contratista = auth.usuario.nombre
   }
   if (!form.value.identificacion && (auth.usuario?.documento || auth.usuario?.identificacion)) {
     form.value.identificacion = auth.usuario?.documento || auth.usuario?.identificacion
   }
-  if (form.value.numeroContrato) {
-    const match = String(form.value.numeroContrato).match(/CNT-(\d{4})-/i)
-    if (match && match[1]) {
-      form.value.vigencia = match[1]
-      if (!opcionesVigencia.value.includes(match[1])) {
-        opcionesVigencia.value.unshift(match[1])
-      }
-    }
-  }
+  cargarSiguienteNumero()
   try {
     await dependenciasStore.cargarDependencias()
-    await supervisoresStore.cargarSupervisores()
   } catch (err) {
     console.warn('Carga de listas para nueva solicitud:', err.message)
   }
@@ -371,72 +516,83 @@ function leerArchivoBase64(file) {
 }
 
 async function guardarSolicitud() {
+  const telefono = telefonoLimpio(form.value.telefono)
+
+  if (!telefonoValido(telefono)) {
+    Notify.create({
+      type: 'warning',
+      message: 'El teléfono de contacto debe tener mínimo 10 dígitos (solo números).',
+    })
+    return
+  }
+  const errorFecha = [
+    ...reglasFechaInicio.map((r) => r(form.value.fechaInicio)),
+    ...reglasFechaFin.map((r) => r(form.value.fechaFin)),
+  ].find((r) => r !== true)
+  if (errorFecha) {
+    Notify.create({ type: 'warning', message: errorFecha })
+    return
+  }
+  if (!form.value.dependencia) {
+    Notify.create({ type: 'warning', message: 'Seleccione la dependencia.' })
+    return
+  }
+  intentoGuardar.value = true
+  // Si dejó un bien escrito sin pulsar "Agregar bien", se agrega al registrar
+  if (inventario.value && !inventario.value.confirmarPendiente()) {
+    Notify.create({
+      type: 'warning',
+      message: 'Complete el bien que está escribiendo (descripción, código y cantidad) o bórrelo.',
+    })
+    return
+  }
+  if (!form.value.bienes.length) {
+    Notify.create({ type: 'warning', message: 'Agregue al menos un bien al inventario.' })
+    return
+  }
+
   cargando.value = true
 
-  const nomContratista = (
-    form.value.contratista ||
-    auth.usuario?.nombre ||
-    auth.nombre ||
-    'Contratista'
-  ).trim()
   const docContratista = (
     form.value.identificacion ||
     auth.usuario?.documento ||
     auth.usuario?.identificacion ||
     ''
   ).trim()
-  const supNombre =
-    typeof form.value.supervisor === 'object'
-      ? form.value.supervisor?.nombre
-      : form.value.supervisor || ''
-  const depNombre =
-    typeof form.value.dependencia === 'object'
-      ? form.value.dependencia?.nombre || form.value.dependencia?.label
-      : form.value.dependencia || ''
+  const supId =
+    typeof form.value.supervisor === 'object' ? form.value.supervisor?.id : form.value.supervisor
 
-  const numContrato = (form.value.numeroContrato || '').trim()
-
+  // Payload alineado con el backend (POST /contratos): numero, telefono, dependencia, bienes
+  // El número de contrato lo asigna el servidor (consecutivo de la vigencia)
   const nuevaSolicitud = {
-    numeroContrato: numContrato,
-    contrato: numContrato,
-    contratista: nomContratista,
-    nombreContratista: nomContratista,
+    vigencia: form.value.vigencia,
+    telefono,
+    dependencia: form.value.dependencia, // ObjectId de la dependencia
+    bienes: form.value.bienes.map((b) => ({
+      descripcion: b.descripcion,
+      codigo_inventario: b.codigo_inventario,
+      cantidad: b.cantidad || 1,
+      estado_bien: b.estado_bien || 'Bueno',
+    })),
+    objeto_contractual: form.value.objeto || '',
+    fecha_inicio: form.value.fechaInicio || null,
+    fecha_fin: form.value.fechaFin || null,
+    // Datos del formato GCCON-F-088 (se guardan vía PUT /:id/formato)
     identificacion: docContratista,
     documentoContratista: docContratista,
-    documento: docContratista,
-    vigencia: form.value.vigencia || anioActual,
-    correo: auth.usuario?.correo || auth.usuario?.correo_institucional || '',
-    dependencia: depNombre,
-    responsable: supNombre,
-    objeto: form.value.objeto,
-    fechaInicio: form.value.fechaInicio,
-    fechaFin: form.value.fechaFin,
-    fecha: form.value.fechaInicio || new Date().toISOString().split('T')[0],
-    fechaContrato: form.value.fechaInicio || new Date().toISOString().split('T')[0],
+    // Ciudad y regional: San Gil / Santander por defecto (editables en "Editar Formato" del certificado)
+    direccion: form.value.dependencia ? dependenciaSeleccionada.value?.nombre || '' : '',
+    causalTerminacion: 'LIQUIDACION_MUTUO_ACUERDO',
+    clasificacion: 'Publica',
     plantillaTipo: form.value.plantillaTipo || 'COMPLETA',
-    estado: 'En revisión',
-  }
-
-  // Guardar en localStorage para disponibilidad inmediata en el formato oficial GCCON-F-088
-  if (docContratista) {
-    localStorage.setItem(`certificado_identificacion_${numContrato}`, docContratista)
-    localStorage.setItem(`certificado_identificacion_${numContrato.toLowerCase()}`, docContratista)
-    localStorage.setItem(`certificado_identificacion_${nomContratista.toLowerCase()}`, docContratista)
-    localStorage.setItem(`certificado_identificacion_${docContratista}`, docContratista)
-  }
-  localStorage.setItem(`certificado_datos_${numContrato}`, JSON.stringify(nuevaSolicitud))
-  localStorage.setItem(`certificado_datos_${numContrato.toLowerCase()}`, JSON.stringify(nuevaSolicitud))
-  localStorage.setItem(`certificado_datos_${nomContratista.toLowerCase()}`, JSON.stringify(nuevaSolicitud))
-  localStorage.setItem(`plantilla_tipo_${numContrato}`, form.value.plantillaTipo || 'COMPLETA')
-  localStorage.setItem(`plantilla_tipo_${numContrato.toLowerCase()}`, form.value.plantillaTipo || 'COMPLETA')
-  if (docContratista) {
-    localStorage.setItem(`certificado_datos_${docContratista}`, JSON.stringify(nuevaSolicitud))
+    supervisor: supId || null,
   }
 
   try {
     const contratoId = await store.agregarSolicitud(nuevaSolicitud)
 
     // Subir el adjunto PDF (máx. 5 MB) al contrato recién creado (RF-06 / T13)
+    let certificadoSubido = false
     if (contratoId && form.value.adjunto) {
       try {
         if (form.value.adjunto.size > 5 * 1024 * 1024) {
@@ -448,9 +604,10 @@ async function guardarSolicitud() {
         } else {
           const base64 = await leerArchivoBase64(form.value.adjunto)
           await api.post(`/contratos/${contratoId}/adjunto`, {
-            nombre: form.value.adjunto.name || 'adjunto.pdf',
+            nombre: form.value.adjunto.name || 'certificado-miinventario.pdf',
             archivo_base64: base64,
           })
+          certificadoSubido = true
         }
       } catch (e) {
         console.warn('No se pudo subir el adjunto:', e.message)
@@ -464,15 +621,66 @@ async function guardarSolicitud() {
 
     Notify.create({
       type: 'positive',
-      message: 'Solicitud creada exitosamente y registrada en MongoDB Atlas.',
+      message: 'Solicitud guardada como borrador.',
       position: 'top-right',
     })
-    router.push({ name: 'solicitudes' })
+
+    // Siguiente paso del trámite: enviarla al supervisor (ahora o después desde Solicitudes).
+    // Sin el certificado de Mi Inventario no se puede enviar todavía.
+    if (contratoId && certificadoSubido && !enHorarioOficina()) {
+      Notify.create({
+        type: 'info',
+        message:
+          'La solicitud quedó en Borrador. Podrá enviarla a su supervisor en horario de oficina: lunes a viernes no festivos, de 8:00 a. m. a 6:00 p. m.',
+        position: 'top-right',
+        timeout: 8000,
+      })
+      router.push({ name: 'solicitudes' })
+    } else if (contratoId && !certificadoSubido) {
+      Notify.create({
+        type: 'info',
+        message:
+          'Para enviarla a su supervisor, adjunte el certificado de Mi Inventario desde Solicitudes.',
+        position: 'top-right',
+        timeout: 6000,
+      })
+      router.push({ name: 'solicitudes' })
+    } else if (contratoId) {
+      Dialog.create({
+        title: '¿Enviar a su supervisor?',
+        message:
+          'La solicitud quedó en Borrador. Envíela a revisión cuando esté completa; mientras el supervisor la revisa no podrá modificarla.',
+        cancel: { label: 'Más tarde', flat: true },
+        ok: { label: 'Enviar ahora', color: 'positive', unelevated: true, icon: 'send' },
+        persistent: true,
+      })
+        .onOk(async () => {
+          try {
+            const r = await store.enviarSolicitud(contratoId)
+            Notify.create({
+              type: 'positive',
+              message: r?.mensaje || 'Solicitud enviada.',
+              position: 'top-right',
+            })
+          } catch (e) {
+            Notify.create({
+              type: 'negative',
+              message: e.response?.data?.mensaje || 'No se pudo enviar. Hágalo desde Solicitudes.',
+              position: 'top-right',
+            })
+          }
+          router.push({ name: 'solicitudes' })
+        })
+        .onCancel(() => router.push({ name: 'solicitudes' }))
+    } else {
+      router.push({ name: 'solicitudes' })
+    }
   } catch (err) {
     console.error('Error al registrar solicitud:', err)
     Notify.create({
       type: 'negative',
-      message: 'Error al registrar solicitud: ' + (err.message || ''),
+      message:
+        err.response?.data?.mensaje || 'Error al registrar la solicitud: ' + (err.message || ''),
       position: 'top-right',
     })
   } finally {

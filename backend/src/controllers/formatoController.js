@@ -22,7 +22,7 @@ exports.actualizarFormato = asyncHandler(async (req, res) => {
     const formato = await FormatoConfig.findOneAndUpdate(
         { codigo_formato: 'GCCON-F-088' },
         { $set: datos },
-        { upsert: true, returnDocument: 'after' }
+        { upsert: true, returnDocument: 'after', runValidators: true }
     );
 
     // Limpiar caché en memoria RAM para que los nuevos contratos hereden la versión

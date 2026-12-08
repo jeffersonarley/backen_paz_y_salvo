@@ -1,203 +1,248 @@
 <template>
-  <div class="recuperar-wrap">
-    <div class="recuperar-card">
-      <h4 class="brand">GCCON-F-088</h4>
-      <p class="brand-sub">Paz y Salvo Contractual</p>
+  <AuthShell
+    v-if="!enviado"
+    icono="lock_reset"
+    titulo="Recuperar contraseña"
+    subtitulo="Escriba el correo o el número de documento con el que inicia sesión y le enviaremos un enlace al correo de su cuenta."
+    titulo-marca="¿Olvidó su contraseña?"
+    texto-marca="Recupere el acceso en pocos pasos, sin tener que contactar al administrador."
+    :puntos="pasos"
+  >
+    <q-form ref="formulario" class="q-gutter-y-md" novalidate @submit.prevent="enviar">
+      <q-input
+        v-model="correo"
+        type="text"
+        name="email"
+        autocomplete="username"
+        outlined
+        autofocus
+        label="Correo o número de documento"
+        hint="Ejemplo: nombre@sena.edu.co o 1095123456"
+        :rules="reglasIdentificador"
+        lazy-rules
+        :disable="cargando"
+      >
+        <template #prepend><q-icon name="mail_outline" /></template>
+      </q-input>
 
-      <template v-if="!enviado">
-        <div class="titulo">Recuperar contraseña</div>
-        <p class="descripcion">
-          Ingrese su correo institucional y le enviaremos instrucciones para restablecer su
-          contraseña.
-        </p>
+      <q-banner v-if="mensajeError" dense rounded class="bg-red-1 text-negative" role="alert">
+        <template #avatar><q-icon name="error_outline" color="negative" /></template>
+        {{ mensajeError }}
+      </q-banner>
 
-        <div class="campo">
-          <label>Correo institucional</label>
-          <q-input
-            v-model="correo"
-            outlined
-            dense
-            type="email"
-            :disable="cargando"
-            hide-bottom-space
-            bg-color="white"
-            @keyup.enter="enviar"
-          >
-            <template #prepend>
-              <q-icon name="mail_outline" />
-            </template>
-          </q-input>
-        </div>
+      <q-btn
+        type="submit"
+        color="primary"
+        label="Enviar enlace"
+        icon-right="send"
+        class="full-width boton"
+        unelevated
+        no-caps
+        :loading="cargando"
+      />
+    </q-form>
 
-        <q-btn
-          color="primary"
-          no-caps
-          label="Enviar enlace"
-          class="full-width boton"
-          :loading="cargando"
-          @click="enviar"
-        />
+    <template #pie>
+      <router-link :to="{ name: 'login' }"
+        ><q-icon name="arrow_back" size="16px" />Volver a iniciar sesión</router-link
+      >
+      <router-link :to="{ name: 'restablecer' }">Ya tengo un código</router-link>
+    </template>
+  </AuthShell>
 
-        <div class="volver row justify-around items-center">
-          <a @click.prevent="volver">Volver a inicio de sesión</a>
-          <span class="text-grey-4">|</span>
-          <a @click.prevent="router.push('/restablecer')">¿Ya tienes un token?</a>
-        </div>
-      </template>
+  <AuthShell
+    v-else
+    icono="mark_email_read"
+    titulo="Revise su correo"
+    titulo-marca="Enlace enviado"
+    texto-marca="El enlace llega desde la cuenta del sistema de Paz y Salvo del SENA."
+    :puntos="pasos"
+  >
+    <p v-if="esCorreo" class="texto">
+      Si <strong>{{ correoEnmascarado }}</strong> pertenece a una cuenta activa, en unos minutos
+      recibirá un enlace para crear su contraseña nueva.
+    </p>
+    <p v-else class="texto">
+      Si el documento <strong>{{ correo.trim() }}</strong> corresponde a una cuenta activa, en unos
+      minutos le llegará un enlace al correo registrado en esa cuenta.
+    </p>
 
-      <template v-else>
-        <div class="enviado">
-          <div class="enviado-icono">
-            <q-icon name="mark_email_read" size="120px" color="primary" />
-          </div>
-          <div class="enviado-titulo">
-            <q-icon name="mail" size="sm" class="q-mr-sm" />
-            Solicitud enviada
-          </div>
-          <p class="descripcion">
-            Si el correo está registrado, recibirá instrucciones para restablecer su contraseña.
-          </p>
+    <ul class="consejos">
+      <li>
+        <q-icon name="schedule" size="18px" />
+        <span>El enlace vence en <strong>15 minutos</strong> y sirve una sola vez.</span>
+      </li>
+      <li>
+        <q-icon name="report_gmailerrorred" size="18px" />
+        <span>¿No lo ve? Revise la carpeta de spam o correo no deseado.</span>
+      </li>
+      <li>
+        <q-icon name="info_outline" size="18px" />
+        <span>Si pide otro enlace, solo funcionará el más reciente.</span>
+      </li>
+      <li>
+        <q-icon name="key" size="18px" />
+        <span
+          >Si el botón del correo no abre, use el código que viene debajo en
+          <router-link :to="{ name: 'restablecer' }">Ya tengo un código</router-link>.</span
+        >
+      </li>
+    </ul>
 
-          <q-btn
-            outline
-            color="primary"
-            label="Ingresar token de recuperación"
-            class="full-width q-mb-md"
-            @click="router.push('/restablecer')"
-          />
+    <q-btn
+      color="primary"
+      outline
+      no-caps
+      class="full-width boton q-mt-md"
+      :icon="espera ? 'hourglass_top' : 'refresh'"
+      :label="espera ? `Reenviar en ${espera} s` : 'Reenviar enlace'"
+      :disable="espera > 0"
+      :loading="cargando"
+      @click="reenviar"
+    />
 
-          <div class="volver">
-            <a @click.prevent="volver">Volver a inicio de sesión</a>
-          </div>
-        </div>
-      </template>
-    </div>
-  </div>
+    <template #pie>
+      <router-link :to="{ name: 'login' }"
+        ><q-icon name="arrow_back" size="16px" />Volver a iniciar sesión</router-link
+      >
+      <button type="button" class="enlace" @click="otroCorreo">Usar otro correo</button>
+    </template>
+  </AuthShell>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onBeforeUnmount } from 'vue'
+import AuthShell from '../components/AuthShell.vue'
+import { limpiarDocumento } from '../utils/validaciones'
 import api from '../services/api'
 
-const router = useRouter()
-const correo = ref('')
+const pasos = [
+  { icono: 'mail_outline', texto: 'Escriba el correo o el documento con el que inicia sesión.' },
+  {
+    icono: 'mark_email_read',
+    texto: 'Abra el enlace que le llega al correo (vence en 15 minutos).',
+  },
+  { icono: 'lock_reset', texto: 'Cree su contraseña nueva e ingrese de nuevo al sistema.' },
+]
+
+const formulario = ref(null)
+// Lo que la persona escribió en el inicio de sesión (si llegó desde «¿Olvidó su contraseña?»)
+const previo = window.history.state?.identificador
+const correo = ref(typeof previo === 'string' ? previo.trim() : '')
+const esCorreo = computed(() => correo.value.includes('@'))
+
+// Igual que en el inicio de sesión: correo institucional o número de documento
+const reglasIdentificador = [
+  (v) => !!String(v || '').trim() || 'Escriba su correo o número de documento',
+  (v) => {
+    const t = String(v || '').trim()
+    if (t.includes('@'))
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t) || 'Ingrese un correo válido'
+    return /^[A-Z0-9]{5,15}$/.test(limpiarDocumento(t)) || 'Ingrese un correo o un documento válido'
+  },
+]
 const cargando = ref(false)
 const enviado = ref(false)
+const mensajeError = ref('')
+const espera = ref(0)
+let temporizador = null
 
-async function enviar() {
-  if (!correo.value.trim()) {
-    return
-  }
+// nombre@dominio → no****@dominio (no se muestra completo en pantalla)
+const correoEnmascarado = computed(() => {
+  const [usuario, dominio] = correo.value.trim().split('@')
+  if (!dominio) return correo.value.trim()
+  const visible = usuario.slice(0, Math.min(2, usuario.length))
+  return `${visible}${'•'.repeat(Math.max(usuario.length - visible.length, 3))}@${dominio}`
+})
+
+function iniciarEspera(segundos = 60) {
+  espera.value = segundos
+  clearInterval(temporizador)
+  temporizador = setInterval(() => {
+    espera.value -= 1
+    if (espera.value <= 0) clearInterval(temporizador)
+  }, 1000)
+}
+
+async function solicitar() {
+  mensajeError.value = ''
   cargando.value = true
   try {
-    await api.post('/api/auth/recuperar', { correo_institucional: correo.value.trim() })
+    // El servidor responde igual exista o no la cuenta (no revela qué correos están registrados)
+    const valor = correo.value.trim()
+    await api.post('/auth/recuperar', {
+      correo_institucional: valor.includes('@') ? valor.toLowerCase() : valor,
+    })
     enviado.value = true
-  } catch {
-    // El backend responde 200 aunque el correo no exista; solo informamos del envío.
-    enviado.value = true
+    iniciarEspera()
+  } catch (error) {
+    const estado = error.response?.status
+    mensajeError.value =
+      estado === 429
+        ? 'Hizo demasiados intentos. Espere unos minutos y vuelva a intentarlo.'
+        : error.response?.data?.mensaje ||
+          error.mensaje ||
+          'No se pudo enviar la solicitud. Intente de nuevo.'
+    if (enviado.value) iniciarEspera(30)
   } finally {
     cargando.value = false
   }
 }
 
-function volver() {
-  router.push('/')
+async function enviar() {
+  if (cargando.value) return
+  const ok = await formulario.value?.validate()
+  if (ok) await solicitar()
 }
+
+function reenviar() {
+  if (espera.value > 0 || cargando.value) return
+  solicitar()
+}
+
+function otroCorreo() {
+  enviado.value = false
+  mensajeError.value = ''
+  clearInterval(temporizador)
+  espera.value = 0
+}
+
+onBeforeUnmount(() => clearInterval(temporizador))
 </script>
 
 <style scoped>
-.recuperar-wrap {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 45%),
-    radial-gradient(circle at 80% 70%, rgba(57, 169, 0, 0.1), rgba(255, 255, 255, 0) 50%),
-    linear-gradient(130deg, #cfd6d3 0%, #e6ebe9 45%, #d4dbd8 100%);
-}
-
-.recuperar-card {
-  background: rgba(255, 255, 255, 0.94);
-  border-radius: 18px;
-  padding: 44px 40px;
-  width: 100%;
-  max-width: 470px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12);
-  text-align: center;
-}
-
-.brand {
-  color: #2f8c00;
-  font-size: 28px;
-  font-weight: 700;
-  margin: 0;
-}
-
-.brand-sub {
-  color: #6b7280;
-  margin: 4px 0 26px;
-}
-
-.titulo {
-  font-size: 22px;
-  font-weight: 700;
-  color: #222;
-}
-
-.descripcion {
-  color: #6b7280;
-  font-size: 15px;
-  line-height: 1.5;
-  margin: 12px 0 24px;
-}
-
-.campo {
-  text-align: left;
-  margin-bottom: 20px;
-}
-
-.campo label {
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-  color: #444;
-  margin-bottom: 6px;
-  letter-spacing: 0.4px;
-}
-
 .boton {
   height: 48px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-weight: 600;
+  font-size: 1rem;
+  border-radius: 10px;
 }
-
-.volver {
-  margin-top: 24px;
+.texto {
+  color: #4a4a4a;
+  line-height: 1.55;
+  margin: 0 0 16px;
 }
-
-.volver a {
-  color: #1565c0;
-  cursor: pointer;
-  font-size: 15px;
+.consejos {
+  list-style: none;
+  margin: 0;
+  padding: 14px 16px;
+  background: #f7f9f6;
+  border: 1px solid #e6ece3;
+  border-radius: 12px;
 }
-
-.volver a:hover {
-  text-decoration: underline;
-}
-
-.enviado-icono {
-  margin-bottom: 16px;
-}
-
-.enviado-titulo {
-  font-size: 20px;
-  font-weight: 700;
-  color: #2f8c00;
+.consejos li {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.88rem;
+  color: #555;
+  line-height: 1.45;
+}
+.consejos li + li {
+  margin-top: 10px;
+}
+.consejos .q-icon {
+  color: #2b8a00;
+  margin-top: 1px;
 }
 </style>

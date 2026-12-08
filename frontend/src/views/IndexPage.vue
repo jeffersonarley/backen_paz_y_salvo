@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="login-page">
     <q-card class="login-card">
       <img :src="logoSena" class="logo" alt="Logo del SENA" />

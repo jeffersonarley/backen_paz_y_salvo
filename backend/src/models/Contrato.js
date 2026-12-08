@@ -59,12 +59,12 @@ const contratoSchema = new mongoose.Schema({
     ciudad: {
         type: String,
         trim: true,
-        default: null
+        default: 'San Gil'
     },
     regional: {
         type: String,
         trim: true,
-        default: null
+        default: 'Santander'
     },
     identificacion_contratista: {
         type: String,
@@ -90,6 +90,26 @@ const contratoSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Firma del Supervisor del contrato (fila 14 del formato): la estampa al aprobar la solicitud
+    firma_supervisor: {
+        type: String,
+        default: null
+    },
+    hash_firma_supervisor: {
+        type: String,
+        default: null
+    },
+    fecha_firma_supervisor: {
+        type: Date,
+        default: null
+    },
+    // Quién firmó la fila 14: el Coordinador o su apoyo de supervisión (null en solicitudes antiguas:
+    // en ese caso firmó el supervisor asignado)
+    firmante_supervisor: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Usuario',
+        default: null
+    },
     usuario: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Usuario',
@@ -102,8 +122,20 @@ const contratoSchema = new mongoose.Schema({
     },
     estado: {
         type: String,
-        enum: ['Borrador', 'EnProceso', 'Pendiente de Firmas', 'Aprobado', 'Rechazado', 'Finalizado'],
+        enum: ['Borrador', 'EnProceso', 'Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Aprobado', 'Rechazado', 'Finalizado'],
         default: 'Borrador'
+    },
+    // El Coordinador le pidió a su apoyo de supervisión que atienda esta revisión (no puede firmar
+    // en ese momento). Se borra al devolverla, al reenviarla, al retomarla o al cambiar de apoyo. Al
+    // aprobarla se conserva: en firmas de las áreas el apoyo firma en su nombre la casilla del coordinador.
+    atencion_apoyo: {
+        type: new mongoose.Schema({
+            solicitada_por: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
+            apoyo: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario' },
+            nota: { type: String, default: '', trim: true, maxlength: 300 },
+            fecha: { type: Date, default: Date.now }
+        }, { _id: false }),
+        default: null
     },
     observaciones_supervisor: {
         type: String,

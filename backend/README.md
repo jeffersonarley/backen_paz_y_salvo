@@ -10,34 +10,54 @@ del supervisor, ronda de firmas por dependencia con criptografía (SHA-256), mot
 
 ## 0. Puesta en marcha local (para el equipo que clona)
 
-El proyecto usa una **BD de desarrollo compartida en MongoDB Atlas** (la URI viene en
-`.env.example`). Con estos pasos cualquiera del equipo puede clonar, levantar y entrar:
-
 ```bash
 # 1) Backend
 cd backend
 npm install
-cp .env.example .env   # ya apunta a la BD Atlas compartida
-node scripts/seedDev.js  # crea/verifica 4 usuarios demo y desbloquea cuentas (una vez basta)
-node server.js
+cp .env.example .env     # configura MONGODB_URI, JWT_SECRET y HASH_SECRET
+npm run seed:admin       # crea el Administrador inicial (SEED_ADMIN_* en .env)
+node server.js           # http://localhost:3000
 
 # 2) Frontend (otra terminal)
 cd frontend
 npm install
-npm run dev            # abre http://localhost:9000 (el proxy /api -> :3000 ya está configurado)
+npm run dev              # http://localhost:9000 (el proxy /api -> :3000 ya está configurado)
 ```
 
-**Cuentas de desarrollo** (también puedes iniciar sesión con cualquier usuario creado):
+### Datos de prueba (usuarios y dependencias del formato)
 
-| Rol              | Correo                     | Contraseña        |
-|------------------|----------------------------|-------------------|
-| Administrador    | `admin@institucion.edu.co` | `AdminSeguro123!` |
-| Supervisor       | `supervisor.demo@sena.edu.co` | `Supervisor123!`  |
-| Contratista      | `contratista.demo@sena.edu.co` | `Contratista123!` |
-| Responsable Área | `responsable.demo@sena.edu.co` | `Responsable123!` |
+> Los scripts de esta sección y de la siguiente no están en el repositorio (solo `scripts/seedAdmin.js`): se conservan en la copia local del equipo.
+
+`scripts/reiniciarDatosFormato.js` deja la base lista para probar el formato GCCON-F-088:
+
+- Borra solicitudes, bienes, firmas, adjuntos, auditoría, dependencias y usuarios, **conservando
+  solo al administrador** indicado en `CONSERVAR_ADMIN`.
+- Crea las 13 dependencias del formato con su responsable, el supervisor (que además responde por
+  "Entrega Carné / Secretaría General" y "Coordinación Académica") y 5 contratistas de prueba.
+- Todas las cuentas quedan con una contraseña inicial definida en el script y **deben cambiarla al
+  ingresar**.
+- Sin `--confirmar` solo muestra lo que haría (simulación). La URI nunca se imprime.
+
+```powershell
+cd backend
+$env:DB_URI = Read-Host "URI de la base"
+$env:CONSERVAR_ADMIN = "correo-del-admin@dominio.com"
+node scripts/reiniciarDatosFormato.js              # simulación
+node scripts/reiniciarDatosFormato.js --confirmar  # aplica los cambios
+```
+
+Otros scripts de operación (los de unión, diagnóstico, roles y documentos leen la base de `DB_URI`; los seeds usan `MONGODB_URI` del `.env`):
+
+| Script | Uso |
+|---|---|
+| `scripts/unirCuentaSupervisorResponsable.js` | Une la cuenta de Responsable de Área de un supervisor a su cuenta de Supervisor (una sola cuenta firma ambas cosas). Idempotente. |
+| `scripts/diagnosticoCuenta.js <id\|correo\|documento>` | Solo lectura: muestra correo, rol, si está activa o bloqueada, y comprueba si una contraseña coincide (se escribe oculta). |
+| `scripts/seedAdmin.js` / `seedSupervisor.js` | Administrador inicial / supervisor de prueba. |
+| `scripts/normalizarRoles.js`, `migrarDatos.js`, `verificarDocumentos.js` | Mantenimiento de datos legacy. |
 
 > Notas: la política exige contraseñas de 8+ caracteres (mayúscula, minúscula y número).
-> Tras **10** intentos fallidos la cuenta se bloquea 3 min; `seedDev.js` también la desbloquea.
+> Tras **10** intentos fallidos la cuenta se bloquea 3 min.
+> Con Atlas (`mongodb+srv://`) los scripts usan DNS públicos si el DNS del equipo no resuelve SRV.
 
 ---
 
@@ -63,15 +83,8 @@ npm run migrar            # migra/limpieza de datos legacy
 
 ### Frontend (`frontend/`)
 
-SPA en **Vue 3 + Quasar + Vite**. Se ejecuta en el puerto `5173` con proxy de `/api`
-hacia el backend en `http://localhost:3000`.
-
-```bash
-cd frontend
-npm install
-npm run dev          # Vite dev server (http://localhost:5173)
-npm run build        # genera dist/ para producción
-```
+SPA en **Vue 3 + Quasar**. Se ejecuta en el puerto `9000` con proxy de `/api` hacia el backend
+en `http://localhost:3000`. Ver `../frontend/README.md`.
 
 ### Variables de entorno (`.env`)
 
@@ -79,13 +92,19 @@ Copia `.env.example` a `.env` y configura:
 
 ```
 PORT=3000
-MONGODB_URI=mongodb://127.0.0.1:27017/pazysalvo_sena   # OBLIGATORIO; no hay valor por defecto
-JWT_SECRET=                          # OBLIGATORIO (mín. 32 caracteres en producción); no hay valor por defecto
-EMAIL_USER=        # correo Gmail para Nodemailer
-EMAIL_PASS=        # contraseña de aplicación
-FRONTEND_URL=http://localhost:3000   # opcional, usado en el enlace de recuperación
-CORS_ORIGIN=http://localhost:3000    # lista blanca de orígenes (separada por comas)
-RATE_LIMIT_MAX=10  # peticiones por ventana de 3 min en el login
+MONGODB_URI=        # OBLIGATORIO; no hay valor por defecto
+JWT_SECRET=         # OBLIGATORIO (mín. 32 caracteres en producción)
+HASH_SECRET=        # OBLIGATORIO en producción: HMAC de los códigos de verificación de firmas
+EMAIL_USER=         # cuenta de Gmail REMITENTE de todos los correos del sistema
+EMAIL_PASS=         # contraseña de aplicación de Google de esa cuenta
+FRONTEND_URL=       # URL del frontend (enlaces de los correos y de recuperación)
+APP_URL=            # URL pública (QR de verificación del PDF)
+CORS_ORIGIN=        # lista blanca de orígenes (separada por comas)
+RATE_LIMIT_MAX=10   # peticiones por ventana de 3 min en el login
+API_RATE_LIMIT_MAX= # límite global en /api por usuario (sin sesión, por IP); ventana de 15 min, 600 por defecto
+HORARIO_OFICINA=    # "off" desactiva el horario de envío (8:00–18:00 L–V); en NODE_ENV=test está desactivado salvo "on"
+TRUST_PROXY=        # saltos de proxy de confianza (Vercel)
+ENABLE_DOCS=        # "true" habilita /api-docs en producción
 ```
 
 ### Instalación desde cero (clonar en una máquina nueva)
@@ -105,7 +124,7 @@ npm run dev               # http://localhost:3000
 # 2. Frontend (en otra terminal)
 cd frontend
 npm install
-npm run dev               # http://localhost:5173 (proxy /api -> :3000)
+npm run dev               # http://localhost:9000 (proxy /api -> :3000)
 ```
 
 Accesos iniciales: el `seed:admin` crea el administrador con el correo y la contraseña que
@@ -133,81 +152,29 @@ defecto**). Los usuarios migrados a Atlas conservan sus contraseñas originales.
 ## 2. Estructura del proyecto
 
 ```
-pre_backend_proyect/
-├── backend/                         # API REST (Node + Express + MongoDB)
-│   ├── server.js                    # Punto de entrada (conexión + listen)
-│   ├── .env                         # Configuración (no versionado)
-│   ├── .env.example                 # Plantilla de variables de entorno
-│   ├── scripts/
-│   │   ├── seedAdmin.js             # Seed del Administrador inicial
-│   │   ├── seedSupervisor.js        # Seed de un supervisor de prueba
-│   │   └── migrarDatos.js           # Migración de datos legacy
-│   ├── tests/
-│   │   └── api.test.js              # Suite Jest + supertest
-│   └── src/
-│       ├── app.js                   # Aplicación Express (exportable para tests)
-│       ├── config/
-│       │   ├── db.js                # Conexión a MongoDB (mongoose)
-│       │   └── swagger.js           # Documentación OpenAPI
-│       ├── middlewares/
-│       │   ├── authMiddleware.js    # verificarToken, verificarRol, verificarJerarquia
-│       │   ├── errorHandler.js      # Manejo centralizado de errores
-│       │   └── validarCampos.js     # Recolector de errores de express-validator
-│       ├── utils/
-│       │   ├── AppError.js          # Error operativo con código HTTP
-│       │   ├── asyncHandler.js      # Envoltorio async para controladores
-│       │   └── validarPassword.js   # Política de contraseñas
-│       ├── models/                  # Esquemas de MongoDB
-│       │   ├── Usuario.js
-│       │   ├── Contrato.js
-│       │   ├── BienEntregado.js
-│       │   ├── DependenciaArea.js
-│       │   ├── TrazabilidadFirma.js
-│       │   ├── FormatoConfig.js
-│       │   └── HistorialAuditoria.js
-│       ├── controllers/             # Lógica de negocio por módulo
-│       │   ├── authController.js
-│       │   ├── usuarioController.js
-│       │   ├── contratoController.js
-│       │   ├── supervisionController.js
-│       │   ├── dependenciaController.js
-│       │   ├── firmasController.js
-│       │   ├── formatoController.js
-│       │   ├── reporteController.js
-│       │   └── auditoriaController.js
-│       ├── services/                # Lógica reutilizable
-│       │   ├── emailService.js      # Nodemailer centralizado
-│       │   ├── pdfService.js        # PDFKit + destrucción biométrica de firma
-│       │   ├── formatoCache.js      # Caché en RAM de la plantilla vigente
-│       │   └── auditoriaService.js  # Registro de trazabilidad (RNF-003)
-│       └── routes/                  # Definición de endpoints
-│           ├── authRoutes.js
-│           ├── usuarioRoutes.js
-│           ├── contratoRoutes.js
-│           ├── supervisionRoutes.js
-│           ├── dependenciaRoutes.js
-│           ├── firmasRoutes.js
-│           ├── formatoRoutes.js
-│           └── auditoriaRoutes.js
-└── frontend/                        # SPA en Vue 3 + Quasar + Vite
-    ├── index.html
-    ├── vite.config.js               # Proxy /api → http://localhost:3000
-    ├── .env.example
-    └── src/
-        ├── App.vue
-        ├── main.js
-        ├── layouts/MainLayout.vue
-        ├── router/index.js
-        ├── constants/               # roles, demoAccounts, storage
-        ├── services/                # Capa Axios (auth, contratos, dependencias...)
-        └── pages/
-            ├── LoginPage.vue
-            ├── DashboardPage.vue
-            ├── ContratosPage.vue
-            ├── ContratoFormPage.vue
-            ├── DependenciasPage.vue
-            ├── UsuariosPage.vue
-            └── FirmasPage.vue
+backend/
+├── server.js                        # Punto de entrada (conexión + listen)
+├── .env.example                     # Plantilla de variables de entorno
+├── scripts/seedAdmin.js             # Administrador inicial (los demás scripts se conservan solo en local)
+├── tests/                           # Jest + supertest (api.test.js y pruebas unitarias unit-*.test.js)
+└── src/
+    ├── app.js                       # Aplicación Express (exportable para tests)
+    ├── assets/logo-sena.png         # Logo de los correos (adjunto en línea)
+    ├── config/                      # db.js (conexión), swagger.js (OpenAPI)
+    ├── constants/plantillas.js      # Filas del formato GCCON-F-088 y alias de dependencias
+    ├── middlewares/                 # authMiddleware, errorHandler, validarCampos, sanitizador NoSQL
+    ├── models/                      # Usuario, Contrato, BienEntregado, DependenciaArea, TrazabilidadFirma,
+    │                                #   AdjuntoContrato, FormatoConfig, HistorialAuditoria
+    ├── controllers/                 # auth, usuario, contrato, supervision, dependencia, firmas,
+    │                                #   plantilla, formato, reporte, auditoria
+    ├── services/                    # emailService (plantilla institucional), pdfService, plantillaService,
+    │                                #   formatoCache, auditoriaService
+    ├── utils/
+    │   ├── reglasContrato.js        # número consecutivo, teléfono, fechas y horario de oficina
+    │   ├── flujo.js                 # estados del trámite y transiciones permitidas
+    │   ├── firma.js / firmaHash.js  # decodificación de firmas y códigos HMAC de verificación
+    │   └── ...                      # AppError, asyncHandler, documento, password, tokens, validarPassword
+    └── routes/                      # Definición de endpoints por módulo
 ```
 
 ---
@@ -216,20 +183,29 @@ pre_backend_proyect/
 
 | Rol | Quién lo crea | Permisos clave |
 |---|---|---|
-| `Administrador` | (seed inicial) | Crear Supervisores, gestionar usuarios, actualizar plantilla, ver auditoría |
-| `Supervisor` | Administrador | Crear Contratistas y Responsables de Área, gestionar dependencias, evaluar contratos | 
-| `ResponsableArea` | Supervisor | Firmar/rechazar, ver solicitudes pendientes e historial |
-| `Contratista` | Supervisor | Registrar contrato y bienes, consultar estado, descargar PDF, cambiar contraseña |
+| `Administrador` | (seed inicial) | Crear Supervisores y Responsables de Área, gestionar usuarios y dependencias, asignar el apoyo de supervisión, ver solicitudes enviadas, reportes y auditoría. No evalúa ni firma. |
+| `Supervisor` | Administrador | Crear Contratistas y Responsables de Área (edita y desactiva solo los que él creó), configurar plantillas, aprobar con su firma o devolver; firma las casillas de las dependencias por las que responde. |
+| `ResponsableArea` | Administrador o Supervisor | Firmar/rechazar la casilla de su dependencia, ver pendientes e historial. Como **apoyo de supervisión** de un coordinador, actúa como su supervisor en sus solicitudes. |
+| `Contratista` | Supervisor | Registrar la solicitud y bienes, adjuntar Mi Inventario, enviar, firmar al final, descargar PDF |
 
 La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares/authMiddleware.js`):
 
-- **Administrador** → puede crear `Supervisor`.
+- **Administrador** → puede crear `Supervisor` y `ResponsableArea`.
 - **Supervisor** → puede crear `Contratista` y `ResponsableArea`.
 - Un rol **no puede crear** un rol de nivel igual o superior.
+
+**Apoyo de supervisión** (`src/utils/apoyoSupervision.js`): el campo `apoyo_supervision_id` del
+coordinador apunta a la persona que lo apoya (Responsable de Área u otro Supervisor). En cada
+petición `verificarToken` carga `coordinadores_apoyados` y `actuaComoSupervisor()` le permite ver,
+aprobar (firmando la fila 14) o devolver las solicitudes de ese coordinador, y ajustar la plantilla de las devueltas (en Borrador).
+El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registra `como_apoyo_de`.
 
 ---
 
 ## 4. Tabla de endpoints
+
+> La referencia completa (48 operaciones, con roles, cuerpos y respuestas) está en Swagger:
+> `http://localhost:3000/api-docs`. Estas tablas son un resumen.
 
 ### Autenticación y seguridad
 
@@ -237,6 +213,7 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 |---|---|---|---|
 | POST | `/api/auth/login` | público | Login + bloqueo por 10 intentos (3 min) |
 | POST | `/api/auth/recuperar` | público | Genera token efímero de recuperación |
+| POST | `/api/auth/restablecer/validar` | público | Comprueba si el enlace o código de recuperación sigue vigente (body `{ token }`) |
 | POST | `/api/auth/restablecer` | público | Restablece contraseña con token (body `{ token, nueva_password }`) |
 | PUT | `/api/auth/cambiar-password` | autenticado | Cambio de contraseña (RF-015) |
 
@@ -246,41 +223,58 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 |---|---|---|---|
 | POST | `/api/usuarios` | Admin / Supervisor | Creación jerárquica |
 | GET | `/api/usuarios` | Admin / Supervisor | Listar (Supervisor solo ve los suyos) |
-| GET | `/api/usuarios/:id` | Admin / Supervisor | Detalle |
-| PATCH | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos (y rol, re-validado por jerarquía) |
-| PATCH | `/api/usuarios/estado/:id` | Admin | Habilitar/deshabilitar en tiempo real |
+| GET | `/api/usuarios/:id` | autenticado | Detalle |
+| PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla) |
+| PATCH | `/api/usuarios/estado/:id` | Admin / Supervisor | Habilitar/deshabilitar en tiempo real |
+| DELETE | `/api/usuarios/:id` | Admin | Eliminar |
 
-### Contratos e inventario
+### Contratos (solicitudes) e inventario
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/contratos/nuevo` | Contratista | Crear contrato + bienes (estado `Borrador`) |
-| GET | `/api/contratos/mis-solicitudes` | Contratista | Consultar mis solicitudes con `trazabilidad[]` (RF-005) |
-| GET | `/api/contratos` | Contratista / Supervisor / Admin / ResponsableArea | Listar por rol (Contratista: solo las suyas) |
-| GET | `/api/contratos/:id` | dueño/supervisor/admin/responsable | Detalle + bienes + trazabilidad de firmas (dueño/supervisor/admin) |
-| PUT | `/api/contratos/:id` | Contratista | Actualizar solo en `Borrador` (RF-002) |
-| DELETE | `/api/contratos/:id` | Contratista | Cancelar contrato en `Borrador` (RF-002 esc.4) |
-| DELETE | `/api/contratos/:id/bienes/:bienId` | Contratista | Eliminar un bien del inventario (RF-003 esc.4) |
-| GET | `/api/contratos/:id/observaciones` | dueño/supervisor/admin | Observaciones del trámite (RF-014 esc.4) |
-| PUT | `/api/contratos/evaluar/:id` | Supervisor | Evaluar (Flujo 3) |
-| GET | `/api/contratos/:id/pdf` | Contratista / Admin | Descargar PDF (RF-010) |
+| POST | `/api/contratos` (alias `/nuevo`) | Contratista | Crear solicitud + bienes en `Borrador`. Body: `vigencia`, `telefono`, `dependencia`, `bienes`, fechas. El número lo asigna el servidor |
+| GET | `/api/contratos/siguiente-numero?vigencia=AAAA` | Contratista | Vista previa del próximo consecutivo `CNT-AAAA-NNN` |
+| GET | `/api/contratos/mis-solicitudes` | Contratista | Mis solicitudes con `trazabilidad[]` |
+| GET | `/api/contratos` | todos los roles | Listar por rol. Los `Borrador` solo los ve su contratista |
+| GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista |
+| PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia) |
+| PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario y horario de oficina) |
+| PUT | `/api/contratos/:id/formato` | Contratista / Supervisor (o su apoyo) / Admin | Datos del encabezado (ciudad, regional, cédula, causal...). Contratista en Borrador o Rechazado; supervisión y admin solo en Borrador |
+| POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 5 MB) |
+| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes (PUT solo antes de aprobar; los nombres escritos a mano se guardan como texto plano) |
+| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
+| PUT | `/api/contratos/:id/firma-contratista` | Contratista | Firma final; cierra el trámite (`Finalizado`) y envía el PDF por correo |
+| GET | `/api/contratos/:id/pdf` | Contratista dueño / Supervisor (o su apoyo) / Admin | Descargar PDF (solo `Finalizado`) |
+| DELETE | `/api/contratos/:id` | Contratista | Cancelar en `Borrador` |
+| DELETE | `/api/contratos/:id/bienes/:bienId` | Contratista | Eliminar un bien |
+| GET | `/api/contratos/:id/observaciones` | con acceso | Observaciones del trámite |
 
 ### Dependencias (RF-012)
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/dependencias` | Supervisor | Crear dependencia |
-| GET | `/api/dependencias` | Supervisor / Admin | Listar |
-| PUT | `/api/dependencias/:id` | Supervisor | Actualizar |
-| POST | `/api/dependencias/:id/responsable` | Supervisor | Asignar responsable |
+| POST | `/api/dependencias` | Supervisor / Admin | Crear dependencia |
+| GET | `/api/dependencias` | autenticado | Listar |
+| PUT | `/api/dependencias/:id` | Supervisor / Admin | Actualizar |
+| POST / PUT | `/api/dependencias/:id/responsable(s)` | Supervisor / Admin | Asignar responsable(s) |
+| DELETE | `/api/dependencias/:id` | Supervisor / Admin | Activar/desactivar |
 
 ### Firmas (Flujo 4, RF-013)
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/firmas/procesar` | ResponsableArea / Admin | Aprobar/rechazar con SHA-256 |
-| GET | `/api/firmas/pendientes` | ResponsableArea / Admin | Solicitudes pendientes |
-| GET | `/api/firmas/historial` | ResponsableArea / Admin | Historial gestionado |
+| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con firma) o rechazar (con observación) |
+| GET | `/api/firmas/pendientes` | ResponsableArea / Supervisor / Admin | Casillas pendientes |
+| GET | `/api/firmas/historial` | ResponsableArea / Supervisor / Admin | Historial gestionado |
+| GET | `/api/firmas/verificar/:hash` | público | Verificar un código de firma (QR del PDF) |
+
+### Plantillas
+
+| Método | Ruta | Acceso | Descripción |
+|---|---|---|---|
+| GET | `/api/plantillas/filas` | autenticado | Filas del formato GCCON-F-088 |
+| GET | `/api/plantillas/dependencias` | autenticado | Dependencias con sus responsables |
+| PUT | `/api/plantillas/predeterminada` | Supervisor / Admin | Plantilla predeterminada del coordinador |
 
 ### Formato (Flujo 6, RF-004)
 
@@ -301,8 +295,9 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 
 | Colección | Modelo | Campos clave |
 |---|---|---|
-| `usuarios` | `Usuario` | `nombre_completo`, `correo_institucional`, `password_hash`, `rol`, `dependencia_id`, `supervisor_id`, `cargo`, `activo`, `intentos_fallidos`, `bloqueado_hasta`, `token_recuperacion`, `token_expiracion` |
-| `contratos_gccon_f088` | `Contrato` | `numero_contrato`, `nombre_contratista`, `correo_contratista`, `dependencia` (ObjectId), `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `version_formato` |
+| `usuarios` | `Usuario` | `nombre_completo`, `correo_institucional`, `documento` (único), `telefono`, `password_hash`, `rol`, `dependencia_id`, `supervisor_id`, `apoyo_supervision_id`, `plantilla_predeterminada`, `cargo`, `activo`, `intentos_fallidos`, `bloqueado_hasta`, `password_changed_at`, `token_recuperacion`, `token_expiracion`. **`password_hash` y los tokens nunca salen en las respuestas** (transformación `toJSON` del modelo). |
+| `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `nombre_contratista`, `telefono`, `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
+| `adjuntos_contrato` | `AdjuntoContrato` | `contrato_id`, certificado de Mi Inventario (PDF) |
 | `bienes_entregados` | `BienEntregado` | `contrato_id`, `descripcion`, `codigo_inventario`, `cantidad`, `estado_bien` |
 | `dependencias_areas` | `DependenciaArea` | `nombre_dependencia`, `activo`, `responsable_id` |
 | `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `usuario_id`, `estado`, `observacion_rechazo`, `hash_verificacion`, `fecha_firma` |
@@ -311,14 +306,17 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 
 ### Estados del contrato
 
-`Borrador → Pendiente de Firmas → Finalizado` (y vuelve a `Borrador` si es rechazado).
+`Borrador → EnProceso → Pendiente de Firmas → Pendiente de Firma del Contratista → Finalizado`.
+`Rechazado` cuando una dependencia rechaza (el contratista corrige y reenvía); el supervisor puede
+devolver una solicitud a `Borrador` con observaciones.
 
 ---
 
 ## 6. Seguridad y robustez
 
-- **Rate limiting** (`express-rate-limit`): límite global por IP en toda `/api`
-  (`API_RATE_LIMIT_MAX` por ventana de 15 min) + límite estricto en `/api/auth/login` y
+- **Rate limiting** (`express-rate-limit`): límite global en toda `/api` por usuario autenticado
+  (token válido) o, sin sesión, por IP (`API_RATE_LIMIT_MAX`, 600 por ventana de 15 min por defecto;
+  así los usuarios de una sede que comparten IP pública no se bloquean entre sí) + límite estricto en `/api/auth/login` y
   `/api/auth/recuperar` contra fuerza bruta (`RATE_LIMIT_MAX` por ventana de 3 min), con cabeceras `RateLimit-*`.
 - **Helmet**: cabeceras HTTP de seguridad en toda la API (CSP, HSTS con `preload`,
   `Referrer-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options`).
@@ -330,20 +328,36 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 - **Manejo centralizado de errores** (`src/middlewares/errorHandler.js` + `src/utils/AppError.js`):
   errores de validación y duplicados con códigos HTTP consistentes.
 - **Logging** (`morgan`): registro de peticiones HTTP.
+- **Datos privados fuera de las respuestas:** `Usuario` quita `password_hash`, `token_recuperacion` y
+  `token_expiracion` de todo `res.json`, también cuando el usuario viene poblado dentro de otro documento.
+- **Texto plano en la plantilla:** los nombres escritos a mano y el nombre de dependencia que llegan
+  en `PUT /api/contratos/:id/plantilla` se guardan sin `<` ni `>` (máx. 120 caracteres, 10 nombres por
+  fila, filas 1 a 14). El frontend ya no usa `v-html`: los muestra como texto.
+- **Frontend:** `vercel.json` aplica una CSP estricta (`script-src 'self'`, `frame-ancestors 'none'`) y
+  las demás cabeceras de seguridad a las páginas de la SPA.
+- **Dependencias:** `npm audit --omit=dev` sin vulnerabilidades en `backend/` y `frontend/`. Vercel
+  instala el servidor con el `package.json` de la raíz: mantenga ahí las mismas versiones mínimas.
+- **Reglas de la solicitud** (`src/utils/reglasContrato.js`): teléfono de 10+ dígitos; fecha de
+  terminación no pasada ni en fin de semana y de inicio no en fin de semana; envío al supervisor
+  solo en horario de oficina (L–V 8:00–18:00, hora de Colombia, sin festivos); número de contrato
+  consecutivo asignado por el servidor con reintento si dos solicitudes chocan.
 
 ## 7. Pruebas
 
-Suite automatizada con **Jest + supertest** en `tests/api.test.js` (18 pruebas) usando una base
-de datos de prueba `pazysalvo_sena_test`:
+Suite automatizada con **Jest + supertest** (317 pruebas en 14 archivos) usando la base local
+`pazysalvo_sena_test` (MongoDB debe estar corriendo):
 
 ```bash
 npm test
 ```
 
-Cubre: login (éxito, credenciales inválidas, usuario deshabilitado, bloqueo por 10 intentos),
-jerarquía de creación, política de contraseñas, creación de contrato y validación de bienes,
-evaluación estricta del supervisor, firma y finalización, consulta de solicitudes, descarga de
-PDF, recuperación/restablecimiento y cambio de contraseña.
+Cubre: autenticación y bloqueos, jerarquía de usuarios, cambio de contraseña asignada por el
+administrador, flujo lineal completo, firma del supervisor, supervisor con casillas de
+dependencia (una sola cuenta), certificado de Mi Inventario, rechazos y reenvíos, concurrencia
+de firmas, verificación de códigos, visibilidad por rol (borradores solo para su contratista),
+reglas de la solicitud (número consecutivo, teléfono, fechas, horario), apoyo de supervisión,
+seguridad (NoSQL, datos privados fuera de las respuestas, texto plano en la plantilla), PDF y
+cobertura de la documentación Swagger (`tests/swagger.test.js`).
 
 ## 8. Documentación de la API (Swagger)
 
@@ -353,7 +367,14 @@ Interfaz interactiva OpenAPI disponible en:
 http://localhost:3000/api-docs
 ```
 
-(Definida en `src/config/swagger.js`.)
+- Definida en `src/config/swagger.js`: documenta las **48 operaciones** con roles, cuerpos,
+  parámetros y respuestas. Para probar: `POST /api/auth/login`, copiar el `token`, pulsar
+  **Authorize** y pegarlo.
+- `tests/swagger.test.js` compara `src/routes` con la documentación: al agregar o cambiar una ruta,
+  actualice `swagger.js` o la prueba fallará.
+- **Producción:** apagada. Se habilita con `ENABLE_DOCS=true` en Vercel (y un nuevo despliegue);
+  `vercel.json` incluye `node_modules/swagger-ui-dist/**` para que la página cargue sus estilos y
+  scripts. Ahí actúa sobre los datos reales: apáguela al terminar.
 
 ---
 
@@ -362,17 +383,18 @@ http://localhost:3000/api-docs
 1. **Autenticación y bloqueos** (`/api/auth/login`): busca el correo, valida `bloqueado_hasta`,
    compara con `bcrypt.compare()`, acumula intentos (bloqueo de 3 min tras 10 fallos) y emite
    un JWT firmado con `id`, `rol`, `dependencia_id` y `supervisor_id`.
-2. **Registro contractual e inventario** (`/api/contratos/nuevo`): valida campos y cada bien
-   (`descripcion` + `codigo_inventario`), hereda la versión vigente del formato y guarda el
-   contrato en `Borrador` con `insertMany` de bienes dentro de una transacción (o fallback).
-3. **Validación del supervisor** (`/api/contratos/evaluar/:id`): exclusivo Supervisor, valida
-   por cruce de IDs. Rechazo → vuelve a `Borrador` + correo. Aprobación → `Pendiente de Firmas`
-   y abre un casillero por dependencia activa en `trazabilidad_firmas`.
-4. **Dictamen de área** (`/api/firmas/procesar`): genera huella SHA-256
-   (`contrato_id:jefe_id:timestamp`), cuenta pendientes; al llegar a 0 → `Finalizado` + PDF
-   con PDFKit y destrucción biométrica de la imagen de firma en RAM.
+2. **Registro contractual e inventario** (`/api/contratos`): valida teléfono, fechas y cada bien,
+   asigna el número consecutivo de la vigencia y guarda la solicitud en `Borrador` con sus bienes
+   dentro de una transacción (o fallback). El contratista adjunta Mi Inventario y la envía
+   (`PUT /:id/enviar`, en horario de oficina) → `EnProceso`.
+3. **Validación del supervisor** (`/api/contratos/evaluar/:id`): el supervisor del contrato o su apoyo de supervisión.
+   Devolución → `Borrador` + correo. Aprobación con su firma → `Pendiente de Firmas` y abre una
+   casilla por cada dependencia que aplica según la plantilla.
+4. **Dictamen de área** (`/api/firmas/procesar`): firma con código HMAC-SHA256 de verificación;
+   al firmar todas → `Pendiente de Firma del Contratista`. El contratista firma
+   (`PUT /:id/firma-contratista`) → `Finalizado` + PDF con QR enviado por correo.
 5. **Recuperación de contraseña** (`/api/auth/recuperar` y `/api/auth/restablecer`): token
-   efímero `crypto.randomBytes`, expiración de 15 min, cifrado bcrypt (10 saltos) y limpieza
+   efímero `crypto.randomBytes` (se guarda solo su hash SHA-256), expiración de 15 min, bcrypt (12 rondas) y limpieza
    de tokens al finalizar.
 6. **Gestión de plantilla** (`/api/formatos/actualizar`): `findOneAndUpdate` con `upsert: true`
    y limpieza de la caché en RAM para que los nuevos contratos hereden la versión.
@@ -470,12 +492,46 @@ http://localhost:3000/api-docs
 - Tests `tests/api.test.js` (Jest + supertest, 18 pruebas).
 - Fix en `pdfService.js` para mostrar el nombre del área (no el ObjectId) en los hashes.
 
+### Registro de cambios — 04/12/2026
+
+- **Trámite lineal por roles** guardado en el servidor; dashboard por rol y nuevo inicio de sesión.
+- **Firma del supervisor** al aprobar (fila 14) y **certificado de Mi Inventario** obligatorio
+  para enviar.
+- **Supervisor con casillas de dependencia:** firma con su misma cuenta
+  (`scripts/unirCuentaSupervisorResponsable.js`).
+- **Reinicio de datos del formato** (`scripts/reiniciarDatosFormato.js`).
+- **Formato de impresión** del certificado en tamaño carta.
+- **Correos con diseño institucional** y logo del SENA (`emailService.plantillaHtml`).
+- **Reglas de la solicitud:** número consecutivo asignado por el servidor, teléfono de 10+
+  dígitos, fechas en días hábiles, envío en horario de oficina; San Gil / Santander por defecto.
+- **Ajustar plantilla desde el certificado** (frontend, componente `PlantillaContratoDialog`).
+- **Borradores visibles solo para su contratista** (listado y detalle).
+- **Diagnóstico de cuentas** de solo lectura (`scripts/diagnosticoCuenta.js`).
+
+### Registro de cambios — 05/12/2026 y 06/12/2026
+
+- **Supervisor gestiona Responsables de Área** (crea, edita y desactiva los que él creó).
+- **Apoyo de supervisión** visible en la auditoría de la plantilla y en el dashboard.
+- **Límite de la API por usuario** (antes por IP: una sede con una sola IP pública se bloqueaba).
+- **Fuga corregida:** `PATCH /api/usuarios/:id` devolvía `password_hash` y el token de
+  recuperación; ahora el modelo los quita de todas las respuestas.
+- **XSS almacenado corregido:** la plantilla aceptaba HTML en los nombres escritos a mano y el
+  certificado lo mostraba con `v-html`.
+- **CSP y cabeceras de seguridad** en las páginas del frontend (`vercel.json`).
+- **Dependencias actualizadas** (`mongoose`, `nodemailer` 10, `body-parser`, `qs` y las del
+  frontend); producción usaba `nodemailer` 9, vulnerable, por el `package.json` de la raíz.
+- **Validación:** `activo` debe ser booleano al activar/desactivar; los errores de validación ya no
+  salen con doble punto; `PUT /api/formatos/actualizar` aplica las validaciones del modelo.
+- **Swagger** con las 48 rutas y prueba de cobertura.
+
 ---
 
 ## 11. Verificación
 
 - Sintaxis verificada con `node --check` en todos los archivos.
-- **Suite automatizada**: `npm test` → 18/18 OK (Jest + supertest).
+- **Suite automatizada**: `npm test` → 317/317 OK (Jest + supertest).
+- **Escenarios end-to-end** (06/12/2026): 112/112 OK contra la API y la SPA compilada; barrido de
+  vistas y botones con los 4 roles sin errores ni violaciones de la CSP.
 - **Smoke test end-to-end**: 31/31 OK cubriendo: login de los 4 roles, jerarquía de creación,
   CRUD de dependencias y asignación de responsable, validación de bienes, creación de contrato,
   consulta/actualización, evaluación estricta del supervisor, apertura de casilleros, firma con
@@ -495,20 +551,26 @@ curl -X POST http://localhost:3000/api/auth/login \
   -d '{"correo_institucional":"juan.contratista@empresa.edu","password":"..."}'
 
 # 2. Crear contrato (token de Contratista)
-curl -X POST http://localhost:3000/api/contratos/nuevo \
+curl -X POST http://localhost:3000/api/contratos \
   -H "Content-Type: application/json" -H "Authorization: Bearer TOKEN" \
-  -d '{"numero":"CT-2026-100","telefono":"3001112233","dependencia":"<ObjectId>",
+  -d '{"vigencia":2026,"telefono":"3001112233","dependencia":"<ObjectId>",
        "bienes":[{"descripcion":"Laptop","codigo_inventario":"INV-001","estado_bien":"Bueno"}]}'
 
-# 3. Evaluar (token de Supervisor)
+# 3. Adjuntar Mi Inventario y enviar al supervisor (token de Contratista)
+curl -X POST http://localhost:3000/api/contratos/<id>/adjunto \
+  -H "Content-Type: application/json" -H "Authorization: Bearer TOKEN" \
+  -d '{"nombre":"mi-inventario.pdf","archivo_base64":"<PDF en base64>"}'
+curl -X PUT http://localhost:3000/api/contratos/<id>/enviar -H "Authorization: Bearer TOKEN"
+
+# 4. Aprobar con firma (token de Supervisor)
 curl -X PUT http://localhost:3000/api/contratos/evaluar/<id> \
   -H "Content-Type: application/json" -H "Authorization: Bearer TOKEN" \
-  -d '{"aprobado":true}'
+  -d '{"aprobado":true,"firma_supervisor":"data:image/png;base64,..."}'
 
-# 4. Firmar (token de Responsable de Área)
+# 5. Firmar la casilla (token de Responsable de Área)
 curl -X POST http://localhost:3000/api/firmas/procesar \
   -H "Content-Type: application/json" -H "Authorization: Bearer TOKEN" \
-  -d '{"contratoId":"<id>","accion":"Aprobar"}'
+  -d '{"contratoId":"<id>","accion":"Aprobar","firma_base64":"data:image/png;base64,..."}'
 ```
 
 

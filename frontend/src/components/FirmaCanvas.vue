@@ -15,7 +15,7 @@
       <q-btn
         flat
         dense
-        color="secondary"
+        color="primary"
         icon="upload_file"
         label="Subir Imagen"
         class="q-px-sm"
@@ -159,7 +159,7 @@
 
       <div class="text-caption text-grey-7 text-center q-mt-xs">
         <q-icon name="pan_tool" size="14px" class="q-mr-xs text-primary" />
-        <em>Haz clic y arrastra sobre el recuadro para acomodar la posición de tu firma.</em>
+        <em>Haga clic y arrastre sobre el recuadro para acomodar la posición de su firma.</em>
       </div>
     </div>
 
@@ -178,10 +178,10 @@
       <div v-if="!tieneTrazo" class="guia-pegar pointer-events-none">
         <q-icon name="content_paste" size="36px" color="primary" class="q-mb-xs" />
         <div class="text-subtitle2 text-primary text-weight-bold">
-          Pega tu firma con Ctrl + V o usa los botones de arriba
+          Pegue su firma con Ctrl + V o use los botones de arriba
         </div>
         <div class="text-caption text-grey-7">
-          Puedes subir una foto/captura de tu firma o dibujarla con el ratón aquí
+          Puede subir una foto o captura de su firma, o dibujarla aquí con el ratón o el dedo
         </div>
       </div>
     </div>
@@ -214,15 +214,30 @@ let imgElement = null
 
 const DPI_X = window.devicePixelRatio || 1
 
+// El lienzo se prepara con su tamaño de maquetación (clientWidth), que no altera la animación de
+// escala del diálogo. Si ese tamaño cambia (ventana, diálogo) y aún no hay trazo, se rehace.
+let observadorTamano = null
+
 onMounted(() => {
   nextTick(() => {
     inicializarCanvasDibujo()
+    if (window.ResizeObserver && canvasRef.value) {
+      observadorTamano = new ResizeObserver(() => {
+        const canvas = canvasRef.value
+        if (!canvas || tieneTrazo.value || imagenOriginal.value) return
+        if (canvas.clientWidth > 0 && Math.round(canvas.clientWidth * DPI_X) !== canvas.width) {
+          inicializarCanvasDibujo()
+        }
+      })
+      observadorTamano.observe(canvasRef.value)
+    }
   })
   window.addEventListener('paste', alPegar)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('paste', alPegar)
+  observadorTamano?.disconnect()
 })
 
 /* =================== MODO DIBUJO =================== */
@@ -231,12 +246,11 @@ function inicializarCanvasDibujo() {
   if (!canvas) return
   ctxDibujo = canvas.getContext('2d')
 
-  const rect = canvas.getBoundingClientRect()
-  const width = rect.width > 0 ? rect.width : 480
-  const height = rect.height > 0 ? rect.height : 220
+  const width = canvas.clientWidth > 0 ? canvas.clientWidth : 480
+  const height = canvas.clientHeight > 0 ? canvas.clientHeight : 220
 
-  canvas.width = width * DPI_X
-  canvas.height = height * DPI_X
+  canvas.width = Math.round(width * DPI_X)
+  canvas.height = Math.round(height * DPI_X)
   ctxDibujo.scale(DPI_X, DPI_X)
 
   ctxDibujo.lineWidth = 2.5
@@ -252,11 +266,18 @@ function enfocarCanvas() {
   }
 }
 
+// Posición del puntero en las coordenadas del lienzo. Tiene en cuenta el borde, la escala de la
+// animación del diálogo y que el tamaño interno difiera del visible: el trazo queda bajo el puntero.
 function obtenerPosicion(event) {
-  const rect = canvasRef.value.getBoundingClientRect()
+  const canvas = canvasRef.value
+  const rect = canvas.getBoundingClientRect()
+  const zoomX = canvas.offsetWidth ? rect.width / canvas.offsetWidth : 1
+  const zoomY = canvas.offsetHeight ? rect.height / canvas.offsetHeight : 1
+  const x = (event.clientX - rect.left) / zoomX - canvas.clientLeft
+  const y = (event.clientY - rect.top) / zoomY - canvas.clientTop
   return {
-    x: event.clientX - rect.left,
-    y: event.clientY - rect.top,
+    x: x * (canvas.width / DPI_X / (canvas.clientWidth || 1)),
+    y: y * (canvas.height / DPI_X / (canvas.clientHeight || 1)),
   }
 }
 
@@ -681,7 +702,8 @@ function exportarBase64() {
     return exportCanvas.toDataURL('image/png')
   }
 
-  if (canvasRef.value) {
+  // Sin trazo dibujado ni imagen cargada no hay firma que exportar.
+  if (canvasRef.value && tieneTrazo.value) {
     return canvasRef.value.toDataURL('image/png')
   }
 

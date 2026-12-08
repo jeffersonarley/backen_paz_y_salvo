@@ -1,301 +1,402 @@
 <template>
   <q-page class="q-pa-lg">
     <!-- Encabezado -->
-    <div class="row items-center justify-between q-mb-lg">
-      <div>
-        <div class="text-h4 text-primary text-weight-bold">Auditoría del Sistema</div>
-        <div class="text-subtitle1 text-grey-7">
-          Trazabilidad y registro de eventos del formato institucional GCCON-F-088 (RNF-003)
+    <div class="row wrap items-center justify-between q-col-gutter-md q-mb-lg">
+      <div class="col-12 col-md">
+        <div class="text-h4 text-primary text-weight-bold">Auditoría</div>
+        <div class="text-subtitle2 text-grey-7">
+          Registro de las acciones realizadas en el sistema: quién, qué y cuándo
         </div>
       </div>
-      <q-btn
-        color="primary"
-        icon="refresh"
-        label="Actualizar"
-        outline
-        :loading="cargando"
-        @click="cargarAuditoria"
-      />
+      <div class="col-12 col-md-auto">
+        <q-btn
+          color="primary"
+          icon="refresh"
+          label="Actualizar"
+          outline
+          :loading="cargando"
+          @click="cargar"
+        />
+      </div>
     </div>
 
-    <!-- Filtros de búsqueda -->
-    <q-card flat bordered class="q-pa-md q-mb-md bg-white shadow-1">
-      <div class="row q-col-gutter-md items-center">
-        <div class="col-12 col-md-6">
+    <!-- Filtros -->
+    <q-card flat bordered class="q-pa-md q-mb-md">
+      <div class="row q-col-gutter-md items-start">
+        <div class="col-12 col-md-4">
           <q-input
             v-model="filtroTexto"
             outlined
             dense
             clearable
-            placeholder="Buscar por usuario, correo, acción o entidad..."
+            placeholder="Buscar por usuario, correo, contrato o detalle"
           >
             <template #prepend>
               <q-icon name="search" />
             </template>
           </q-input>
         </div>
-        <div class="col-12 col-md-4">
+        <div class="col-12 col-sm-6 col-md-3">
           <q-select
             v-model="filtroAccion"
             outlined
             dense
-            :options="opcionesAcciones"
-            label="Filtrar por Acción"
+            clearable
+            :options="opcionesAccion"
             emit-value
             map-options
+            label="Acción"
+            @update:model-value="cargar"
           />
         </div>
-        <div class="col-12 col-md-2 text-right">
-          <div class="text-caption text-grey-7">
-            Total registros: <strong>{{ registrosFiltrados.length }}</strong>
-          </div>
+        <div class="col-6 col-sm-3 col-md-2">
+          <q-input
+            v-model="desde"
+            type="date"
+            outlined
+            dense
+            stack-label
+            label="Desde"
+            :max="hasta || hoy"
+            @update:model-value="cargar"
+          />
         </div>
+        <div class="col-6 col-sm-3 col-md-2">
+          <q-input
+            v-model="hasta"
+            type="date"
+            outlined
+            dense
+            stack-label
+            label="Hasta"
+            :min="desde || undefined"
+            :max="hoy"
+            @update:model-value="cargar"
+          />
+        </div>
+        <div class="col-12 col-md-1 flex items-center justify-end">
+          <q-btn
+            flat
+            dense
+            color="grey-8"
+            icon="filter_alt_off"
+            :disable="!hayFiltros"
+            @click="limpiarFiltros"
+          >
+            <q-tooltip>Quitar filtros</q-tooltip>
+          </q-btn>
+        </div>
+      </div>
+      <div class="text-caption text-grey-7 q-mt-sm">
+        {{ filasFiltradas.length }} {{ filasFiltradas.length === 1 ? 'registro' : 'registros' }}
+        <span v-if="registros.length >= LIMITE">
+          · Se muestran los {{ LIMITE }} más recientes; use las fechas para ver registros anteriores.
+        </span>
       </div>
     </q-card>
 
-    <!-- Tabla de Trazabilidad -->
-    <q-card flat bordered class="bg-white shadow-1">
-      <q-table
-        :rows="registrosFiltrados"
-        :columns="columnas"
-        row-key="_id"
-        :loading="cargando"
-        flat
-        :pagination="{ rowsPerPage: 15 }"
-        no-data-label="No hay registros de auditoría que coincidan con la búsqueda."
-      >
-        <!-- Celda Fecha -->
-        <template #body-cell-fecha="props">
-          <q-td :props="props">
-            <div class="text-weight-bold text-grey-9">
-              {{ formatearFecha(props.row.createdAt) }}
+    <q-table
+      class="tabla-movil"
+      :rows="filasFiltradas"
+      :columns="columnas"
+      :loading="cargando"
+      row-key="id"
+      flat
+      bordered
+      wrap-cells
+      :rows-per-page-options="[25, 50, 100, 0]"
+      :pagination="{ rowsPerPage: 25 }"
+      no-data-label="No hay registros de auditoría para estos filtros"
+    >
+      <template #body-cell-fecha="props">
+        <q-td :props="props" style="white-space: nowrap">
+          <div class="text-weight-medium">{{ props.row.fechaTexto }}</div>
+          <div class="text-caption text-grey-7">{{ props.row.horaTexto }}</div>
+        </q-td>
+      </template>
+
+      <template #body-cell-usuario="props">
+        <q-td :props="props">
+          <template v-if="props.row.usuario">
+            <div class="text-weight-medium">{{ props.row.usuario }}</div>
+            <div class="text-caption text-grey-7">
+              {{ props.row.rol }}<span v-if="props.row.correo"> · {{ props.row.correo }}</span>
             </div>
-            <div class="text-caption text-grey-6">{{ formatearHora(props.row.createdAt) }}</div>
-          </q-td>
-        </template>
+          </template>
+          <span v-else class="text-caption text-grey-6">Sistema</span>
+        </q-td>
+      </template>
 
-        <!-- Celda Usuario -->
-        <template #body-cell-usuario="props">
-          <q-td :props="props">
-            <div class="row items-center no-wrap">
-              <q-avatar size="30px" color="primary" text-color="white" class="q-mr-sm">
-                {{ obtenerIniciales(props.row.usuario_id?.nombre_completo || 'Sistema') }}
-              </q-avatar>
-              <div>
-                <div class="text-weight-medium text-grey-9">
-                  {{ props.row.usuario_id?.nombre_completo || 'Sistema / Proceso' }}
-                </div>
-                <div class="text-caption text-grey-6">
-                  {{ props.row.usuario_id?.correo_institucional || 'N/A' }}
-                </div>
-              </div>
-            </div>
-          </q-td>
-        </template>
+      <template #body-cell-accion="props">
+        <q-td :props="props">
+          <q-badge :color="props.row.color" class="q-pa-xs text-weight-bold">
+            <q-icon :name="props.row.icono" class="q-mr-xs" />
+            {{ props.row.accionTexto }}
+          </q-badge>
+        </q-td>
+      </template>
 
-        <!-- Celda Rol -->
-        <template #body-cell-rol="props">
-          <q-td :props="props">
-            <q-badge :color="obtenerColorRol(props.row.usuario_id?.rol)" text-color="white">
-              {{ props.row.usuario_id?.rol || 'Sistema' }}
-            </q-badge>
-          </q-td>
-        </template>
-
-        <!-- Celda Acción -->
-        <template #body-cell-accion="props">
-          <q-td :props="props">
-            <q-badge
-              :color="obtenerColorAccion(props.value)"
-              text-color="white"
-              class="q-px-sm q-py-xs text-weight-bold"
-            >
-              {{ props.value }}
-            </q-badge>
-          </q-td>
-        </template>
-
-        <!-- Celda Entidad -->
-        <template #body-cell-entidad="props">
-          <q-td :props="props">
-            <code class="text-caption bg-grey-2 q-pa-xs rounded-borders">
-              {{ props.value }}
-            </code>
-          </q-td>
-        </template>
-
-        <!-- Celda Detalles -->
-        <template #body-cell-detalles="props">
-          <q-td :props="props">
-            <q-btn flat dense round color="primary" icon="info" @click="mostrarDetalle(props.row)">
-              <q-tooltip>Ver datos del evento</q-tooltip>
-            </q-btn>
-          </q-td>
-        </template>
-      </q-table>
-    </q-card>
-
-    <!-- Modal para ver detalles técnicos del evento -->
-    <q-dialog v-model="modalDetalle">
-      <q-card style="min-width: 500px; max-width: 800px">
-        <q-card-section class="row items-center q-pb-none">
-          <div class="text-h6 text-primary">Detalle del Registro de Auditoría</div>
-          <q-space />
-          <q-btn icon="close" flat round dense v-close-popup />
-        </q-card-section>
-
-        <q-card-section>
-          <div v-if="eventoSeleccionado" class="q-gutter-sm">
-            <div class="row">
-              <div class="col-4 text-weight-bold text-grey-8">Acción:</div>
-              <div class="col-8">
-                <q-badge :color="obtenerColorAccion(eventoSeleccionado.accion)">
-                  {{ eventoSeleccionado.accion }}
-                </q-badge>
-              </div>
-            </div>
-            <div class="row">
-              <div class="col-4 text-weight-bold text-grey-8">Entidad afectada:</div>
-              <div class="col-8">{{ eventoSeleccionado.entidad_afectada }}</div>
-            </div>
-            <div class="row">
-              <div class="col-4 text-weight-bold text-grey-8">Usuario:</div>
-              <div class="col-8">
-                {{ eventoSeleccionado.usuario_id?.nombre_completo || 'Sistema' }} ({{
-                  eventoSeleccionado.usuario_id?.correo_institucional || 'N/A'
-                }})
-              </div>
-            </div>
-            <div class="row">
-              <div class="col-4 text-weight-bold text-grey-8">Fecha y hora:</div>
-              <div class="col-8">
-                {{ formatearFecha(eventoSeleccionado.createdAt) }} -
-                {{ formatearHora(eventoSeleccionado.createdAt) }}
-              </div>
-            </div>
+      <template #body-cell-detalle="props">
+        <q-td :props="props">
+          <div v-for="(d, i) in props.row.detalle" :key="i" class="text-body2">
+            <span class="text-grey-7">{{ d.etiqueta }}:</span> {{ d.valor }}
           </div>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat label="Cerrar" color="primary" v-close-popup />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+          <span v-if="!props.row.detalle.length" class="text-caption text-grey-6">—</span>
+        </q-td>
+      </template>
+    </q-table>
   </q-page>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useQuasar } from 'quasar'
 import api from '../services/api'
 
+const $q = useQuasar()
+const LIMITE = 1000
+
+// Nombre legible, color e ícono de cada acción registrada por el servidor
+const ACCIONES = {
+  CREAR_USUARIO: ['Creó un usuario', 'positive', 'person_add'],
+  ACTUALIZAR_USUARIO: ['Editó un usuario', 'primary', 'manage_accounts'],
+  ACTIVAR_USUARIO: ['Activó un usuario', 'positive', 'person_add_alt'],
+  DESACTIVAR_USUARIO: ['Desactivó un usuario', 'grey-7', 'person_off'],
+  ELIMINAR_USUARIO: ['Eliminó un usuario', 'negative', 'person_remove'],
+  RESTAURAR_USUARIO: ['Restauró un usuario', 'positive', 'restore'],
+  UNIR_CUENTAS: ['Unió cuentas', 'deep-purple', 'merge'],
+  ELIMINAR_CUENTA_ANTERIOR: ['Eliminó cuenta anterior', 'negative', 'person_remove'],
+  CREAR_DEPENDENCIA: ['Creó una dependencia', 'positive', 'domain_add'],
+  ACTUALIZAR_DEPENDENCIA: ['Editó una dependencia', 'primary', 'business'],
+  ACTIVAR_DEPENDENCIA: ['Activó una dependencia', 'positive', 'business'],
+  DESACTIVAR_DEPENDENCIA: ['Desactivó una dependencia', 'grey-7', 'domain_disabled'],
+  ASIGNAR_RESPONSABLE: ['Asignó un responsable', 'primary', 'how_to_reg'],
+  ACTUALIZAR_RESPONSABLES_DEPENDENCIA: ['Cambió responsables de dependencia', 'primary', 'how_to_reg'],
+  CREAR_CONTRATO: ['Creó una solicitud', 'positive', 'note_add'],
+  ACTUALIZAR_DATOS_FORMATO: ['Editó datos de la solicitud', 'primary', 'edit_note'],
+  ACTUALIZAR_FORMATO: ['Editó el formato', 'primary', 'edit_note'],
+  ELIMINAR_BIEN: ['Quitó un bien del inventario', 'orange-8', 'inventory_2'],
+  ACTUALIZAR_BIENES: ['Editó el inventario', 'primary', 'inventory_2'],
+  AMPLIAR_PLAZO: ['Amplió el plazo', 'deep-orange', 'event_repeat'],
+  PEDIR_APOYO_SUPERVISION: ['Pidió a su apoyo atender la solicitud', 'deep-orange', 'support_agent'],
+  RETIRAR_PEDIDO_APOYO: ['Retomó la solicitud', 'grey-7', 'assignment_return'],
+  MARCAR_NO_DISPONIBLE: ['Se marcó como no disponible', 'deep-orange', 'event_busy'],
+  QUITAR_NO_DISPONIBLE: ['Volvió a estar disponible', 'positive', 'event_available'],
+  ELEGIR_APOYO_SUPERVISION: ['Eligió su apoyo de supervisión', 'primary', 'support_agent'],
+  REASIGNAR_SOLICITUDES: ['Reasignó solicitudes', 'deep-purple', 'swap_horiz'],
+  SUBIR_ADJUNTO: ['Subió un adjunto', 'primary', 'attach_file'],
+  ENVIAR_A_REVISION: ['Envió a revisión', 'blue-7', 'send'],
+  APROBAR_CONTRATO: ['Aprobó la solicitud', 'positive', 'task_alt'],
+  RECHAZAR_CONTRATO: ['Devolvió la solicitud', 'negative', 'undo'],
+  CANCELAR_CONTRATO: ['Canceló la solicitud', 'negative', 'cancel'],
+  APROBAR_FIRMA: ['Firmó por su área', 'positive', 'draw'],
+  RECHAZAR_FIRMA: ['Rechazó la firma del área', 'negative', 'block'],
+  FIRMAS_AREAS_COMPLETADAS: ['Firmas de áreas completas', 'teal', 'done_all'],
+  FIRMAR_CONTRATISTA: ['Firmó el contratista', 'positive', 'draw'],
+  FINALIZAR_CONTRATO: ['Paz y salvo emitido', 'positive', 'verified'],
+  ACTUALIZAR_PLANTILLA_CONTRATO: ['Configuró plantilla de solicitud', 'primary', 'tune'],
+  ACTUALIZAR_PLANTILLA_PREDETERMINADA: ['Cambió plantilla predeterminada', 'primary', 'tune'],
+  REINICIO_DATOS: ['Reinicio de datos', 'negative', 'restart_alt'],
+}
+
+const textoAccion = (a) =>
+  ACCIONES[a]?.[0] ||
+  String(a || 'Acción')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/^./, (c) => c.toUpperCase())
+
+const opcionesAccion = Object.keys(ACCIONES)
+  .map((k) => ({ label: ACCIONES[k][0], value: k }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+
+const ROLES = {
+  Administrador: 'Administrador',
+  Supervisor: 'Supervisor',
+  ResponsableArea: 'Responsable de Área',
+  Contratista: 'Contratista',
+}
+
+// Fechas en hora de Colombia
+const zona = 'America/Bogota'
+const fmtFecha = new Intl.DateTimeFormat('es-CO', { timeZone: zona, day: '2-digit', month: 'short', year: 'numeric' })
+const fmtHora = new Intl.DateTimeFormat('es-CO', { timeZone: zona, hour: 'numeric', minute: '2-digit', second: '2-digit' })
+const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: zona }).format(new Date())
+
+// ---------- Datos ----------
+const registros = ref([])
+const usuarios = ref(new Map())
+const dependencias = ref(new Map())
+const contratos = ref(new Map())
 const cargando = ref(false)
-const auditoria = ref([])
+
 const filtroTexto = ref('')
-const filtroAccion = ref('TODAS')
-const modalDetalle = ref(false)
-const eventoSeleccionado = ref(null)
+const filtroAccion = ref(null)
+const desde = ref('')
+const hasta = ref('')
+const hayFiltros = computed(() => !!(filtroTexto.value || filtroAccion.value || desde.value || hasta.value))
 
-const opcionesAcciones = [
-  { label: 'Todas las acciones', value: 'TODAS' },
-  { label: 'Crear Contrato', value: 'CREAR_CONTRATO' },
-  { label: 'Aprobar Contrato', value: 'APROBAR_CONTRATO' },
-  { label: 'Rechazar Contrato', value: 'RECHAZAR_CONTRATO' },
-  { label: 'Aprobar Firma', value: 'APROBAR_FIRMA' },
-  { label: 'Rechazar Firma', value: 'RECHAZAR_FIRMA' },
-  { label: 'Finalizar Contrato', value: 'FINALIZAR_CONTRATO' },
-  { label: 'Actualizar Formato', value: 'ACTUALIZAR_FORMATO' },
-]
+const lista = (data, clave) => (Array.isArray(data) ? data : data?.[clave] || [])
+const idDe = (v) => String(v?._id || v?.id || v || '')
 
-const columnas = [
-  { name: 'fecha', label: 'Fecha y Hora', field: 'createdAt', align: 'left', sortable: true },
-  { name: 'usuario', label: 'Usuario', align: 'left' },
-  { name: 'rol', label: 'Rol', align: 'center' },
-  { name: 'accion', label: 'Acción Realizada', field: 'accion', align: 'center', sortable: true },
-  { name: 'entidad', label: 'Entidad Afectada', field: 'entidad_afectada', align: 'left' },
-  { name: 'detalles', label: 'Detalles', align: 'center' },
-]
+// Nombres para traducir los identificadores de los detalles (si falla, se muestran sin traducir)
+async function cargarCatalogos() {
+  const [u, d, c] = await Promise.allSettled([
+    api.get('/usuarios'),
+    api.get('/dependencias'),
+    api.get('/contratos'),
+  ])
+  if (u.status === 'fulfilled') {
+    usuarios.value = new Map(lista(u.value.data, 'usuarios').map((x) => [idDe(x), x.nombre_completo]))
+  }
+  if (d.status === 'fulfilled') {
+    dependencias.value = new Map(
+      lista(d.value.data, 'dependencias').map((x) => [idDe(x), x.nombre_dependencia]),
+    )
+  }
+  if (c.status === 'fulfilled') {
+    contratos.value = new Map(
+      lista(c.value.data, 'contratos').map((x) => [
+        idDe(x),
+        [x.numero_contrato, x.nombre_contratista].filter(Boolean).join(' — '),
+      ]),
+    )
+  }
+}
 
-async function cargarAuditoria() {
+async function cargar() {
+  if (desde.value && hasta.value && desde.value > hasta.value) {
+    $q.notify({ type: 'warning', message: 'La fecha "Desde" debe ser anterior o igual a "Hasta".' })
+    return
+  }
   cargando.value = true
   try {
-    const res = await api.get('/auditoria')
-    auditoria.value = Array.isArray(res.data) ? res.data : []
+    const params = { limite: LIMITE }
+    if (filtroAccion.value) params.accion = filtroAccion.value
+    if (desde.value) params.desde = desde.value
+    if (hasta.value) params.hasta = hasta.value
+    const resp = await api.get('/auditoria', { params })
+    registros.value = lista(resp.data, 'auditoria')
   } catch (err) {
-    console.error('Error al cargar auditoría:', err)
+    registros.value = []
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo cargar la auditoría.',
+    })
   } finally {
     cargando.value = false
   }
 }
 
-onMounted(() => {
-  cargarAuditoria()
+function limpiarFiltros() {
+  filtroTexto.value = ''
+  filtroAccion.value = null
+  desde.value = ''
+  hasta.value = ''
+  cargar()
+}
+
+onMounted(async () => {
+  await Promise.all([cargarCatalogos(), cargar()])
 })
 
-const registrosFiltrados = computed(() => {
-  return auditoria.value.filter((reg) => {
-    // Filtro por acción
-    if (filtroAccion.value !== 'TODAS' && reg.accion !== filtroAccion.value) {
-      return false
+// ---------- Detalles legibles ----------
+const nombreUsuario = (id) => usuarios.value.get(idDe(id)) || 'Usuario no disponible'
+const nombreDependencia = (id) => dependencias.value.get(idDe(id)) || 'Dependencia no disponible'
+// El administrador no ve los borradores; una solicitud cancelada ya no existe
+const nombreContrato = (id) => contratos.value.get(idDe(id)) || 'Solicitud en borrador o cancelada'
+// 'YYYY-MM-DD' (o fecha ISO) -> 'DD/MM/YYYY'
+const fechaDMY = (v) => String(v || '').slice(0, 10).split('-').reverse().join('/')
+const siNo = (v) => (v ? 'Sí' : 'No')
+
+const CAMPOS = {
+  usuario_creado: ['Usuario', nombreUsuario],
+  usuario_modificado: ['Usuario', nombreUsuario],
+  usuario_afectado: ['Usuario', nombreUsuario],
+  usuario_restaurado: ['Usuario', nombreUsuario],
+  usuario_eliminado: ['Usuario', (v, d) => d.nombre || nombreUsuario(v)],
+  responsable_id: ['Responsable', nombreUsuario],
+  responsables: ['Responsables', (v) => (Array.isArray(v) ? v.map(nombreUsuario).join(', ') || 'Ninguno' : '')],
+  rol: ['Rol', (v) => ROLES[v] || v],
+  correo_institucional: ['Correo', (v) => v],
+  correo: ['Correo', (v) => v],
+  dependencia_id: ['Dependencia', nombreDependencia],
+  area_id: ['Área', nombreDependencia],
+  contrato_id: ['Solicitud', nombreContrato],
+  numero_contrato: ['Contrato N.º', (v) => v],
+  nuevo_estado: ['Estado', (v) => (v ? 'Activa' : 'Inactiva')],
+  activo: ['Estado', (v) => (v ? 'Activa' : 'Inactiva')],
+  estado: ['Estado', (v) => v],
+  estado_previo: ['Estado anterior', (v) => v],
+  observaciones_supervisor: ['Observación', (v) => v],
+  observacion_rechazo: ['Motivo', (v) => v],
+  casilleros_abiertos: ['Áreas que deben firmar', (v) => v],
+  correo_enviado: ['Correo enviado', siNo],
+  como_apoyo_de: ['Como apoyo de', nombreUsuario],
+  // Firma o rechazo del apoyo de supervisión en nombre de un coordinador
+  en_nombre_de: ['En nombre de', (v, d) => d.nombre_en_nombre_de || nombreUsuario(v)],
+  nombre: ['Archivo', (v, d, a) => (a === 'SUBIR_ADJUNTO' ? v : null)],
+  plantilla_tipo: ['Tipo', (v) => v],
+  contratista: ['Contratista', nombreUsuario],
+  supervisor_anterior: ['Supervisor anterior', nombreUsuario],
+  supervisor_nuevo: ['Supervisor nuevo', nombreUsuario],
+  total: ['Cantidad', (v) => v],
+  fecha_fin_anterior: ['Terminación anterior', (v) => fechaDMY(v)],
+  fecha_fin_nueva: ['Nueva terminación', (v) => fechaDMY(v)],
+  motivo: ['Motivo', (v) => v],
+}
+
+function detalleLegible(accion, d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return []
+  const salida = []
+  for (const [clave, valor] of Object.entries(d)) {
+    if (valor === undefined || valor === null || valor === '') continue
+    const campo = CAMPOS[clave]
+    if (!campo) continue // identificadores internos (hash, tamaños, etc.) no se muestran
+    const texto = campo[1](valor, d, accion)
+    if (texto === null || texto === undefined || texto === '') continue
+    salida.push({ etiqueta: campo[0], valor: String(texto) })
+  }
+  return salida
+}
+
+const filas = computed(() =>
+  registros.value.map((r) => {
+    const fecha = new Date(r.createdAt || r.fecha || Date.now())
+    const u = r.usuario_id && typeof r.usuario_id === 'object' ? r.usuario_id : null
+    const [, color, icono] = ACCIONES[r.accion] || [null, 'grey-7', 'history']
+    return {
+      id: idDe(r),
+      fecha,
+      fechaTexto: fmtFecha.format(fecha),
+      horaTexto: fmtHora.format(fecha),
+      usuario: u?.nombre_completo || (r.usuario_id ? 'Usuario no disponible' : ''),
+      correo: u?.correo_institucional || '',
+      rol: ROLES[u?.rol] || u?.rol || '',
+      accion: r.accion,
+      accionTexto: textoAccion(r.accion),
+      color,
+      icono,
+      detalle: detalleLegible(r.accion, r.detalles),
     }
+  }),
+)
 
-    // Filtro por texto
-    if (!filtroTexto.value.trim()) return true
-    const term = filtroTexto.value.toLowerCase().trim()
-    const usuarioNombre = (reg.usuario_id?.nombre_completo || '').toLowerCase()
-    const usuarioCorreo = (reg.usuario_id?.correo_institucional || '').toLowerCase()
-    const accion = (reg.accion || '').toLowerCase()
-    const entidad = (reg.entidad_afectada || '').toLowerCase()
-
-    return (
-      usuarioNombre.includes(term) ||
-      usuarioCorreo.includes(term) ||
-      accion.includes(term) ||
-      entidad.includes(term)
-    )
-  })
+const filasFiltradas = computed(() => {
+  const t = String(filtroTexto.value || '').toLowerCase().trim()
+  if (!t) return filas.value
+  return filas.value.filter((f) =>
+    [f.usuario, f.correo, f.rol, f.accionTexto, ...f.detalle.map((d) => d.valor)]
+      .join(' ')
+      .toLowerCase()
+      .includes(t),
+  )
 })
 
-function formatearFecha(fechaIso) {
-  if (!fechaIso) return '—'
-  const d = new Date(fechaIso)
-  return d.toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric' })
-}
-
-function formatearHora(fechaIso) {
-  if (!fechaIso) return '—'
-  const d = new Date(fechaIso)
-  return d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
-
-function obtenerIniciales(nombre) {
-  if (!nombre) return 'S'
-  const partes = nombre.trim().split(/\s+/)
-  return partes
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('')
-}
-
-function obtenerColorRol(rol) {
-  const r = (rol || '').toUpperCase()
-  if (r.includes('ADMIN')) return 'purple-8'
-  if (r.includes('SUPER')) return 'blue-8'
-  if (r.includes('RESPONSABLE')) return 'teal-8'
-  if (r.includes('CONTRAT')) return 'orange-8'
-  return 'grey-7'
-}
-
-function obtenerColorAccion(accion) {
-  const a = (accion || '').toUpperCase()
-  if (a.includes('APROBAR') || a.includes('FINALIZAR')) return 'positive'
-  if (a.includes('RECHAZAR')) return 'negative'
-  if (a.includes('CREAR')) return 'primary'
-  if (a.includes('ACTUALIZAR')) return 'info'
-  return 'grey-8'
-}
-
-function mostrarDetalle(reg) {
-  eventoSeleccionado.value = reg
-  modalDetalle.value = true
-}
+const columnas = [
+  { name: 'fecha', label: 'Fecha y hora', field: (r) => r.fecha.getTime(), align: 'left', sortable: true },
+  { name: 'usuario', label: 'Realizado por', field: 'usuario', align: 'left', sortable: true },
+  { name: 'accion', label: 'Acción', field: 'accionTexto', align: 'left', sortable: true },
+  { name: 'detalle', label: 'Detalle', field: 'detalle', align: 'left' },
+]
 </script>

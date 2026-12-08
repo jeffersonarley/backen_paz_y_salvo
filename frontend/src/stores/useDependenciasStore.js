@@ -71,25 +71,31 @@ export const useDependenciasStore = defineStore('dependencias', () => {
       await cargarDependencias()
       return { ok: true }
     } catch (err) {
-      console.warn('Registro de dependencia en fallback local:', err.message)
-      const itemAInsertar = {
-        ...nuevaDependencia,
-        _id: `dep_${Date.now()}`,
-      }
-      dependencias.value.unshift(itemAInsertar)
+      // Sin respaldo local: si el servidor no la guardó, no se muestra como creada
+      console.warn('No se pudo registrar la dependencia:', err.message)
       return { ok: false, mensaje: err.response?.data?.mensaje || err.message }
     }
   }
 
-  async function editar(indice, datosActualizados) {
-    if (indice !== -1 && indice < dependencias.value.length) {
+  async function editar(indiceOId, datosActualizados) {
+    // La vista envía el id real de la base de datos; se acepta también la posición en la lista
+    let indice = -1
+    if (typeof indiceOId === 'number') {
+      indice = indiceOId
+    } else if (indiceOId) {
+      const id = String(indiceOId)
+      indice = dependencias.value.findIndex(
+        (item) => String(item._idReal || item._id || item.id) === id,
+      )
+    }
+    if (indice > -1 && indice < dependencias.value.length) {
       const actual = dependencias.value[indice]
       dependencias.value[indice] = { ...actual, ...datosActualizados }
 
       const idAtlas = actual?._idReal || actual?._id || actual?.id
       if (idAtlas && idAtlas.length === 24) {
         try {
-          await api.put(`/dependencias/${idAtlas}`, {
+          const { data: dataDep } = await api.put(`/dependencias/${idAtlas}`, {
             nombre_dependencia:
               datosActualizados.nombre || datosActualizados.nombre_dependencia || actual.nombre,
             activo:
@@ -100,12 +106,14 @@ export const useDependenciasStore = defineStore('dependencias', () => {
             .map((r) => r?.id || r)
             .filter(Boolean)
 
-          await api.put(`/dependencias/${idAtlas}/responsables`, {
+          const { data: dataResp } = await api.put(`/dependencias/${idAtlas}/responsables`, {
             responsable_ids: idsResponsables,
           })
 
           await cargarDependencias()
-          return { ok: true }
+          // Avisos del servidor (firmas pendientes al desactivar o al quedar sin responsables)
+          const aviso = [dataDep?.aviso, dataResp?.aviso].filter(Boolean).join(' ')
+          return { ok: true, aviso }
         } catch (err) {
           console.warn('Error al editar dependencia en Atlas:', err.message)
           await cargarDependencias()
@@ -136,16 +144,13 @@ export const useDependenciasStore = defineStore('dependencias', () => {
 
     if (idAtlas && idAtlas.length === 24) {
       try {
-        try {
-          await api.delete(`/dependencias/${idAtlas}`)
-        } catch {
-          await api.put(`/dependencias/${idAtlas}`, {
-            nombre_dependencia: dep.nombre || dep.nombre_dependencia,
-            activo: nuevoEstado === 'Activa',
-          })
-        }
+        // Solo cambia el estado (nunca se borra la dependencia): se indica el estado deseado
+        // en lugar de "alternar", para que un doble clic no deshaga el cambio
+        const { data } = await api.put(`/dependencias/${idAtlas}`, {
+          activo: nuevoEstado === 'Activa',
+        })
         await cargarDependencias()
-        return { ok: true }
+        return { ok: true, aviso: data?.aviso }
       } catch (err) {
         console.warn('Error al actualizar estado de dependencia en Atlas:', err.message)
         await cargarDependencias()

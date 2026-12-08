@@ -3,13 +3,23 @@ process.env.JWT_SECRET = 'secreto_de_pruebas_unitarias_con_mas_de_32_caracteres'
 
 jest.mock('../src/models/Usuario');
 jest.mock('../src/models/DependenciaArea');
+jest.mock('../src/models/Contrato');
+jest.mock('../src/models/TrazabilidadFirma');
 jest.mock('../src/services/auditoriaService', () => ({ registrar: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../src/services/emailService', () => ({
+  enviarCorreo: jest.fn().mockResolvedValue({ ok: true }),
+  plantillaHtml: jest.fn(() => '<html></html>'),
+  escaparHtml: jest.fn((s) => s),
+  urlSistema: jest.fn(() => 'http://localhost/login'),
+}));
 jest.mock('../src/utils/password', () => ({
   hashPassword: jest.fn().mockResolvedValue('hash_fake'),
 }));
 
 const Usuario = require('../src/models/Usuario');
 const DependenciaArea = require('../src/models/DependenciaArea');
+const Contrato = require('../src/models/Contrato');
+const TrazabilidadFirma = require('../src/models/TrazabilidadFirma');
 const { registrar } = require('../src/services/auditoriaService');
 const { hashPassword } = require('../src/utils/password');
 const controlador = require('../src/controllers/usuarioController');
@@ -41,7 +51,7 @@ describe('usuarioController.crearUsuario', () => {
   test('rechaza contraseñas que no cumplen la política', async () => {
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
-      reqDe(undefined, { nombre_completo: 'X', correo_institucional: 'x@x.co', password: 'corta', rol: 'Contratista' })
+      reqDe(undefined, { nombre_completo: 'Usuario Prueba', correo_institucional: 'x@x.co', password: 'corta', rol: 'Contratista' })
     );
     expect(error.statusCode).toBe(400);
   });
@@ -51,7 +61,7 @@ describe('usuarioController.crearUsuario', () => {
 
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
-      reqDe(undefined, { nombre_completo: 'X', correo_institucional: 'x@x.co', password: 'ClaveSegura123!', rol: 'Contratista' })
+      reqDe(undefined, { nombre_completo: 'Usuario Prueba', correo_institucional: 'x@x.co', password: 'ClaveSegura123!', rol: 'Contratista' })
     );
 
     expect(error.statusCode).toBe(400);
@@ -64,7 +74,7 @@ describe('usuarioController.crearUsuario', () => {
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
       reqDe(undefined, {
-        nombre_completo: 'X',
+        nombre_completo: 'Usuario Prueba',
         correo_institucional: 'x@x.co',
         password: 'ClaveSegura123!',
         rol: 'Supervisor',
@@ -81,7 +91,7 @@ describe('usuarioController.crearUsuario', () => {
     const save = jest.fn().mockResolvedValue(undefined);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'Contratista',
       save,
@@ -90,7 +100,7 @@ describe('usuarioController.crearUsuario', () => {
     const { res } = await ejecutar(
       controlador.crearUsuario,
       reqDe({ id: 'sup-1', rol: 'Supervisor' }, {
-        nombre_completo: 'Nuevo',
+        nombre_completo: 'Nuevo Usuario',
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'Contratista',
@@ -102,11 +112,37 @@ describe('usuarioController.crearUsuario', () => {
     expect(registrar).toHaveBeenCalledWith(expect.objectContaining({ accion: 'CREAR_USUARIO' }));
   });
 
+  test('el correo de bienvenida incluye la contraseña inicial asignada', async () => {
+    const { enviarCorreo, plantillaHtml } = require('../src/services/emailService');
+    Usuario.findOne.mockResolvedValue(null);
+    Usuario.mockImplementation(() => ({
+      _id: ID_USUARIO,
+      nombre_completo: 'Nuevo Usuario',
+      correo_institucional: 'nuevo@x.co',
+      rol: 'Contratista',
+      save: jest.fn().mockResolvedValue(undefined),
+    }));
+
+    await ejecutar(
+      controlador.crearUsuario,
+      reqDe({ id: 'sup-1', rol: 'Supervisor' }, {
+        nombre_completo: 'Nuevo Usuario',
+        correo_institucional: 'nuevo@x.co',
+        password: 'ClaveSegura123!',
+        rol: 'Contratista',
+      })
+    );
+
+    expect(enviarCorreo).toHaveBeenCalledWith(expect.objectContaining({ to: 'nuevo@x.co' }));
+    expect(enviarCorreo.mock.calls[0][0].text).toContain('ClaveSegura123!');
+    expect(plantillaHtml.mock.calls[0][0].detalles).toContainEqual(['Contraseña inicial', 'ClaveSegura123!']);
+  });
+
   test('al asignar una dependencia, el usuario queda entre sus responsables', async () => {
     Usuario.findOne.mockResolvedValue(null);
     const usuarioNuevo = {
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'ResponsableArea',
       save: jest.fn().mockResolvedValue(undefined),
@@ -118,7 +154,7 @@ describe('usuarioController.crearUsuario', () => {
     const { res } = await ejecutar(
       controlador.crearUsuario,
       reqDe(undefined, {
-        nombre_completo: 'Nuevo',
+        nombre_completo: 'Nuevo Usuario',
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'ResponsableArea',
@@ -136,7 +172,7 @@ describe('usuarioController.crearUsuario', () => {
     Usuario.findOne.mockResolvedValue(null);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
-      nombre_completo: 'Nuevo',
+      nombre_completo: 'Nuevo Usuario',
       correo_institucional: 'nuevo@x.co',
       rol: 'ResponsableArea',
       save: jest.fn().mockResolvedValue(undefined),
@@ -146,7 +182,7 @@ describe('usuarioController.crearUsuario', () => {
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
       reqDe(undefined, {
-        nombre_completo: 'Nuevo',
+        nombre_completo: 'Nuevo Usuario',
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'ResponsableArea',
@@ -217,9 +253,15 @@ describe('usuarioController.obtenerUsuarios', () => {
   });
 });
 
+// findById(...).populate(...) encadenable que resuelve al usuario simulado
+const simularFindById = (valor) => {
+  const consulta = { populate: () => consulta, then: (ok, mal) => Promise.resolve(valor).then(ok, mal) };
+  Usuario.findById.mockReturnValue(consulta);
+};
+
 describe('usuarioController.obtenerUsuario', () => {
   test('devuelve 404 si el usuario no existe', async () => {
-    Usuario.findById.mockResolvedValue(null);
+    simularFindById(null);
 
     const error = await ejecutarEsperandoError(controlador.obtenerUsuario, reqDe(undefined, {}, { id: ID_USUARIO }));
 
@@ -228,7 +270,7 @@ describe('usuarioController.obtenerUsuario', () => {
 
   test('un usuario puede ver su propio perfil', async () => {
     const usuario = usuarioSimulado({ _id: ID_USUARIO });
-    Usuario.findById.mockResolvedValue(usuario);
+    simularFindById(usuario);
 
     const { res } = await ejecutar(
       controlador.obtenerUsuario,
@@ -240,7 +282,7 @@ describe('usuarioController.obtenerUsuario', () => {
   });
 
   test('un rol sin permisos no puede ver el perfil de otro', async () => {
-    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));
+    simularFindById(usuarioSimulado({ _id: 'otro' }));
 
     const error = await ejecutarEsperandoError(
       controlador.obtenerUsuario,
@@ -251,7 +293,7 @@ describe('usuarioController.obtenerUsuario', () => {
   });
 
   test('el Supervisor no puede ver un contratista de otra jerarquía', async () => {
-    Usuario.findById.mockResolvedValue(
+    simularFindById(
       usuarioSimulado({ _id: 'otro', rol: 'Contratista', supervisor_id: 'sup-2' })
     );
 
@@ -265,7 +307,7 @@ describe('usuarioController.obtenerUsuario', () => {
   });
 
   test('el Supervisor sí puede ver el perfil de un responsable de área', async () => {
-    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'resp-1', rol: 'ResponsableArea' }));
+    simularFindById(usuarioSimulado({ _id: 'resp-1', rol: 'ResponsableArea' }));
 
     const { res } = await ejecutar(
       controlador.obtenerUsuario,
@@ -289,7 +331,31 @@ describe('usuarioController.eliminarUsuario', () => {
     expect(error.message).toMatch(/su propia cuenta/i);
   });
 
-  test('elimina el usuario y lo audita', async () => {
+  const sinHistorial = () => {
+    Contrato.exists = jest.fn().mockResolvedValue(null);
+    TrazabilidadFirma.exists = jest.fn().mockResolvedValue(null);
+    DependenciaArea.exists = jest.fn().mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
+  };
+
+  test('no elimina una cuenta con historial: pide desactivarla', async () => {
+    sinHistorial();
+    TrazabilidadFirma.exists = jest.fn().mockResolvedValue({ _id: 'firma-1' });
+    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));
+    Usuario.findByIdAndDelete.mockResolvedValue({ acknowledged: true });
+
+    const error = await ejecutarEsperandoError(
+      controlador.eliminarUsuario,
+      reqDe({ id: 'admin-1', rol: 'Administrador' }, {}, { id: 'otro' })
+    );
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toMatch(/Desactívelo/);
+    expect(Usuario.findByIdAndDelete).not.toHaveBeenCalled();
+  });
+
+  test('elimina el usuario sin historial y lo audita', async () => {
+    sinHistorial();
     Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));
     Usuario.findByIdAndDelete.mockResolvedValue({ acknowledged: true });
 
@@ -317,7 +383,7 @@ describe('usuarioController.actualizarUsuario', () => {
   });
 
   test('el Supervisor no puede editar usuarios de otra jerarquía', async () => {
-    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro', supervisor_id: 'sup-2' }));
+    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro', rol: 'Contratista', supervisor_id: 'sup-2' }));
 
     const error = await ejecutarEsperandoError(
       controlador.actualizarUsuario,
@@ -507,6 +573,8 @@ describe('usuarioController.cambiarEstadoUsuario', () => {
   test('deshabilita y habilita la cuenta de otro usuario', async () => {
     const usuario = usuarioSimulado({ _id: 'otro', correo_institucional: 'otro@x.co' });
     Usuario.findById.mockResolvedValue(usuario);
+    // No es apoyo de ningún coordinador con un periodo de no disponible
+    Usuario.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
 
     const { res } = await ejecutar(
       controlador.cambiarEstadoUsuario,

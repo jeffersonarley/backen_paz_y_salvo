@@ -24,10 +24,10 @@ const validarHash = [
 router.get('/verificar/:hash', validarHash, firmasController.verificarFirma);
 
 // Diagrama 4: procesar aprobación/rechazo de un área (solo ResponsableArea: el Administrador no firma)
-router.post('/procesar', verificarToken, verificarRol('ResponsableArea'), validarFirma, firmasController.procesarFirma);
+router.post('/procesar', verificarToken, verificarRol('ResponsableArea', 'Supervisor'), validarFirma, firmasController.procesarFirma);
 
 // RF-013: listar solicitudes pendientes y historial
-router.get('/pendientes', verificarToken, verificarRol('ResponsableArea', 'Administrador'), firmasController.listarPendientes);
-router.get('/historial', verificarToken, verificarRol('ResponsableArea', 'Administrador'), firmasController.listarHistorial);
+router.get('/pendientes', verificarToken, verificarRol('ResponsableArea', 'Supervisor', 'Administrador'), firmasController.listarPendientes);
+router.get('/historial', verificarToken, verificarRol('ResponsableArea', 'Supervisor', 'Administrador'), firmasController.listarHistorial);
 
 module.exports = router;

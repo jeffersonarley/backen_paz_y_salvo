@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="estado">
     <div class="estado-icono">
       <q-icon :name="icono" size="96px" :color="iconoColor" />

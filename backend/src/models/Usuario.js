@@ -44,6 +44,13 @@ const usuarioSchema = new mongoose.Schema({
         ref: 'Usuario',
         default: null
     },
+    // Coordinador no disponible (vacaciones, comisión...): entre estas fechas (AAAA-MM-DD, ambas
+    // incluidas) su apoyo de supervisión atiende sus solicitudes. La nota solo la ve el apoyo.
+    no_disponible: {
+        desde: { type: String, default: null },
+        hasta: { type: String, default: null },
+        nota: { type: String, default: '', trim: true, maxlength: 300 }
+    },
     // Plantilla de dependencias y firmantes predeterminada del coordinador
     plantilla_predeterminada: {
         type: String,
@@ -54,6 +61,7 @@ const usuarioSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    // Número de cédula: único por persona (índice único parcial más abajo). Sin documento = campo ausente.
     documento: {
         type: String,
         trim: true
@@ -92,5 +100,25 @@ const usuarioSchema = new mongoose.Schema({
     // Esto asegura que Mongoose consulte la colección exacta 'usuarios' que creaste en Compass
     collection: 'usuarios' 
 });
+
+// Documento único e irrepetible. Parcial: los usuarios antiguos sin documento no chocan entre sí.
+usuarioSchema.index(
+    { documento: 1 },
+    { unique: true, partialFilterExpression: { documento: { $type: 'string', $gt: '' } } }
+);
+
+// Campos que nunca deben salir en una respuesta de la API: al serializar un usuario (res.json,
+// también cuando viene poblado dentro de otro documento) se quitan siempre. Antes, editar un
+// usuario devolvía el hash de su contraseña y el de su token de recuperación.
+const CAMPOS_PRIVADOS = ['password_hash', 'token_recuperacion', 'token_expiracion'];
+usuarioSchema.set('toJSON', {
+    transform: (_doc, ret) => {
+        CAMPOS_PRIVADOS.forEach((campo) => delete ret[campo]);
+        return ret;
+    }
+});
+
+// En cada petición se buscan los coordinadores a los que apoya el usuario
+usuarioSchema.index({ apoyo_supervision_id: 1 });
 
 module.exports = mongoose.model('Usuario', usuarioSchema);

@@ -34,6 +34,7 @@
           icon="edit_note"
           label="Editar Formato"
           class="q-px-md text-weight-bold"
+          v-if="puedeEditarFormato"
           @click="abrirModalEditarDatos"
         >
           <q-tooltip
@@ -41,45 +42,63 @@
           >
         </q-btn>
 
-        <!-- Botón Imprimir -->
+        <!-- Botón Ajustar plantilla (dependencias que firman): supervisor del contrato o administrador,
+             solo en Borrador (enviada a revisión queda fija; para ajustarla se devuelve) -->
         <q-btn
+          outline
+          dense
+          color="primary"
+          icon="fact_check"
+          label="Ajustar Plantilla"
+          class="q-px-md text-weight-bold"
+          v-if="puedeAjustarPlantilla"
+          @click="dialogoPlantilla = true"
+        >
+          <q-tooltip>Elegir qué dependencias firman este paz y salvo y sus responsables</q-tooltip>
+        </q-btn>
+
+        <!-- Botón Imprimir: solo con el trámite finalizado (antes no es un paz y salvo válido) -->
+        <q-btn
+          v-if="datosSolicitud.estado === 'Finalizado'"
           unelevated
           dense
-          :color="datosSolicitud.estado === 'Rechazado' ? 'grey-8' : 'positive'"
+          color="positive"
           icon="print"
-          :label="datosSolicitud.estado === 'Rechazado' ? 'Imprimir Borrador' : 'Imprimir'"
+          label="Imprimir"
           class="q-px-lg text-weight-bold shadow-1"
           @click="imprimir"
         >
           <q-tooltip>Imprimir o guardar como PDF oficial</q-tooltip>
         </q-btn>
-
-        <!-- Menú discreto de opciones del certificado -->
-        <q-btn flat round dense size="sm" icon="more_vert" color="grey-6">
-          <q-tooltip>Opciones de gestión</q-tooltip>
-          <q-menu>
-            <q-list style="min-width: 220px" dense>
-              <q-item clickable v-close-popup @click="completarTodasLasFirmas">
-                <q-item-section avatar>
-                  <q-icon name="verified" color="primary" size="xs" />
-                </q-item-section>
-                <q-item-section class="text-caption text-weight-medium">
-                  Validación masiva de dependencias
-                </q-item-section>
-              </q-item>
-              <q-separator />
-              <q-item clickable v-close-popup @click="limpiarTodasLasFirmas">
-                <q-item-section avatar>
-                  <q-icon name="restart_alt" color="grey-7" size="xs" />
-                </q-item-section>
-                <q-item-section class="text-caption text-grey-8">
-                  Restablecer firmas
-                </q-item-section>
-              </q-item>
-            </q-list>
-          </q-menu>
-        </q-btn>
       </div>
+    </div>
+
+    <!-- Devuelta por el supervisor: queda en manos del contratista hasta que la corrija y reenvíe -->
+    <div
+      v-if="datosSolicitud.estado === 'Borrador' && datosSolicitud.observacionRechazo"
+      class="no-print q-mb-md"
+    >
+      <q-banner rounded class="bg-orange-1 text-orange-10">
+        <template #avatar>
+          <q-icon name="undo" color="orange-10" size="28px" />
+        </template>
+        <div class="text-weight-bold">Devuelta al contratista para corrección</div>
+        <div class="text-body2 q-mt-xs">{{ datosSolicitud.observacionRechazo }}</div>
+        <div class="text-caption q-mt-xs">
+          Cuando el contratista la corrija y la reenvíe, volverá a revisión del supervisor.
+        </div>
+      </q-banner>
+    </div>
+
+    <!-- En revisión: el coordinador se la pidió a su apoyo o no está disponible -->
+    <div v-if="avisoAtencion" class="no-print q-mb-md">
+      <q-banner rounded class="bg-deep-orange-1 text-deep-orange-10">
+        <template #avatar>
+          <q-icon name="support_agent" color="deep-orange" size="28px" />
+        </template>
+        <div class="text-weight-bold">{{ avisoAtencion.titulo }}</div>
+        <div v-if="avisoAtencion.texto" class="text-body2 q-mt-xs">{{ avisoAtencion.texto }}</div>
+      </q-banner>
     </div>
 
     <!-- Banner informativo en pantalla si la solicitud fue rechazada -->
@@ -105,6 +124,11 @@
           Novedad / Observación reportada: {{ datosSolicitud.observacionRechazo }}
         </div>
       </q-banner>
+    </div>
+
+    <div class="aviso-deslizar no-print">
+      <q-icon name="swipe" size="16px" class="q-mr-xs" />
+      Deslice hacia los lados para ver el formato completo
     </div>
 
     <div class="documento-wrapper">
@@ -141,9 +165,12 @@
         <!-- Tabla de Clasificación de la Información (6 celdas exactas) -->
         <!-- Tabla de Clasificación de la Información (6 celdas exactas) -->
         <div
-          class="clasificacion-tabla cursor-pointer"
+          class="clasificacion-tabla"
+          :class="{ 'cursor-pointer': puedeEditarFormato }"
           @click="abrirModalEditarDatos"
-          title="Clic para cambiar clasificación de la información"
+          :title="
+            puedeEditarFormato ? 'Clic para cambiar clasificación de la información' : undefined
+          "
         >
           <div class="clasif-col">Pública</div>
           <div class="clasif-check">
@@ -163,9 +190,14 @@
 
         <!-- Datos del Contratista - Cuadrícula Oficial GCCON-F-088 -->
         <div
-          class="seccion-datos cursor-pointer"
+          class="seccion-datos"
+          :class="{ 'cursor-pointer': puedeEditarFormato }"
           @click="abrirModalEditarDatos"
-          title="Clic para editar o corregir datos del contratista, fechas o contrato"
+          :title="
+            puedeEditarFormato
+              ? 'Clic para editar o corregir datos del contratista, fechas o contrato'
+              : undefined
+          "
         >
           <!-- Fila 1: Nombres y Apellidos del Contratista | Identificación -->
           <div class="fila-contratista-1">
@@ -222,9 +254,10 @@
         <div class="titulo-causal">CAUSAL DE TERMINACIÓN DEL CONTRATO</div>
 
         <div
-          class="fila-causales cursor-pointer"
+          class="fila-causales"
+          :class="{ 'cursor-pointer': puedeEditarFormato }"
           @click="abrirModalEditarDatos"
-          title="Clic para seleccionar causal de terminación"
+          :title="puedeEditarFormato ? 'Clic para seleccionar causal de terminación' : undefined"
         >
           <div class="causal-item">
             <span class="causal-nombre">LIQUIDACIÓN POR MUTUO<br />ACUERDO</span>
@@ -278,15 +311,19 @@
             class="tr-row"
             :class="{ 'tr-no-aplica': fila.aplica === false }"
           >
-            <div class="td-dep" v-html="fila.dependencia"></div>
+            <div class="td-dep">
+              <template v-for="(linea, i) in lineasDe(fila.dependencia)" :key="i"
+                ><br v-if="i" />{{ linea }}</template
+              >
+            </div>
             <div class="td-marca" :class="{ 'td-marca-na': fila.aplica === false }">
-              {{ fila.aplica === false ? 'N/A' : (fila.marca || 'X') }}
+              {{ fila.aplica === false ? 'N/A' : fila.marca || 'X' }}
             </div>
             <div class="td-nombres" :class="{ 'td-nombres-na': fila.aplica === false }">
               <span v-if="fila.aplica === false" class="texto-na-detalle">
                 No Aplica — Trámite no requerido para este contrato
               </span>
-              <span v-else v-html="fila.nombres"></span>
+              <span v-else>{{ fila.nombres }}</span>
             </div>
             <div
               class="td-firma"
@@ -298,11 +335,13 @@
               :title="
                 fila.aplica === false
                   ? 'Esta dependencia no aplica para este contrato (N/A)'
-                  : firmasTabla[fila.id]
-                    ? 'Firma registrada de ' + fila.nombres
-                    : puedeFirmarFila(fila)
-                      ? 'Clic para estampar tu firma como responsable de esta dependencia'
-                      : 'Firma reservada exclusivamente para ' + fila.nombres
+                  : esFilaSupervision(fila)
+                    ? 'El Supervisor firma esta fila al aprobar la solicitud'
+                    : firmasTabla[fila.id]
+                      ? 'Firma registrada de ' + fila.nombres
+                      : puedeFirmarFila(fila)
+                        ? 'Clic para estampar su firma como responsable de esta dependencia'
+                        : 'Firma reservada exclusivamente para ' + fila.nombres
               "
             >
               <!-- Si la dependencia no aplica en este contrato -->
@@ -310,12 +349,49 @@
                 <span class="badge-na no-print">No Aplica</span>
                 <span class="badge-na-print only-print">— N/A —</span>
               </div>
-              <img
-                v-else-if="firmasTabla[fila.id]"
-                :src="firmasTabla[fila.id]"
-                :alt="'Firma ' + fila.nombres"
-                class="img-firma-tabla"
-              />
+              <!-- Fila 14: el Supervisor la cumple al aprobar la solicitud (no es un casillero de firma) -->
+              <div v-else-if="esFilaSupervision(fila)" class="sello-supervision">
+                <!-- Aprobada: solo la firma (y quién firmó si fue el apoyo de supervisión) -->
+                <template v-if="supervisionAprobada">
+                  <img
+                    v-if="firmaSupervisor"
+                    :src="firmaSupervisor"
+                    alt="Firma del Supervisor"
+                    class="img-firma-tabla"
+                  />
+                  <div v-if="firmanteApoyo" class="texto-firmante-apoyo">
+                    Firmó {{ firmanteApoyo }} (apoyo de supervisión)
+                  </div>
+                </template>
+                <div
+                  v-else-if="puedeFirmarSupervision"
+                  class="btn-firmar-fila no-print cursor-pointer"
+                  @click.stop="abrirFirmaSupervision(fila)"
+                >
+                  <span class="texto-firmar-fila">+ firmar y aprobar</span>
+                </div>
+                <span
+                  v-else-if="
+                    datosSolicitud.estado === 'Borrador' && datosSolicitud.observacionRechazo
+                  "
+                  class="texto-pendiente-fila"
+                  >Devuelta al contratista para corrección</span
+                >
+                <span v-else class="texto-pendiente-fila"
+                  >Pendiente de aprobación del Supervisor</span
+                >
+              </div>
+              <template v-else-if="firmasTabla[fila.id]">
+                <img
+                  :src="firmasTabla[fila.id]"
+                  :alt="'Firma ' + fila.nombres"
+                  class="img-firma-tabla"
+                />
+                <!-- Firmó el apoyo de supervisión en nombre del coordinador responsable -->
+                <div v-if="firmasEnNombreDe[fila.id]" class="texto-firmante-apoyo">
+                  {{ firmasEnNombreDe[fila.id] }}
+                </div>
+              </template>
               <div
                 v-else-if="puedeFirmarFila(fila)"
                 class="btn-firmar-fila no-print cursor-pointer"
@@ -358,17 +434,19 @@
             <div
               class="caja-firma-contratista"
               :class="{
-                'cursor-pointer': esContratista && datosSolicitud.estado !== 'Rechazado',
+                'cursor-pointer': contratistaPuedeFirmar,
                 'cursor-default': !esContratista,
-                'cursor-not-allowed': esContratista && datosSolicitud.estado === 'Rechazado',
+                'cursor-not-allowed': esContratista && !contratistaPuedeFirmar,
               }"
               @click="esContratista ? abrirModalFirma() : alHacerClicFirmaContratistaBloqueada()"
               :title="
                 datosSolicitud.estado === 'Rechazado'
                   ? 'Firma retenida: solicitud rechazada por novedades pendientes'
-                  : esContratista
-                    ? 'Clic para estampar, cambiar o ajustar la firma del contratista'
-                    : 'Firma reservada exclusivamente para el Contratista'
+                  : contratistaPuedeFirmar
+                    ? 'Clic para firmar y cerrar el paz y salvo'
+                    : esContratista
+                      ? 'Disponible cuando todas las dependencias hayan firmado'
+                      : 'Firma reservada exclusivamente para el Contratista'
               "
             >
               <div
@@ -376,8 +454,8 @@
                 class="contenedor-firma-img"
               >
                 <img :src="firmaGuardada" alt="Firma del Contratista" class="img-firma-estampada" />
-                <q-tooltip v-if="esContratista"
-                  >Clic para editar, agrandar o ajustar tu firma</q-tooltip
+                <q-tooltip v-if="contratistaPuedeFirmar"
+                  >Clic para editar, agrandar o ajustar su firma</q-tooltip
                 >
               </div>
               <div v-else class="contenedor-firma-placeholder no-print">
@@ -392,15 +470,18 @@
                   @click.stop="abrirModalFirma"
                 />
                 <q-btn
-                  v-else-if="esContratista"
+                  v-else-if="contratistaPuedeFirmar"
                   flat
                   dense
                   size="xs"
                   color="primary"
                   icon="draw"
-                  label="Clic para firmar (Contratista)"
+                  label="Clic para firmar y cerrar (Contratista)"
                   @click.stop="abrirModalFirma"
                 />
+                <span v-else-if="esContratista" class="text-caption text-grey-7 text-italic">
+                  Podrá firmar cuando todas las dependencias hayan firmado
+                </span>
                 <span v-else class="text-caption text-grey-6 text-italic">
                   Pendiente de firma del contratista
                 </span>
@@ -417,11 +498,17 @@
 
     <!-- Diálogo para Pegar o Subir Firma directamente desde el Certificado -->
     <q-dialog v-model="dialogoFirma" persistent @hide="filaParaFirmar = null">
-      <q-card style="min-width: 480px; max-width: 90vw">
-        <q-card-section class="bg-primary text-white row items-center justify-between">
+      <q-card style="width: 520px; max-width: 95vw">
+        <q-card-section class="bg-primary text-white row items-center justify-between no-wrap">
           <div class="text-h6">
             <q-icon name="edit_note" class="q-mr-sm" />
-            {{ firmandoFila ? `Firma: ${firmandoFila.nombres}` : 'Firma del Contratista' }}
+            {{
+              suplenciaFirmando
+                ? `Firma en nombre de ${suplenciaFirmando}`
+                : firmandoFila
+                  ? `Firma: ${nombreFirmante}`
+                  : 'Firma del Contratista'
+            }}
           </div>
           <q-btn icon="close" flat round dense v-close-popup />
         </q-card-section>
@@ -429,9 +516,11 @@
         <q-card-section class="q-pa-md">
           <div class="text-caption text-grey-8 q-mb-sm">
             {{
-              firmandoFila
-                ? `Estampando firma para ${firmandoFila.nombres}. Pegue con Ctrl + V, cárguela como imagen o dibújela con el lápiz.`
-                : 'Pegue su firma con Ctrl + V, cárguela como imagen o trácela en el recuadro. Se estampará directamente en este certificado.'
+              suplenciaFirmando
+                ? `Usted firma como apoyo de supervisión de ${suplenciaFirmando}, que no puede hacerlo. En el formato quedará la constancia. Pegue su firma con Ctrl + V, cárguela como imagen o dibújela con el lápiz.`
+                : firmandoFila
+                  ? `Firma de ${nombreFirmante}. Pegue con Ctrl + V, cárguela como imagen o dibújela con el lápiz.`
+                  : 'Pegue su firma con Ctrl + V, cárguela como imagen o trácela en el recuadro. Se estampará directamente en este certificado.'
             }}
           </div>
           <FirmaCanvas ref="canvasRef" />
@@ -440,17 +529,10 @@
         <q-card-actions align="right" class="q-pa-md">
           <q-btn flat label="Cancelar" color="grey-7" v-close-popup />
           <q-btn
-            v-if="firmandoFila && firmasTabla[firmandoFila.id]"
-            flat
-            color="negative"
-            icon="delete"
-            label="Quitar Firma"
-            @click="eliminarFirmaFila(firmandoFila)"
-          />
-          <q-btn
             color="positive"
             icon="verified"
             label="Estampar en Certificado"
+            :loading="guardandoFirma"
             @click="guardarFirmaCertificado"
           />
         </q-card-actions>
@@ -459,8 +541,10 @@
 
     <!-- Diálogo para Editar y Guardar los Datos del Certificado GCCON-F-088 -->
     <q-dialog v-model="dialogoEditarDatos" persistent>
-      <q-card style="min-width: 650px; max-width: 95vw; border-radius: 12px">
-        <q-card-section class="bg-primary text-white row items-center justify-between q-py-md">
+      <q-card style="width: 650px; max-width: 95vw; border-radius: 12px">
+        <q-card-section
+          class="bg-primary text-white row items-center justify-between no-wrap q-py-md"
+        >
           <div class="text-h6 text-weight-bold">
             <q-icon name="edit_document" class="q-mr-sm" />
             Editar Información del Certificado GCCON-F-088
@@ -505,6 +589,7 @@
             <div class="col-12 col-md-7">
               <q-input
                 v-model="formularioEdicion.contratista"
+                readonly
                 label="Nombres y Apellidos del Contratista *"
                 outlined
                 dense
@@ -558,6 +643,7 @@
             <div class="col-12 col-md-3">
               <q-input
                 v-model="formularioEdicion.fecha"
+                readonly
                 label="Fecha de Expedición *"
                 outlined
                 dense
@@ -589,6 +675,7 @@
             <div class="col-12 col-md-6">
               <q-input
                 v-model="formularioEdicion.numeroContrato"
+                readonly
                 label="Número de Contrato *"
                 placeholder="Ej. CNT-2026-001"
                 outlined
@@ -602,6 +689,7 @@
             <div class="col-12 col-md-6">
               <q-input
                 v-model="formularioEdicion.fechaContrato"
+                readonly
                 label="Fecha de Inicio / Firma de Contrato"
                 placeholder="Ej. 18/09/2026"
                 outlined
@@ -623,8 +711,7 @@
               outlined
               dense
               use-input
-              :disable="esContratista"
-              :readonly="esContratista"
+              readonly
               new-value-mode="add-unique"
               :hint="
                 esContratista
@@ -697,6 +784,12 @@
       </q-card>
     </q-dialog>
 
+    <!-- Ajustar plantilla (dependencias que firman) sin salir del certificado -->
+    <PlantillaContratoDialog
+      v-model="dialogoPlantilla"
+      :contrato="contratoParaPlantilla"
+      @guardado="alGuardarPlantilla"
+    />
   </q-page>
 </template>
 
@@ -709,7 +802,9 @@ import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
+import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import logoSena from '../images/logo-sena.png'
+import { fechaColombia, fechaISOColombia, fechaCalendario } from '../utils/fechas.js'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -719,13 +814,28 @@ const contratistasStore = useContratistasStore()
 const auth = useAuthStore()
 
 const esContratista = computed(() => auth.rolUsuario === 'CONTRATISTA')
+// La firma del contratista cierra el trámite: solo se habilita cuando todas las áreas firmaron
+const contratistaPuedeFirmar = computed(
+  () => esContratista.value && datosSolicitud.value.estado === 'Pendiente de Firma del Contratista',
+)
 const esResponsableArea = computed(() => auth.rolUsuario === 'RESPONSABLE_AREA')
 
 const firmaGuardada = ref(null)
+// Firma del supervisor (fila 14), estampada al aprobar la solicitud
+const firmaSupervisor = ref(null)
 const dialogoFirma = ref(false)
 const canvasRef = ref(null)
 const filaParaFirmar = ref(null)
 const firmandoFila = computed(() => filaParaFirmar.value)
+// Quien firma es siempre la persona con la sesión abierta (la fila puede tener varios responsables)
+const nombreFirmante = computed(() => auth.usuario?.nombre || filaParaFirmar.value?.nombres || '')
+// Nombre del coordinador si la casilla que se firma es suya (el usuario firma como su apoyo)
+const suplenciaFirmando = computed(() => {
+  const dep = filaParaFirmar.value?.dependencia_id
+  if (!dep) return ''
+  const s = casillasEnNombreDe.value.find((c) => c.area_id === String(dep))
+  return s?.en_nombre_de?.nombre_completo || ''
+})
 
 const firmasTabla = ref({})
 
@@ -752,6 +862,12 @@ const nombresOficialesDependencias = {
   14: 'Ing. Carlos Supervisor',
 }
 
+// El nombre de la dependencia trae saltos de línea como "<br>": se parte en líneas y cada una se
+// muestra como texto (antes se usaba v-html, que ejecutaría cualquier HTML guardado en estos datos).
+function lineasDe(texto) {
+  return String(texto ?? '').split(/<br\s*\/?>/i)
+}
+
 // Normaliza la respuesta del backend al formato que usa la tabla del certificado
 function normalizarFilasPlantilla(filas) {
   return (filas || []).map((fila) => {
@@ -763,7 +879,11 @@ function normalizarFilasPlantilla(filas) {
     }))
     let nombres = Array.isArray(fila.nombres)
       ? fila.nombres.filter(Boolean).join(' / ')
-      : fila.nombres || responsables.map((r) => r.nombre).filter(Boolean).join(' / ')
+      : fila.nombres ||
+        responsables
+          .map((r) => r.nombre)
+          .filter(Boolean)
+          .join(' / ')
 
     if (!nombres || String(nombres).trim() === '') {
       nombres = nombresOficialesDependencias[id] || ''
@@ -787,7 +907,11 @@ function normalizarFilasPlantilla(filas) {
 // Respaldo mínimo: las 14 filas oficiales (sin responsables) cuando la API no responde
 const filasRespaldo = [
   { id: 1, dependencia: 'GESTIÓN DE TIC', dependenciaSimple: 'Gestión de TIC' },
-  { id: 2, dependencia: 'ADMINISTRACIÓN DE DOCUMENTOS', dependenciaSimple: 'Administración de Documentos' },
+  {
+    id: 2,
+    dependencia: 'ADMINISTRACIÓN DE DOCUMENTOS',
+    dependenciaSimple: 'Administración de Documentos',
+  },
   {
     id: 3,
     dependencia:
@@ -797,8 +921,7 @@ const filasRespaldo = [
   { id: 4, dependencia: 'ALMACÉN E INVENTARIOS', dependenciaSimple: 'Almacén e Inventarios' },
   {
     id: 5,
-    dependencia:
-      'SERVICIOS GENERALES, ADQUISICIONES<br>(Administración de edificio; Contratación)',
+    dependencia: 'SERVICIOS GENERALES, ADQUISICIONES<br>(Administración de edificio; Contratación)',
     dependenciaSimple: 'Servicios Generales, Adquisiciones',
   },
   { id: 6, dependencia: 'CONTABILIDAD', dependenciaSimple: 'Contabilidad' },
@@ -861,13 +984,7 @@ async function cargarPlantillaDesdeBackend(contratoId) {
 }
 
 const opcionesFirmantesSupervisor = computed(() => {
-  const sups = [
-    datosSolicitud.value.responsable,
-    'Ing. Carlos Supervisor',
-    'Johon Fredy Sanabria Muñoz',
-    'Dra. Ana María Gómez',
-    'Ing. Fernando Ramírez',
-  ].filter(Boolean)
+  const sups = [datosSolicitud.value.responsable].filter(Boolean)
   return Array.from(new Set(sups))
 })
 
@@ -887,7 +1004,12 @@ function sincronizarSupervisorConFilas(forzar = false) {
 
   const f14 = filasDependencias.value.find((f) => f.id === 14)
   if (f14) {
-    if (forzar || !f14.nombres || f14.nombres === 'Johon Fredy Sanabria Muñoz' || f14.nombres === 'Ing. Carlos Supervisor') {
+    if (
+      forzar ||
+      !f14.nombres ||
+      f14.nombres === 'Johon Fredy Sanabria Muñoz' ||
+      f14.nombres === 'Ing. Carlos Supervisor'
+    ) {
       f14.nombres = supReal
     }
   }
@@ -937,6 +1059,17 @@ Para poder firmar, debe devolver o subsanar los requerimientos y solicitar la re
     })
     return
   }
+  if (!contratistaPuedeFirmar.value) {
+    $q.notify({
+      type: 'info',
+      icon: 'hourglass_top',
+      message:
+        datosSolicitud.value.estado === 'Finalizado'
+          ? 'Este paz y salvo ya está cerrado; la firma no se puede modificar.'
+          : 'Podrá firmar cuando todas las dependencias hayan firmado su casilla.',
+    })
+    return
+  }
   dialogoFirma.value = true
   if (firmaGuardada.value) {
     nextTick(() => {
@@ -955,8 +1088,106 @@ function normalizarTexto(txt) {
     .trim()
 }
 
+// Fila 14 (Supervisor de Contrato): se cumple con la aprobación del supervisor, no se firma aparte
+function esFilaSupervision(fila) {
+  return Number(fila?.id) === 14
+}
+
+// Estados a los que solo se llega después de que el supervisor aprobó la solicitud
+const supervisionAprobada = computed(() =>
+  ['Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Finalizado'].includes(
+    datosSolicitud.value.estado,
+  ),
+)
+
+// Supervisor asignado a este contrato (un Supervisor también puede ver contratos de otros
+// supervisores cuando responde por una dependencia del formato y tiene casilla en ellos)
+const supervisorIdContrato = ref('')
+const puedeSupervisarContrato = ref(false)
+const firmanteApoyo = ref('')
+const atencionApoyo = ref(null)
+// Casillas que el usuario puede firmar en nombre de un coordinador (como su apoyo) y leyendas
+const casillasEnNombreDe = ref([])
+const firmasEnNombreDe = ref({})
+const supervisorNoDisponible = ref(null)
+const comoApoyo = ref(false)
+const nombreSupervisor = ref('')
+const dmyIso = (iso) =>
+  String(iso || '')
+    .split('-')
+    .reverse()
+    .join('/')
+// Aviso de quién atiende la revisión cuando el coordinador no puede
+const avisoAtencion = computed(() => {
+  // Apoyo de supervisión con casillas por firmar en nombre de un coordinador que no puede hacerlo
+  if (casillasEnNombreDe.value.length && datosSolicitud.value.estado === 'Pendiente de Firmas') {
+    const nombres = [
+      ...new Set(
+        casillasEnNombreDe.value.map((c) => c.en_nombre_de?.nombre_completo).filter(Boolean),
+      ),
+    ]
+    return {
+      titulo: `Puede firmar en nombre de ${nombres.join(', ') || 'su coordinador'}`,
+      texto:
+        'Su coordinador no está disponible o le pidió atender esta solicitud. Las casillas que firme ' +
+        'quedarán con la constancia «apoyo de supervisión».',
+    }
+  }
+  // Solo para el contratista y para quien la supervisa (coordinador o su apoyo)
+  if (!esContratista.value && !puedeSupervisarContrato.value) return null
+  const coordinador = nombreSupervisor.value || 'El coordinador'
+  if (atencionApoyo.value) {
+    const apoyo = atencionApoyo.value.apoyo?.nombre_completo || 'su apoyo de supervisión'
+    return {
+      titulo: comoApoyo.value
+        ? `${coordinador} le pidió que atienda usted esta solicitud`
+        : esContratista.value
+          ? `La revisará ${apoyo}, apoyo de supervisión`
+          : `Se la pidió a ${apoyo}, su apoyo de supervisión`,
+      texto: esContratista.value ? '' : atencionApoyo.value.nota || '',
+    }
+  }
+  if (supervisorNoDisponible.value) {
+    const hasta = dmyIso(supervisorNoDisponible.value.hasta)
+    return {
+      titulo: comoApoyo.value
+        ? `${coordinador} no está disponible hasta el ${hasta}: le corresponde a usted`
+        : esContratista.value
+          ? `Su supervisor no está disponible hasta el ${hasta}`
+          : `No está disponible hasta el ${hasta}`,
+      texto: esContratista.value
+        ? 'Mientras tanto la revisa su apoyo de supervisión.'
+        : comoApoyo.value
+          ? ''
+          : 'Mientras tanto la atiende su apoyo de supervisión.',
+    }
+  }
+  return null
+})
+// El coordinador asignado o su apoyo de supervisión (que actúa en su nombre: revisa, ajusta la
+// plantilla, aprueba firmando la fila 14 o devuelve)
+const esSupervisorDelContrato = computed(
+  () =>
+    puedeSupervisarContrato.value ||
+    (auth.rolUsuario === 'SUPERVISOR' &&
+      !!supervisorIdContrato.value &&
+      supervisorIdContrato.value === String(auth.usuario?.id || auth.usuario?._id || '')),
+)
+
+// Fila 14: el Supervisor del contrato la firma al aprobar
+const puedeFirmarSupervision = computed(
+  () => esSupervisorDelContrato.value && datosSolicitud.value.estado === 'EnProceso',
+)
+
+function abrirFirmaSupervision(fila) {
+  if (!puedeFirmarSupervision.value) return
+  filaParaFirmar.value = fila
+  dialogoFirma.value = true
+}
+
 function puedeFirmarFila(fila) {
   if (!fila) return false
+  if (esFilaSupervision(fila)) return false
   if (datosSolicitud.value.estado === 'Rechazado') return false
   if (fila.aplica === false) return false
 
@@ -976,7 +1207,18 @@ function puedeFirmarFila(fila) {
     return false
   }
 
+  // Apoyo de supervisión: casilla de un coordinador que no puede firmar (no disponible o se la pidió)
+  if (
+    datosSolicitud.value.estado === 'Pendiente de Firmas' &&
+    fila.dependencia_id &&
+    !firmasTabla.value[fila.id] &&
+    casillasEnNombreDe.value.some((c) => c.area_id === String(fila.dependencia_id))
+  ) {
+    return true
+  }
+
   const idFila = Number(fila.id)
+
   const nombreUsuario = normalizarTexto(u.nombre || u.nombre_completo)
   const correoUsuario = normalizarTexto(u.correo || u.correo_institucional)
   const depUsuario = normalizarTexto(u.dependencia)
@@ -995,6 +1237,20 @@ function puedeFirmarFila(fila) {
 
   // Si la fila tiene responsables asignados (desde el backend), solo ellos pueden firmar
   const responsablesFila = Array.isArray(fila.responsables) ? fila.responsables : []
+  const esResponsableDeLaFila = responsablesFila.some((r) => {
+    const idResp = String(r.id || r._id || '')
+    const correoResp = normalizarTexto(r.correo || r.correo_institucional || '')
+    return (idUsuario && idResp === idUsuario) || (correoUsuario && correoResp === correoUsuario)
+  })
+  // Filas 1 a 13: firma el Responsable de Área, o el Supervisor que responde por esa dependencia
+  // (p. ej. Secretaría General o Coordinación Académica). Se compara la cuenta, no el nombre.
+  // Las casillas de las dependencias solo existen tras la aprobación del supervisor
+  if (idFila !== 14 && datosSolicitud.value.estado !== 'Pendiente de Firmas') return false
+  if (idFila !== 14 && !esResponsableArea.value) {
+    return rol === 'SUPERVISOR' && esResponsableDeLaFila
+  }
+  // Con responsables identificados por cuenta, solo ellos firman
+  if (responsablesFila.some((r) => r.id || r._id)) return esResponsableDeLaFila
   if (responsablesFila.length) {
     const coincideResp = responsablesFila.some((r) => {
       const idResp = String(r.id || r._id || '')
@@ -1219,12 +1475,7 @@ function puedeFirmarFila(fila) {
 
   // Coincidencia por dependencia configurada en el perfil
   if (depUsuario) {
-    if (
-      fila.id === 1 &&
-      (depUsuario.includes('tic') ||
-        depUsuario.includes('tecnol'))
-    )
-      return true
+    if (fila.id === 1 && (depUsuario.includes('tic') || depUsuario.includes('tecnol'))) return true
     if (fila.id === 2 && (depUsuario.includes('document') || depUsuario.includes('archivo')))
       return true
     if (fila.id === 3 && (depUsuario.includes('secretaria') || depUsuario.includes('carne')))
@@ -1273,24 +1524,6 @@ function puedeFirmarFila(fila) {
   return false
 }
 
-function eliminarFirmaFila(fila) {
-  if (!fila) return
-  const nuevasFirmas = { ...firmasTabla.value }
-  delete nuevasFirmas[fila.id]
-  firmasTabla.value = nuevasFirmas
-  const codigo = route.query.codigo || route.params.id
-  if (codigo) {
-    localStorage.setItem(`firmas_tabla_${codigo}`, JSON.stringify(firmasTabla.value))
-  }
-  dialogoFirma.value = false
-  filaParaFirmar.value = null
-  $q.notify({
-    type: 'info',
-    message: `Firma de la fila ${fila.id} (${fila.nombres || 'dependencia'}) eliminada.`,
-    icon: 'delete',
-  })
-}
-
 function alHacerClicFirmaFila(fila) {
   if (fila.aplica === false) {
     $q.notify({
@@ -1301,28 +1534,29 @@ function alHacerClicFirmaFila(fila) {
     return
   }
 
-  // Si la fila ya tiene firma estampada:
-  if (firmasTabla.value[fila.id]) {
-    const r = (auth.rolUsuario || '').toUpperCase()
-    if (puedeFirmarFila(fila) || r.includes('SUPER') || r.includes('COORD')) {
-      $q.dialog({
-        title: `Firma en Fila ${fila.id} (${fila.nombres || 'Dependencia'})`,
-        message: `Esta fila ya tiene una firma estampada. ¿Desea removerla para dejar la fila en estado Pendiente o volver a firmar?`,
-        cancel: {
-          label: 'Cancelar',
-          flat: true,
-          color: 'grey-7',
-        },
-        ok: {
-          label: 'Quitar Firma (Dejar Pendiente)',
-          color: 'negative',
-          unelevated: true,
-        },
-      }).onOk(() => {
-        eliminarFirmaFila(fila)
-      })
+  if (esFilaSupervision(fila)) {
+    if (puedeFirmarSupervision.value) {
+      abrirFirmaSupervision(fila)
       return
     }
+    $q.notify({
+      type: 'info',
+      icon: 'info',
+      message: supervisionAprobada.value
+        ? 'El Supervisor firmó esta fila al aprobar la solicitud.'
+        : 'El Supervisor firma esta fila cuando aprueba la solicitud.',
+    })
+    return
+  }
+
+  // Una firma ya registrada en el servidor no se puede quitar ni reemplazar
+  if (firmasTabla.value[fila.id]) {
+    $q.notify({
+      type: 'info',
+      message: `La dependencia ${fila.dependenciaSimple || fila.id} ya firmó. La firma está registrada en el sistema.`,
+      icon: 'verified',
+    })
+    return
   }
 
   abrirModalFirmaFila(fila)
@@ -1333,7 +1567,8 @@ function abrirModalFirmaFila(fila) {
     if (esContratista.value) {
       $q.notify({
         type: 'info',
-        message: 'Como contratista, su firma se realiza al final de la hoja en "Firma del Contratista". Las dependencias son firmadas por sus responsables.',
+        message:
+          'Como contratista, su firma se realiza al final de la hoja en "Firma del Contratista". Las dependencias son firmadas por sus responsables.',
         icon: 'info',
       })
       return
@@ -1342,7 +1577,8 @@ function abrirModalFirmaFila(fila) {
     if (r.includes('ADMIN')) {
       $q.notify({
         type: 'info',
-        message: 'El rol Administrador no firma en este formato. Las firmas son exclusivas del Supervisor, Responsables de Área y Contratista.',
+        message:
+          'El rol Administrador no firma en este formato. Las firmas son exclusivas del Supervisor, Responsables de Área y Contratista.',
         icon: 'info',
       })
       return
@@ -1384,20 +1620,18 @@ function abrirModalFirmaFila(fila) {
 }
 
 // Registra la firma de una casilla de dependencia en el backend (casillero exacto)
-async function registrarFirmaCasillero(fila, dataUrl, codigo) {
-  if (esContratista.value) return
-  if (!fila?.dependencia_id) return
+async function registrarFirmaCasillero(fila, dataUrl) {
+  if (esContratista.value) return false
+  if (!fila?.dependencia_id) {
+    $q.notify({
+      type: 'warning',
+      message: 'Esta fila no tiene una dependencia del sistema asociada.',
+    })
+    return false
+  }
 
-  const contratoId =
-    datosSolicitud.value._id ||
-    datosSolicitud.value.contratoId ||
-    store.solicitudes?.find(
-      (s) =>
-        s._id === codigo ||
-        s.numeroContrato === codigo ||
-        s.numeroSolicitud === codigo,
-    )?._id
-  if (!contratoId) return
+  const contratoId = contratoActualId.value
+  if (!contratoId) return false
 
   try {
     const firmaBase64 = dataUrl.replace(/^data:image\/\w+;base64,/, '')
@@ -1412,15 +1646,17 @@ async function registrarFirmaCasillero(fila, dataUrl, codigo) {
       message: `Firma registrada en ${fila.dependenciaSimple}.`,
       icon: 'verified',
     })
+    return true
   } catch (err) {
     $q.notify({
-      type: 'warning',
-      message: err.response?.data?.mensaje || 'La firma se guardó localmente, pero no fue posible registrarla en el sistema.',
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No fue posible registrar la firma en el sistema.',
     })
+    return false
   }
 }
 
-function guardarFirmaCertificado() {
+async function guardarFirmaCertificado() {
   if (!canvasRef.value) return
   const dataUrl = canvasRef.value.exportarBase64()
   if (!dataUrl) {
@@ -1431,61 +1667,63 @@ function guardarFirmaCertificado() {
     })
     return
   }
-  const codigo = route.query.codigo || route.params.id
-
-  if (filaParaFirmar.value) {
-    const fila = filaParaFirmar.value
-    firmasTabla.value = { ...firmasTabla.value, [fila.id]: dataUrl }
-    if (codigo) {
-      localStorage.setItem(`firmas_tabla_${codigo}`, JSON.stringify(firmasTabla.value))
-    }
-    const nombreFirmante = fila.nombres || 'la dependencia'
-    filaParaFirmar.value = null
-
-    // La firma de la casilla se registra en el backend indicando la dependencia exacta
-    registrarFirmaCasillero(fila, dataUrl, codigo)
-
-    $q.notify({
-      type: 'positive',
-      message: `Firma de ${nombreFirmante} estampada correctamente en el paz y salvo.`,
-      icon: 'verified',
-    })
-  } else {
-    firmaGuardada.value = dataUrl
-    if (codigo) {
-      localStorage.setItem(`firma_${codigo}`, dataUrl)
-    }
-    localStorage.setItem('ultima_firma', dataUrl)
-
-    // Persistir la firma del contratista en el servidor (RF-11 / T9): sobrevive a recargar
-    const contratoIdFirma =
-      store.obtenerPorCodigo?.(codigo)?._id ||
-      (route.params.id && /^[a-f0-9]{24}$/i.test(String(route.params.id)) ? route.params.id : null)
-    if (contratoIdFirma) {
-      api
-        .put(`/contratos/${contratoIdFirma}/firma-contratista`, { firma_contratista: dataUrl })
-        .catch((e) => console.warn('No se pudo guardar la firma en el servidor:', e.message))
-    }
-
-    if (datosSolicitud.value.estado !== 'Rechazado') {
-      datosSolicitud.value.estado = 'Firmado'
-      datosSolicitud.value.observacionRechazo = ''
-      datosSolicitud.value.novedades = []
-      datosSolicitud.value.bienesFaltantes = []
-      if (codigo) {
-        localStorage.removeItem(`novedad_${codigo}`)
-      }
-      if (typeof store.cambiarEstado === 'function') {
-        store.cambiarEstado(codigo, 'Firmado')
-      }
-    }
-    $q.notify({
-      type: 'positive',
-      message: 'Firma del contratista estampada con éxito en el paz y salvo.',
-      icon: 'verified',
-    })
+  const contratoId = contratoActualId.value
+  if (!contratoId) {
+    $q.notify({ type: 'negative', message: 'No hay una solicitud cargada para firmar.' })
+    return
   }
-  dialogoFirma.value = false
+
+  guardandoFirma.value = true
+  try {
+    if (filaParaFirmar.value && esFilaSupervision(filaParaFirmar.value)) {
+      // Fila 14: el Supervisor firma y con eso aprueba la solicitud (abre las firmas de las áreas)
+      const r = await store.evaluarSolicitud(contratoId, true, '', dataUrl)
+      filaParaFirmar.value = null
+      await recargarDesdeServidor()
+      $q.notify({
+        type: 'positive',
+        message:
+          r?.mensaje ||
+          'Solicitud aprobada con su firma. Se habilitaron las firmas de las dependencias.',
+        icon: 'verified',
+      })
+    } else if (filaParaFirmar.value) {
+      // Firma de un Responsable de Área en su casilla: solo se muestra si el servidor la registró
+      const fila = filaParaFirmar.value
+      const ok = await registrarFirmaCasillero(fila, dataUrl)
+      if (!ok) return
+      filaParaFirmar.value = null
+      // El servidor confirma la firma; se muestra en la casilla aunque el rol no vea la trazabilidad
+      firmasTabla.value = { ...firmasTabla.value, [fila.id]: dataUrl }
+      await recargarDesdeServidor()
+    } else {
+      // Firma del contratista (RF-11): se guarda en el servidor. Si todas las áreas ya
+      // firmaron, el backend cierra el trámite (Finalizado) y envía el PDF por correo.
+      const res = await api.put(`/contratos/${contratoId}/firma-contratista`, {
+        firma_contratista: dataUrl,
+      })
+      await recargarDesdeServidor()
+      store.cargarSolicitudes()
+      $q.notify({
+        type: 'positive',
+        message:
+          res.data?.contrato?.estado === 'Finalizado'
+            ? res.data?.correo_enviado === false
+              ? 'Paz y salvo cerrado y firma registrada. No se pudo enviar el PDF a su correo: descárguelo desde el sistema.'
+              : 'Paz y salvo cerrado: firma registrada y certificado PDF enviado a su correo.'
+            : 'Firma del contratista guardada en el sistema.',
+        icon: 'verified',
+      })
+    }
+    dialogoFirma.value = false
+  } catch (e) {
+    $q.notify({
+      type: 'negative',
+      message: e.response?.data?.mensaje || 'No se pudo guardar la firma en el servidor.',
+    })
+  } finally {
+    guardandoFirma.value = false
+  }
 }
 
 const listaCiudadesSantander = [
@@ -1548,12 +1786,13 @@ function filtrarCiudades(val, update) {
 }
 
 const datosSolicitud = ref({
+  _id: null,
   contratista: '',
   identificacion: '',
-  ciudad: 'San Gil',
-  fecha: new Date().toLocaleDateString('es-CO'),
-  regional: 'Santander',
-  direccion: 'Gestión Tecnológica (TIC)',
+  ciudad: '',
+  fecha: fechaColombia(new Date()),
+  regional: '',
+  direccion: '',
   contrato: '',
   numeroContrato: '',
   fechaContrato: '',
@@ -1561,7 +1800,7 @@ const datosSolicitud = ref({
   clasificacion: 'Publica',
   responsable: '',
   supervisor: '',
-  estado: 'En revisión',
+  estado: '',
   observacionRechazo: '',
   dependenciaRechazo: '',
   novedades: [],
@@ -1573,18 +1812,20 @@ const dialogoEditarDatos = ref(false)
 const formularioEdicion = ref({
   contratista: '',
   identificacion: '',
-  ciudad: 'San Gil',
+  ciudad: '',
   fecha: '',
-  regional: 'Santander',
+  regional: '',
   direccion: '',
   numeroContrato: '',
   fechaContrato: '',
   causalTerminacion: 'LIQUIDACION_MUTUO_ACUERDO',
   clasificacion: 'Publica',
-  responsable: 'Ing. Carlos Supervisor',
+  responsable: '',
 })
 
 function abrirModalEditarDatos() {
+  // Las zonas del formato son clicables, pero solo abren la edición a quien puede editar ahora
+  if (!puedeEditarFormato.value) return
   const ciudadActual = datosSolicitud.value.ciudad
   const regionalActual = datosSolicitud.value.regional
 
@@ -1610,134 +1851,50 @@ function abrirModalEditarDatos() {
   formularioEdicion.value = {
     contratista: datosSolicitud.value.contratista || '',
     identificacion: idenActual,
-    ciudad: !ciudadActual || ciudadActual === 'Ibagué' ? 'San Gil' : ciudadActual,
-    fecha: datosSolicitud.value.fecha || new Date().toISOString().slice(0, 10),
-    regional: !regionalActual || regionalActual === 'Tolima' ? 'Santander' : regionalActual,
+    ciudad: ciudadActual || 'San Gil',
+    fecha: datosSolicitud.value.fecha || fechaISOColombia(),
+    regional: regionalActual || 'Santander',
     direccion: datosSolicitud.value.direccion || '',
     numeroContrato: datosSolicitud.value.numeroContrato || datosSolicitud.value.contrato || '',
     fechaContrato: datosSolicitud.value.fechaContrato || '',
     causalTerminacion: datosSolicitud.value.causalTerminacion || 'LIQUIDACION_MUTUO_ACUERDO',
     clasificacion: datosSolicitud.value.clasificacion || 'Publica',
-    responsable: datosSolicitud.value.responsable || 'Ing. Carlos Supervisor',
+    responsable: datosSolicitud.value.responsable || '',
   }
   ciudadesFiltradas.value = [...listaCiudadesSantander]
   dialogoEditarDatos.value = true
 }
 
-function guardarDatosFormato() {
-  const idenLimpia = (formularioEdicion.value.identificacion || '').trim()
-
-  datosSolicitud.value = {
-    ...datosSolicitud.value,
-    ...formularioEdicion.value,
-    identificacion: idenLimpia,
-    contrato: formularioEdicion.value.numeroContrato
-      ? `${formularioEdicion.value.numeroContrato} — ${formularioEdicion.value.fechaContrato || datosSolicitud.value.fecha}`
-      : datosSolicitud.value.contrato,
+async function guardarDatosFormato() {
+  const contratoId = contratoActualId.value
+  if (!contratoId) {
+    $q.notify({ type: 'negative', message: 'No hay una solicitud cargada para guardar.' })
+    return
   }
-
-  const codigo = route.query.codigo || route.params.id || datosSolicitud.value.contratista
-
-  // 1. Guardar en localStorage para este usuario / contrato
-  localStorage.setItem(`certificado_datos_${codigo}`, JSON.stringify(datosSolicitud.value))
-  if (idenLimpia) {
-    localStorage.setItem(`certificado_identificacion_${codigo}`, idenLimpia)
+  const f = formularioEdicion.value
+  try {
+    await api.put(`/contratos/${contratoId}/formato`, {
+      causal_terminacion: f.causalTerminacion,
+      clasificacion: f.clasificacion,
+      ciudad: (f.ciudad || '').trim() || null,
+      regional: (f.regional || '').trim() || null,
+      identificacion_contratista: (f.identificacion || '').trim() || null,
+      direccion_oficina: (f.direccion || '').trim() || null,
+    })
+    await recargarDesdeServidor()
+    store.cargarSolicitudes()
+    dialogoEditarDatos.value = false
+    $q.notify({
+      type: 'positive',
+      message: 'Datos del formato guardados en el sistema.',
+      icon: 'save',
+    })
+  } catch (e) {
+    $q.notify({
+      type: 'negative',
+      message: e.response?.data?.mensaje || 'No se pudieron guardar los datos del formato.',
+    })
   }
-  if (datosSolicitud.value.contratista) {
-    localStorage.setItem(
-      `certificado_datos_${datosSolicitud.value.contratista.toLowerCase().trim()}`,
-      JSON.stringify(datosSolicitud.value),
-    )
-    if (idenLimpia) {
-      localStorage.setItem(
-        `certificado_identificacion_${datosSolicitud.value.contratista.toLowerCase().trim()}`,
-        idenLimpia,
-      )
-    }
-  }
-  if (idenLimpia) {
-    localStorage.setItem(`certificado_datos_${idenLimpia}`, JSON.stringify(datosSolicitud.value))
-    localStorage.setItem(`certificado_identificacion_${idenLimpia}`, idenLimpia)
-  }
-  if (datosSolicitud.value.numeroContrato) {
-    localStorage.setItem(
-      `certificado_datos_${datosSolicitud.value.numeroContrato.toLowerCase().trim()}`,
-      JSON.stringify(datosSolicitud.value),
-    )
-  }
-
-  // 2. Sincronizar con el store de solicitudes y persistir en el servidor (RF-15/RF-16)
-  let contratoId = null
-  if (Array.isArray(store.solicitudes)) {
-    const item = store.solicitudes.find(
-      (s) =>
-        s._id === codigo ||
-        s.id === codigo ||
-        s.numeroSolicitud === codigo ||
-        s.numeroContrato === codigo ||
-        s.contrato === codigo ||
-        (s.contratista &&
-          s.contratista.toLowerCase().trim() ===
-            datosSolicitud.value.contratista.toLowerCase().trim()),
-    )
-    if (item) {
-      contratoId = item._id
-      item.contratista = datosSolicitud.value.contratista
-      item.nombreContratista = datosSolicitud.value.contratista
-      item.identificacion = datosSolicitud.value.identificacion
-      item.documentoContratista = datosSolicitud.value.identificacion
-      item.ciudad = datosSolicitud.value.ciudad
-      item.fecha = datosSolicitud.value.fecha
-      item.regional = datosSolicitud.value.regional
-      item.direccion = datosSolicitud.value.direccion
-      if (!item.dependencia) {
-        item.dependencia = datosSolicitud.value.direccion
-      }
-      item.numeroContrato = datosSolicitud.value.numeroContrato
-      item.fechaContrato = datosSolicitud.value.fechaContrato
-      item.causalTerminacion = datosSolicitud.value.causalTerminacion
-      item.clasificacion = datosSolicitud.value.clasificacion
-
-      if (typeof store.actualizarSolicitud === 'function') {
-        store.actualizarSolicitud(item._id || item.numeroContrato || codigo, {
-          contratista: item.contratista,
-          identificacion: item.identificacion,
-          documento_contratista: item.identificacion,
-          ciudad: item.ciudad,
-          regional: item.regional,
-          direccion: item.direccion,
-          numeroContrato: item.numeroContrato,
-          numero_contrato: item.numeroContrato,
-          fechaContrato: item.fechaContrato,
-          causalTerminacion: item.causalTerminacion,
-          clasificacion: item.clasificacion,
-        }).catch((e) => console.warn('Error al sincronizar datos desde certificado con backend:', e))
-      }
-    }
-  }
-
-  if (!contratoId && route.params.id && /^[a-f0-9]{24}$/i.test(String(route.params.id))) {
-    contratoId = route.params.id
-  }
-  if (contratoId) {
-    api.put(`/contratos/${contratoId}/formato`, {
-      causal_terminacion: datosSolicitud.value.causalTerminacion,
-      clasificacion: datosSolicitud.value.clasificacion,
-      ciudad: datosSolicitud.value.ciudad,
-      regional: datosSolicitud.value.regional,
-      identificacion_contratista: datosSolicitud.value.identificacion,
-      direccion_oficina: datosSolicitud.value.direccion,
-      valor_obligaciones_pendientes: datosSolicitud.value.valorObligacionesPendientes || '',
-    }).catch((e) => console.warn('No se pudo guardar el formato en el servidor:', e.message))
-  }
-
-  sincronizarSupervisorConFilas()
-  dialogoEditarDatos.value = false
-  $q.notify({
-    type: 'positive',
-    message: 'Información del formato guardada exitosamente para este usuario.',
-    icon: 'save',
-  })
 }
 
 const listaNovedadesCertificado = computed(() => {
@@ -1786,446 +1943,232 @@ const listaNovedadesCertificado = computed(() => {
   return []
 })
 
+// ---------------------------------------------------------------------------
+// Carga del certificado: TODO viene del servidor (contrato, datos del formato,
+// firma del contratista, firmas de las áreas y plantilla). No se usa localStorage.
+// ---------------------------------------------------------------------------
+const contratoActualId = ref(null)
+const guardandoFirma = ref(false)
+
+// Trámite lineal (backend/src/utils/flujo.js): el contratista corrige los datos del formato
+// mientras la solicitud está en sus manos (Borrador o Rechazado); la supervisión y el
+// administrador, igual que la plantilla, solo en Borrador (enviada a revisión queda fija).
+const puedeEditarFormato = computed(() => {
+  if (!contratoActualId.value) return false
+  const estado = datosSolicitud.value.estado || 'Borrador'
+  if (auth.rolUsuario === 'CONTRATISTA') return ['Borrador', 'Rechazado'].includes(estado)
+  if (auth.rolUsuario === 'ADMINISTRADOR' || esSupervisorDelContrato.value) {
+    return estado === 'Borrador'
+  }
+  return false
+})
+
+// Ajustar plantilla: mismas reglas que el servidor (Supervisor del contrato o Administrador, solo en Borrador)
+const dialogoPlantilla = ref(false)
+const puedeAjustarPlantilla = computed(() => {
+  if (!contratoActualId.value) return false
+  const estado = datosSolicitud.value.estado || 'Borrador'
+  const autorizado = auth.rolUsuario === 'ADMINISTRADOR' || esSupervisorDelContrato.value
+  // Igual que el servidor: la plantilla solo se cambia en Borrador (enviada a revisión queda fija)
+  return autorizado && estado === 'Borrador'
+})
+const contratoParaPlantilla = computed(() => ({
+  _id: contratoActualId.value,
+  numero_contrato: datosSolicitud.value.numeroContrato,
+  nombre_contratista: datosSolicitud.value.contratista,
+}))
+
+async function alGuardarPlantilla() {
+  const id = contratoActualId.value
+  if (!id) return
+  try {
+    const trazabilidad = await cargarDesdeServidor(id)
+    await cargarPlantillaDesdeBackend(id)
+    sincronizarSupervisorConFilas()
+    aplicarFirmasDeAreas(trazabilidad)
+    store.cargarSolicitudes()
+  } catch (e) {
+    console.warn('No se pudo recargar el certificado tras ajustar la plantilla:', e.message)
+  }
+}
+
+// Solo para fechas de calendario (fecha_inicio, fecha_fin), guardadas a medianoche UTC.
+// Los instantes (updatedAt, createdAt) usan fechaColombia.
+function formatearFecha(valor) {
+  return fechaCalendario(valor)
+}
+
+// El parámetro de la ruta puede ser el _id, el número de contrato o el número de solicitud
+function resolverContratoId(codigo) {
+  if (!codigo) return null
+  const item = store.obtenerPorCodigo?.(codigo)
+  if (item?._id) return String(item._id)
+  return /^[a-f0-9]{24}$/i.test(String(codigo)) ? String(codigo) : null
+}
+
+function aDataUrl(base64) {
+  if (!base64) return null
+  return String(base64).startsWith('data:') ? base64 : `data:image/png;base64,${base64}`
+}
+
+async function cargarDesdeServidor(id) {
+  const { data } = await api.get(`/contratos/${id}`)
+  const c = data?.contrato || {}
+  supervisorIdContrato.value = String(c.supervisor?._id || c.supervisor || '')
+  // El servidor indica si este usuario actúa como supervisor (coordinador asignado o su apoyo)
+  puedeSupervisarContrato.value = c.puede_supervisar === true
+  // El coordinador se la pidió a su apoyo, o no está disponible (aviso arriba del formato)
+  atencionApoyo.value = ['EnProceso', 'Pendiente de Firmas'].includes(c.estado)
+    ? c.atencion_apoyo || null
+    : null
+  casillasEnNombreDe.value = Array.isArray(c.casillas_en_nombre_de) ? c.casillas_en_nombre_de : []
+  supervisorNoDisponible.value =
+    c.estado === 'EnProceso' ? c.supervisor_no_disponible || null : null
+  comoApoyo.value = c.como_apoyo_supervision === true
+  nombreSupervisor.value = c.supervisor?.nombre_completo || ''
+  // Si la fila 14 la firmó el apoyo de supervisión en nombre del coordinador
+  const firmanteId = String(c.firmante_supervisor?._id || c.firmante_supervisor || '')
+  firmanteApoyo.value =
+    firmanteId && firmanteId !== supervisorIdContrato.value
+      ? c.firmante_supervisor?.nombre_completo || ''
+      : ''
+  const trazabilidad = Array.isArray(data?.trazabilidad) ? data.trazabilidad : []
+  const rechazos = trazabilidad.filter((t) => t.estado === 'Rechazado' && t.observacion_rechazo)
+  const ultimoRechazo = rechazos[rechazos.length - 1]
+  const estado = c.estado || 'Borrador'
+
+  datosSolicitud.value = {
+    ...datosSolicitud.value,
+    _id: c._id,
+    contratoId: c._id,
+    contratista: c.nombre_contratista || c.usuario?.nombre_completo || '',
+    identificacion: c.identificacion_contratista || '',
+    ciudad: c.ciudad || 'San Gil',
+    // Instante de la última actualización: se muestra en hora de Colombia
+    fecha: fechaColombia(c.updatedAt) || fechaColombia(new Date()),
+    regional: c.regional || 'Santander',
+    direccion: c.direccion_oficina || c.dependencia?.nombre_dependencia || '',
+    numeroContrato: c.numero_contrato || '',
+    fechaContrato: formatearFecha(c.fecha_inicio),
+    contrato: c.numero_contrato
+      ? `${c.numero_contrato}${c.fecha_inicio ? ` — ${formatearFecha(c.fecha_inicio)}` : ''}`
+      : '',
+    causalTerminacion: c.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO',
+    clasificacion: c.clasificacion || 'Publica',
+    valorObligacionesPendientes: c.valor_obligaciones_pendientes || '',
+    responsable: c.supervisor?.nombre_completo || '',
+    supervisor: c.supervisor?.nombre_completo || '',
+    estado,
+    // Las observaciones solo se muestran mientras aplican (RF-13): rechazo de un área,
+    // o devolución del supervisor mientras la solicitud sigue en Borrador.
+    observacionRechazo:
+      estado === 'Rechazado'
+        ? ultimoRechazo?.observacion_rechazo || c.observaciones_supervisor || ''
+        : estado === 'Borrador'
+          ? c.observaciones_supervisor || ''
+          : '',
+    dependenciaRechazo: estado === 'Rechazado' ? ultimoRechazo?.area || '' : '',
+    novedades: [],
+    bienesFaltantes: [],
+    bienes: Array.isArray(data?.bienes) ? data.bienes : [],
+    firmas: trazabilidad,
+  }
+  firmaGuardada.value = aDataUrl(c.firma_contratista)
+  firmaSupervisor.value = aDataUrl(c.firma_supervisor)
+  return trazabilidad
+}
+
+// Ubica la firma de cada área (guardada en el servidor) en su fila del formato.
+// Si el rol no recibe la trazabilidad (Responsable de Área) se conserva lo ya mostrado.
+function aplicarFirmasDeAreas(trazabilidad) {
+  if (!trazabilidad || trazabilidad.length === 0) return
+  const porDependencia = new Map(
+    trazabilidad
+      .filter((t) => t.estado === 'Aprobado' && t.firma_imagen)
+      .map((t) => [String(t.area_id?._id || t.area_id), aDataUrl(t.firma_imagen)]),
+  )
+  // Respaldo por nombre de dependencia (si la fila no trae dependencia_id)
+  const porNombre = new Map(
+    trazabilidad
+      .filter(
+        (t) =>
+          t.estado === 'Aprobado' && t.firma_imagen && (t.area || t.area_id?.nombre_dependencia),
+      )
+      .map((t) => [
+        normalizarTexto(t.area || t.area_id?.nombre_dependencia),
+        aDataUrl(t.firma_imagen),
+      ]),
+  )
+  const tabla = {}
+  filasDependencias.value.forEach((fila) => {
+    let img = fila.dependencia_id ? porDependencia.get(String(fila.dependencia_id)) : null
+    if (!img && fila.dependencia_nombre)
+      img = porNombre.get(normalizarTexto(fila.dependencia_nombre))
+    if (img) tabla[fila.id] = img
+  })
+  firmasTabla.value = tabla
+
+  // Constancia de las casillas que firmó el apoyo de supervisión en nombre de un coordinador
+  const enNombre = new Map(
+    trazabilidad
+      .filter((t) => t.estado === 'Aprobado' && t.nombre_en_nombre_de)
+      .map((t) => [
+        String(t.area_id?._id || t.area_id),
+        `Firmó ${t.nombre_firmante || t.usuario_id?.nombre_completo || 'su apoyo'} (apoyo de supervisión de ${t.nombre_en_nombre_de})`,
+      ]),
+  )
+  const leyendas = {}
+  filasDependencias.value.forEach((fila) => {
+    const texto = fila.dependencia_id ? enNombre.get(String(fila.dependencia_id)) : null
+    if (texto) leyendas[fila.id] = texto
+  })
+  firmasEnNombreDe.value = leyendas
+}
+
+async function recargarDesdeServidor() {
+  const id = contratoActualId.value
+  if (!id) return
+  const trazabilidad = await cargarDesdeServidor(id)
+  aplicarFirmasDeAreas(trazabilidad)
+}
+
 onMounted(async () => {
-  if (typeof store.cargarSolicitudes === 'function') {
-    try {
-      await store.cargarSolicitudes()
-    } catch (e) {
-      console.warn('Error al cargar solicitudes en certificado:', e)
-    }
-  }
-  if (contratistasStore.contratistas?.length === 0 && contratistasStore.cargarContratistas) {
-    try {
-      await contratistasStore.cargarContratistas()
-    } catch (e) {
-      console.warn('Error al cargar contratistas en certificado:', e)
-    }
+  try {
+    await store.cargarSolicitudes()
+  } catch (e) {
+    console.warn('Error al cargar solicitudes en certificado:', e)
   }
 
-  const codigo =
-    route.query.codigo ||
-    route.params.id ||
-    (auth.rolUsuario === 'CONTRATISTA' ? (auth.usuario?.numeroContrato || auth.usuario?.nombre) : '') ||
-    ''
-  if (codigo) {
-    const ft =
-      localStorage.getItem(`firmas_tabla_${codigo}`) ||
-      localStorage.getItem(`firmas_tabla_${String(codigo).toLowerCase().trim()}`)
-    if (ft) {
-      try {
-        firmasTabla.value = JSON.parse(ft)
-      } catch (e) {
-        console.warn('Error al parsear firmas tabla:', e)
-      }
+  const codigo = route.query.codigo || route.params.id || ''
+  let id = resolverContratoId(codigo)
+  // Sin código, el contratista ve su solicitud más reciente
+  if (!id && !codigo && esContratista.value && store.solicitudes.length) {
+    id = String(store.solicitudes[0]._id)
+  }
+  contratoActualId.value = id
+
+  let trazabilidad = []
+  if (id) {
+    try {
+      trazabilidad = await cargarDesdeServidor(id)
+    } catch (e) {
+      $q.notify({
+        type: 'negative',
+        message: e.response?.data?.mensaje || 'No se pudo cargar la solicitud desde el servidor.',
+      })
     }
+  } else if (codigo) {
+    $q.notify({ type: 'warning', message: 'No se encontró la solicitud indicada.' })
+  }
 
-    let f =
-      localStorage.getItem(`firma_${codigo}`) ||
-      localStorage.getItem(`firma_${String(codigo).toLowerCase().trim()}`)
-    if (!f && esContratista.value) {
-      f = localStorage.getItem('ultima_firma')
-    }
+  await cargarPlantillaDesdeBackend(id)
+  sincronizarSupervisorConFilas()
+  aplicarFirmasDeAreas(trazabilidad)
 
-    // Si la firma en firmaGuardada es idéntica a alguna firma de área en la tabla,
-    // significa que proviene del visto bueno de un responsable de área y NO del contratista.
-    const esFirmaDeArea =
-      f &&
-      Object.values(firmasTabla.value || {}).some(
-        (firmaArea) => firmaArea && firmaArea === f,
-      )
-    if (esFirmaDeArea && !esContratista.value) {
-      f = null
-      localStorage.removeItem(`firma_${codigo}`)
-      localStorage.removeItem(`firma_${String(codigo).toLowerCase().trim()}`)
-    }
-    if (f) firmaGuardada.value = f
-
-    // 1. Verificar si hay datos guardados previamente para este código o contratista
-    const claveStorage = `certificado_datos_${String(codigo).toLowerCase().trim()}`
-    const datosGuardados =
-      localStorage.getItem(`certificado_datos_${codigo}`) || localStorage.getItem(claveStorage)
-    if (datosGuardados) {
-      try {
-        const parsed = JSON.parse(datosGuardados)
-        datosSolicitud.value = {
-          ...datosSolicitud.value,
-          ...parsed,
-        }
-      } catch (e) {
-        console.warn('Error al parsear datos guardados del certificado:', e)
-      }
-    }
-
-    let encontrada = null
-    if (typeof store.obtenerPorCodigo === 'function') {
-      encontrada = store.obtenerPorCodigo(codigo)
-    }
-    if (!encontrada && Array.isArray(store.solicitudes)) {
-      const codMin = String(codigo).trim().toLowerCase()
-      encontrada = store.solicitudes.find(
-        (s) =>
-          String(s.numeroSolicitud || '').trim().toLowerCase() === codMin ||
-          String(s.solicitud || '').trim().toLowerCase() === codMin ||
-          String(s.codigo || '').trim().toLowerCase() === codMin ||
-          String(s.numeroContrato || '').trim().toLowerCase() === codMin ||
-          String(s.contrato || '').trim().toLowerCase() === codMin ||
-          String(s.id || '').trim().toLowerCase() === codMin ||
-          String(s._id || '').trim().toLowerCase() === codMin ||
-          String(s.contratista || '').trim().toLowerCase() === codMin ||
-          String(s.nombreContratista || '').trim().toLowerCase() === codMin ||
-          String(s.identificacion || '').trim() === String(codigo).trim() ||
-          String(s.documentoContratista || '').trim() === String(codigo).trim(),
-      )
-    }
-
-    if (encontrada) {
-      const numContrato = encontrada.numeroContrato || encontrada.contrato || codigo
-      let fchContrato = encontrada.fechaContrato || ''
-      if (!fchContrato && /^\d{2}[/-]\d{2}[/-]\d{2,4}$/.test(String(numContrato).trim())) {
-        fchContrato = numContrato
-      }
-
-      const nomContratista =
-        datosSolicitud.value.contratista ||
-        encontrada.contratista ||
-        encontrada.nombreContratista ||
-        (auth.rolUsuario === 'CONTRATISTA' ? auth.usuario?.nombre : '') ||
-        'Contratista'
-
-      // Resolver identificación
-      let docResuelto = ''
-      if (encontrada.identificacion && encontrada.identificacion !== '—') {
-        docResuelto = String(encontrada.identificacion).trim()
-      } else if (encontrada.documentoContratista && encontrada.documentoContratista !== '—') {
-        docResuelto = String(encontrada.documentoContratista).trim()
-      } else if (encontrada.documento && encontrada.documento !== '—') {
-        docResuelto = String(encontrada.documento).trim()
-      }
-
-      if (!docResuelto) {
-        const idenStorage =
-          localStorage.getItem(`certificado_identificacion_${codigo}`) ||
-          localStorage.getItem(`certificado_identificacion_${String(codigo).toLowerCase().trim()}`) ||
-          (numContrato ? localStorage.getItem(`certificado_identificacion_${numContrato}`) : null) ||
-          (numContrato ? localStorage.getItem(`certificado_identificacion_${String(numContrato).toLowerCase().trim()}`) : null) ||
-          (nomContratista
-            ? localStorage.getItem(
-                `certificado_identificacion_${nomContratista.toLowerCase().trim()}`,
-              )
-            : null)
-        if (idenStorage && idenStorage !== '—') {
-          docResuelto = idenStorage.trim()
-        }
-      }
-
-      if (!docResuelto && datosSolicitud.value.identificacion && datosSolicitud.value.identificacion !== '—') {
-        docResuelto = String(datosSolicitud.value.identificacion).trim()
-      }
-
-      if (!docResuelto && nomContratista) {
-        const conMatch = contratistasStore.contratistas?.find(
-          (c) => (c.nombre || '').trim().toLowerCase() === nomContratista.trim().toLowerCase(),
-        )
-        if (conMatch?.documento && conMatch.documento !== '—') {
-          docResuelto = String(conMatch.documento).trim()
-        }
-      }
-
-      if (!docResuelto && auth.usuario) {
-        if (
-          auth.rolUsuario === 'CONTRATISTA' ||
-          (auth.usuario?.nombre || '').trim().toLowerCase() === nomContratista.trim().toLowerCase()
-        ) {
-          const docAuth = auth.usuario.documento || auth.usuario.identificacion
-          if (docAuth && docAuth !== '—') {
-            docResuelto = String(docAuth).trim()
-          }
-        }
-      }
-
-      datosSolicitud.value = {
-        contratista: nomContratista,
-        identificacion: docResuelto,
-        ciudad:
-          !datosSolicitud.value.ciudad || datosSolicitud.value.ciudad === 'Ibagué'
-            ? encontrada.ciudad && encontrada.ciudad !== 'Ibagué'
-              ? encontrada.ciudad
-              : 'San Gil'
-            : datosSolicitud.value.ciudad,
-        fecha:
-          datosSolicitud.value.fecha || encontrada.fecha || new Date().toLocaleDateString('es-CO'),
-        regional:
-          !datosSolicitud.value.regional || datosSolicitud.value.regional === 'Tolima'
-            ? encontrada.regional && encontrada.regional !== 'Tolima'
-              ? encontrada.regional
-              : 'Santander'
-            : datosSolicitud.value.regional,
-        direccion: (
-          datosSolicitud.value.direccion ||
-          encontrada.direccion ||
-          encontrada.dependencia ||
-          'Gestión Tecnológica (TIC)'
-        ).replace(/\s*\/\s*Contratista/i, ''),
-        numeroContrato:
-          datosSolicitud.value.numeroContrato ||
-          (numContrato && !numContrato.includes('/') ? numContrato : 'CNT-2026-001'),
-        fechaContrato: datosSolicitud.value.fechaContrato || fchContrato || '18/09/2026',
-        contrato: numContrato,
-        causalTerminacion:
-          datosSolicitud.value.causalTerminacion ||
-          encontrada.causalTerminacion ||
-          'LIQUIDACION_MUTUO_ACUERDO',
-        clasificacion: datosSolicitud.value.clasificacion || encontrada.clasificacion || 'Publica',
-        responsable: encontrada.responsable || encontrada.supervisor || 'Ing. Carlos Supervisor',
-        estado: encontrada.estado || 'En revisión',
-        observacionRechazo:
-          encontrada.observacionRechazo || encontrada.observaciones_supervisor || '',
-        dependenciaRechazo: encontrada.dependenciaRechazo || '',
-        novedades: encontrada.novedades || [],
-        bienesFaltantes: encontrada.bienesFaltantes || [],
-        firmas: encontrada.firmas || [],
-      }
-
-      // Cargar la firma del contratista guardada en el servidor (RF-11 / T9)
-      if (encontrada._id && !firmaGuardada.value) {
-        try {
-          const det = await api.get(`/contratos/${encontrada._id}`)
-          const firmaServer = det.data?.contrato?.firma_contratista
-          if (firmaServer) {
-            firmaGuardada.value = `data:image/png;base64,${firmaServer}`
-          }
-        } catch (e) {
-          console.warn('No se pudo cargar la firma del servidor:', e.message)
-        }
-      }
-
-      if (numContrato) {
-        const ftContrato =
-          localStorage.getItem(`firmas_tabla_${numContrato}`) ||
-          localStorage.getItem(`firmas_tabla_${String(numContrato).toLowerCase().trim()}`)
-        if (ftContrato) {
-          try {
-            const parsedFc = JSON.parse(ftContrato)
-            firmasTabla.value = { ...parsedFc, ...firmasTabla.value }
-          } catch (e) {
-            console.warn('Error al parsear firmas tabla por contrato:', e)
-          }
-        }
-        if (firmaGuardada.value && !esContratista.value) {
-          const esFirmaDeArea = Object.values(firmasTabla.value || {}).some(
-            (firmaArea) => firmaArea && firmaArea === firmaGuardada.value,
-          )
-          if (esFirmaDeArea) {
-            firmaGuardada.value = null
-            localStorage.removeItem(`firma_${codigo}`)
-            localStorage.removeItem(`firma_${String(codigo).toLowerCase().trim()}`)
-            localStorage.removeItem(`firma_${numContrato}`)
-            localStorage.removeItem(`firma_${String(numContrato).toLowerCase().trim()}`)
-          }
-        }
-      }
-    } else {
-      try {
-        const resp = await api.get('/contratos')
-        const lista = Array.isArray(resp.data) ? resp.data : resp.data?.contratos || []
-        const c = lista.find(
-          (item) =>
-            item._id === codigo ||
-            item.numero_contrato === codigo ||
-            item.id === codigo ||
-            item.numero === codigo ||
-            (item.numero_contrato && String(item.numero_contrato).toLowerCase().trim() === String(codigo).toLowerCase().trim()) ||
-            (item.nombre_contratista && String(item.nombre_contratista).toLowerCase().trim() === String(codigo).toLowerCase().trim()),
-        )
-        if (c) {
-          const nomApi =
-            c.nombre_contratista ||
-            c.contratista ||
-            datosSolicitud.value.contratista ||
-            (auth.rolUsuario === 'CONTRATISTA' ? auth.usuario?.nombre : '') ||
-            'Contratista'
-
-          let docApi =
-            c.documento_contratista ||
-            c.identificacion ||
-            c.documento ||
-            c.usuario?.documento ||
-            localStorage.getItem(`certificado_identificacion_${codigo}`) ||
-            localStorage.getItem(`certificado_identificacion_${String(codigo).toLowerCase().trim()}`) ||
-            (c.numero_contrato ? localStorage.getItem(`certificado_identificacion_${c.numero_contrato}`) : null) ||
-            (nomApi ? localStorage.getItem(`certificado_identificacion_${nomApi.toLowerCase().trim()}`) : null) ||
-            datosSolicitud.value.identificacion ||
-            ''
-
-          if (!docApi || docApi === '—') {
-            const matchCt = contratistasStore.contratistas?.find(
-              (ct) => (ct.nombre || '').trim().toLowerCase() === nomApi.trim().toLowerCase(),
-            )
-            if (matchCt?.documento && matchCt.documento !== '—') {
-              docApi = matchCt.documento
-            } else if (
-              auth.usuario?.documento &&
-              (auth.rolUsuario === 'CONTRATISTA' ||
-                (auth.usuario?.nombre || '').trim().toLowerCase() === nomApi.trim().toLowerCase())
-            ) {
-              docApi = auth.usuario.documento
-            } else if (auth.usuario?.identificacion && auth.rolUsuario === 'CONTRATISTA') {
-              docApi = auth.usuario.identificacion
-            }
-          }
-
-          datosSolicitud.value = {
-            ...datosSolicitud.value,
-            contratista: nomApi,
-            identificacion: docApi || '',
-            ciudad:
-              !datosSolicitud.value.ciudad || datosSolicitud.value.ciudad === 'Ibagué'
-                ? c.ciudad && c.ciudad !== 'Ibagué'
-                  ? c.ciudad
-                  : 'San Gil'
-                : datosSolicitud.value.ciudad,
-            fecha: datosSolicitud.value.fecha || new Date().toLocaleDateString('es-CO'),
-            regional:
-              !datosSolicitud.value.regional || datosSolicitud.value.regional === 'Tolima'
-                ? c.regional && c.regional !== 'Tolima'
-                  ? c.regional
-                  : 'Santander'
-                : datosSolicitud.value.regional,
-            direccion: (
-              datosSolicitud.value.direccion ||
-              c.dependencia?.nombre_dependencia ||
-              'Gestión Tecnológica (TIC)'
-            ).replace(/\s*\/\s*Contratista/i, ''),
-            numeroContrato: datosSolicitud.value.numeroContrato || c.numero_contrato || codigo,
-            fechaContrato: datosSolicitud.value.fechaContrato || '18/09/2026',
-            contrato: c.numero_contrato || codigo,
-            responsable: c.supervisor || 'Ing. Carlos Supervisor',
-            estado: c.estado || 'En revisión',
-            observacionRechazo: c.observaciones_supervisor || '',
-            bienesFaltantes: [],
-            firmas: [],
-          }
-        }
-      } catch (err) {
-        console.warn('Carga diferida contrato:', err.message)
-      }
-
-      // Si aún faltan datos de contratista, buscar por usuario
-      try {
-        const respUsuarios = await api.get('/usuarios?rol=Contratista')
-        const listaUsuarios = Array.isArray(respUsuarios.data)
-          ? respUsuarios.data
-          : respUsuarios.data?.usuarios || []
-        const u = listaUsuarios.find(
-          (item) =>
-            item._id === codigo ||
-            item.id === codigo ||
-            (item.nombre_completo &&
-              item.nombre_completo.toLowerCase().trim() === String(codigo).toLowerCase().trim()) ||
-            item.documento === codigo ||
-            item.telefono === codigo,
-        )
-        if (u) {
-          const nomLimpio = u.nombre_completo || u.nombre || codigo
-          const docLimpio = u.documento || u.telefono || ''
-          const depLimpia = (
-            u.dependencia ||
-            u.dependencia_id?.nombre_dependencia ||
-            ''
-          ).replace(/\s*\/\s*Contratista/i, '')
-          const numCon =
-            u.numero_contrato || (codigo && !codigo.includes('/') ? codigo : '')
-          const fchCon = u.createdAt
-            ? new Date(u.createdAt).toLocaleDateString('es-CO')
-            : codigo.includes('/')
-              ? codigo
-              : ''
-
-          datosSolicitud.value = {
-            ...datosSolicitud.value,
-            contratista: datosSolicitud.value.contratista || nomLimpio,
-            identificacion: datosSolicitud.value.identificacion || docLimpio,
-            direccion: datosSolicitud.value.direccion || depLimpia,
-            numeroContrato: datosSolicitud.value.numeroContrato || numCon,
-            fechaContrato: datosSolicitud.value.fechaContrato || fchCon,
-            contrato: `${numCon} — ${fchCon}`,
-          }
-        }
-      } catch (errU) {
-        console.warn('Búsqueda por contratista:', errU.message)
-      }
-    }
-
-    // Verificación final de identificación si quedó vacía
-    if (!datosSolicitud.value.identificacion || datosSolicitud.value.identificacion === '—') {
-      const nomFinal = (datosSolicitud.value.contratista || (auth.rolUsuario === 'CONTRATISTA' ? auth.usuario?.nombre : '') || '')
-        .trim()
-        .toLowerCase()
-      const conMatch = contratistasStore.contratistas?.find(
-        (c) => (c.nombre || '').trim().toLowerCase() === nomFinal,
-      )
-      if (conMatch?.documento && conMatch.documento !== '—') {
-        datosSolicitud.value.identificacion = conMatch.documento
-      } else if (
-        auth.usuario?.documento &&
-        (auth.rolUsuario === 'CONTRATISTA' ||
-          (auth.usuario?.nombre || '').trim().toLowerCase() === nomFinal)
-      ) {
-        datosSolicitud.value.identificacion = auth.usuario.documento
-      } else if (auth.usuario?.identificacion && auth.rolUsuario === 'CONTRATISTA') {
-        datosSolicitud.value.identificacion = auth.usuario.identificacion
-      }
-    }
-
-    // Si el certificado está firmado, aprobado o en paz y salvo, limpiar cualquier residuo de observaciones de rechazo
-    const estLimpio = (datosSolicitud.value.estado || '').toLowerCase().trim()
-    if (
-      estLimpio === 'firmado' ||
-      estLimpio === 'aprobado' ||
-      estLimpio === 'vigente' ||
-      estLimpio === 'finalizado' ||
-      estLimpio === 'paz y salvo'
-    ) {
-      datosSolicitud.value.observacionRechazo = ''
-      datosSolicitud.value.dependenciaRechazo = ''
-      datosSolicitud.value.bienesFaltantes = []
-    }
-
-    // La plantilla y los firmantes se cargan desde el backend (la define el Supervisor)
-    const idContrato = encontrada?._id || encontrada?.id || null
-    const cargada = await cargarPlantillaDesdeBackend(idContrato)
-
-    if (!cargada) {
-      // Respaldo local si el backend no responde
-      const clavePlantilla = `plantilla_firmas_${String(codigo).toLowerCase().trim()}`
-      const plantillaGuardada =
-        localStorage.getItem(`plantilla_firmas_${codigo}`) ||
-        localStorage.getItem(clavePlantilla) ||
-        (datosSolicitud.value.numeroContrato
-          ? localStorage.getItem(
-              `plantilla_firmas_${datosSolicitud.value.numeroContrato.toLowerCase().trim()}`,
-            )
-          : null)
-
-      if (plantillaGuardada) {
-        try {
-          const parsedFilas = JSON.parse(plantillaGuardada)
-          if (Array.isArray(parsedFilas) && parsedFilas.length > 0) {
-            filasDependencias.value = parsedFilas
-          }
-        } catch (e) {
-          console.warn('Error al restaurar plantilla de firmas:', e)
-        }
-      }
-    }
-
-    // Sincronizar dinámicamente el supervisor asignado real en Fila 14 y Fila 3
-    sincronizarSupervisorConFilas()
-  } else {
-    const f = localStorage.getItem('ultima_firma')
-    if (f) firmaGuardada.value = f
-    await cargarPlantillaDesdeBackend(null)
-    sincronizarSupervisorConFilas()
+  // Desde "Firmar" (Solicitudes o el inicio): se abre directo el recuadro de firma del contratista
+  if (route.query.firmar) {
+    router.replace({ query: { ...route.query, firmar: undefined } }).catch(() => {})
+    if (contratistaPuedeFirmar.value) abrirModalFirma()
   }
 })
 
@@ -2233,166 +2176,9 @@ function volver() {
   router.push({ name: 'solicitudes' })
 }
 
-function generarFirmaSimulada(nombre) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 240
-  canvas.height = 70
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return ''
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
-  ctx.strokeStyle = '#0e2b4f'
-  ctx.lineWidth = 1.8
-  ctx.lineCap = 'round'
-  ctx.lineJoin = 'round'
-
-  const nomLimpio = String(nombre || 'Firma').replace(/<[^>]*>/g, '').trim()
-  const partes = nomLimpio.split(/\s+/)
-  const inicial = partes[0]?.charAt(0).toUpperCase() || 'F'
-  const apellido = partes[1] || partes[0] || 'Oficial'
-
-  // Rúbrica artística
-  ctx.beginPath()
-  ctx.moveTo(25, 45)
-  ctx.bezierCurveTo(35, 10, 55, 15, 45, 50)
-  ctx.bezierCurveTo(40, 55, 60, 40, 80, 42)
-  ctx.bezierCurveTo(100, 45, 115, 28, 135, 38)
-  ctx.bezierCurveTo(155, 46, 175, 32, 195, 40)
-  ctx.stroke()
-
-  // Línea de rúbrica inferior
-  ctx.beginPath()
-  ctx.lineWidth = 1.3
-  ctx.moveTo(30, 52)
-  ctx.quadraticCurveTo(120, 62, 210, 48)
-  ctx.stroke()
-
-  // Caligrafía estilizada
-  ctx.font = 'italic 13px "Segoe Script", "Brush Script MT", "Caveat", cursive, sans-serif'
-  ctx.fillStyle = '#0e2b4f'
-  ctx.fillText(`${inicial}. ${apellido}`, 45, 38)
-
-  return canvas.toDataURL('image/png')
-}
-
-function completarTodasLasFirmas() {
-  const codigo =
-    route.query.codigo ||
-    route.params.id ||
-    datosSolicitud.value.numeroContrato ||
-    datosSolicitud.value.contratista ||
-    'CNT-E2E-25626'
-
-  const nuevasFirmas = { ...firmasTabla.value }
-
-  filasDependencias.value.forEach((fila) => {
-    if (fila.aplica !== false) {
-      if (!nuevasFirmas[fila.id]) {
-        nuevasFirmas[fila.id] = generarFirmaSimulada(fila.nombres || fila.dependenciaSimple)
-      }
-    }
-  })
-
-  firmasTabla.value = nuevasFirmas
-
-  if (!firmaGuardada.value) {
-    firmaGuardada.value = generarFirmaSimulada(datosSolicitud.value.contratista || 'Contratista')
-  }
-
-  // Persistir en localStorage
-  if (codigo) {
-    localStorage.setItem(`firmas_tabla_${codigo}`, JSON.stringify(firmasTabla.value))
-    localStorage.setItem(`firma_${codigo}`, firmaGuardada.value)
-    localStorage.setItem(`firmas_tabla_${String(codigo).toLowerCase().trim()}`, JSON.stringify(firmasTabla.value))
-    localStorage.setItem(`firma_${String(codigo).toLowerCase().trim()}`, firmaGuardada.value)
-  }
-  if (datosSolicitud.value.numeroContrato) {
-    localStorage.setItem(`firmas_tabla_${datosSolicitud.value.numeroContrato}`, JSON.stringify(firmasTabla.value))
-    localStorage.setItem(`firma_${datosSolicitud.value.numeroContrato}`, firmaGuardada.value)
-  }
-  localStorage.setItem('ultima_firma', firmaGuardada.value)
-
-  // Asegurar estado completado/firmado sin marcas de rechazo
-  datosSolicitud.value.estado = 'Firmado'
-  datosSolicitud.value.observacionRechazo = ''
-  datosSolicitud.value.novedades = []
-  datosSolicitud.value.bienesFaltantes = []
-
-  $q.notify({
-    type: 'positive',
-    message: 'Todas las firmas y vistos buenos de dependencias han sido validados exitosamente.',
-    icon: 'verified',
-    timeout: 3000,
-  })
-}
-
-function limpiarTodasLasFirmas() {
-  $q.dialog({
-    title: 'Limpiar Firmas',
-    message: '¿Está seguro de que desea remover todas las firmas de las dependencias y del contratista para reiniciar el formato?',
-    cancel: {
-      label: 'Cancelar',
-      flat: true,
-      color: 'grey-8',
-    },
-    ok: {
-      label: 'Sí, Limpiar Todas',
-      color: 'negative',
-      unelevated: true,
-    },
-  }).onOk(() => {
-    firmasTabla.value = {}
-    firmaGuardada.value = null
-    const codigo =
-      route.query.codigo ||
-      route.params.id ||
-      datosSolicitud.value.numeroContrato ||
-      datosSolicitud.value.contratista
-    if (codigo) {
-      localStorage.removeItem(`firmas_tabla_${codigo}`)
-      localStorage.removeItem(`firma_${codigo}`)
-      localStorage.removeItem(`firmas_tabla_${String(codigo).toLowerCase().trim()}`)
-      localStorage.removeItem(`firma_${String(codigo).toLowerCase().trim()}`)
-    }
-    if (datosSolicitud.value.numeroContrato) {
-      localStorage.removeItem(`firmas_tabla_${datosSolicitud.value.numeroContrato}`)
-      localStorage.removeItem(`firma_${datosSolicitud.value.numeroContrato}`)
-    }
-    $q.notify({
-      type: 'info',
-      message: 'Todas las firmas han sido removidas. El formato quedó en estado Pendiente.',
-      icon: 'delete_sweep',
-    })
-  })
-}
-
 function imprimir() {
-  if (datosSolicitud.value.estado === 'Rechazado') {
-    $q.dialog({
-      title: 'Solicitud en Estado Rechazado',
-      message: `Esta solicitud se encuentra RECHAZADA. El documento impreso incluirá la marca de agua que indica que es un borrador no válido como Paz y Salvo oficial.
-
-Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o requerimientos pendientes en dependencias'}"
-
-¿Desea imprimir únicamente como constancia informativa de borrador / novedades pendientes?`,
-      icon: 'warning',
-      color: 'warning',
-      cancel: {
-        label: 'Cancelar',
-        flat: true,
-        color: 'grey-8',
-      },
-      ok: {
-        label: 'Imprimir como borrador',
-        color: 'negative',
-        unelevated: true,
-      },
-      persistent: true,
-    }).onOk(() => {
-      window.print()
-    })
-    return
-  }
+  // El botón solo aparece con el trámite finalizado
+  if (datosSolicitud.value.estado !== 'Finalizado') return
   window.print()
 }
 </script>
@@ -2405,6 +2191,7 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   font-family: Arial, Helvetica, sans-serif;
   color: #000000;
   box-sizing: border-box;
+  overflow-wrap: anywhere;
 }
 
 .toolbar {
@@ -2432,10 +2219,21 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 .documento-wrapper {
   width: 100%;
   display: flex;
-  justify-content: center;
+  /* "safe": si el documento no cabe (celular), queda alineado a la izquierda
+     y se recorre con scroll horizontal en vez de cortarse por ambos lados */
+  justify-content: safe center;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 16px;
+}
+
+.aviso-deslizar {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 6px;
+  color: #ffffff;
+  font-size: 12px;
 }
 
 .banner-alerta-pantalla {
@@ -2721,6 +2519,9 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   align-items: center;
   padding: 2.5px 6px;
   font-weight: 700;
+  /* Un texto largo sin espacios (dirección, correo, URL) no debe salirse de la hoja */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .etiqueta-form {
@@ -2913,8 +2714,8 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 }
 
 .img-firma-tabla {
-  max-width: 105px;
-  max-height: 21px;
+  max-width: 170px;
+  max-height: 40px;
   object-fit: contain;
   display: block;
 }
@@ -3008,14 +2809,24 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   padding: 8px 30px 12px 8px;
 }
 
+.sello-supervision {
+  font-size: 9px;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.sello-supervision .img-firma-tabla {
+  margin: 0 auto;
+}
+
 .caja-firma-contratista {
-  width: 190px;
+  width: 240px;
   text-align: center;
 }
 
 .contenedor-firma-img {
   width: 100%;
-  height: 64px;
+  height: 84px;
   display: flex;
   justify-content: center;
   align-items: flex-end;
@@ -3023,8 +2834,8 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 }
 
 .img-firma-estampada {
-  max-width: 185px;
-  max-height: 60px;
+  max-width: 230px;
+  max-height: 80px;
   object-fit: contain;
   transition: transform 0.15s ease;
 }
@@ -3124,9 +2935,11 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 
 /* ===================== IMPRESIÓN OFICIAL 1 HOJA GCCON-F-088 ===================== */
 @media print {
+  /* Margen 0: el navegador no imprime su encabezado/pie (URL y fecha); el margen real
+     lo da el padding de .page-formato */
   @page {
     size: letter portrait;
-    margin: 5mm 7mm;
+    margin: 0;
   }
 
   *,
@@ -3152,6 +2965,11 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
     display: none !important;
   }
 
+  /* Sombra del menú lateral abierto (pantallas angostas): no debe salir en el papel */
+  :global(.q-drawer__backdrop) {
+    display: none !important;
+  }
+
   .only-print {
     display: inline-block !important;
   }
@@ -3172,7 +2990,7 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
 
   .page-formato {
     background: #ffffff !important;
-    padding: 0 !important;
+    padding: 7mm 8mm !important;
     margin: 0 !important;
     min-height: auto !important;
     height: auto !important;
@@ -3187,9 +3005,11 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
     width: 100% !important;
   }
 
+  /* Ocupa exactamente el ancho imprimible: así el navegador no reduce la hoja para que quepa
+     (al reducirla se perdían las líneas de 1px de la tabla de dependencias) */
   .documento {
     width: 100% !important;
-    max-width: 820px !important;
+    max-width: none !important;
     min-width: 0 !important;
     margin: 0 auto !important;
     border: 1.5px solid #000000 !important;
@@ -3202,7 +3022,34 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   }
 
   .tr-row {
-    min-height: 25px !important;
+    min-height: 26px !important;
+  }
+
+  /* Líneas de la tabla de dependencias más firmes: las de 1px desaparecían en la vista previa
+     y al imprimir con escala */
+  .tr-head,
+  .tr-row,
+  .th-resp-top {
+    border-bottom-width: 1.3px !important;
+  }
+  .tr-row:last-child {
+    border-bottom: none !important;
+  }
+  .th-dep,
+  .th-nombres,
+  .td-dep,
+  .td-nombres {
+    border-right-width: 1.3px !important;
+  }
+  .th-marca,
+  .td-marca {
+    border-right-width: 1.5px !important;
+  }
+
+  /* Firmas de las dependencias legibles en papel */
+  .img-firma-tabla {
+    max-width: 170px !important;
+    max-height: 32px !important;
   }
 
   .td-dep,
@@ -3211,15 +3058,15 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   }
 
   .zona-firma-inf {
-    min-height: 88px !important;
+    min-height: 100px !important;
   }
 
   .contenedor-firma-img {
-    height: 65px !important;
+    height: 78px !important;
   }
 
   .img-firma-estampada {
-    max-height: 62px !important;
+    max-height: 75px !important;
   }
 
   .marca-agua-rechazado {
@@ -3228,14 +3075,27 @@ Motivo registrado: "${datosSolicitud.value.observacionRechazo || 'Bienes o reque
   }
 }
 
-
 @media (max-width: 600px) {
+  .aviso-deslizar {
+    display: flex;
+  }
   .page-formato {
     padding: 8px 4px 16px;
   }
   .toolbar {
     padding: 6px 10px;
     margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
   }
+  .toolbar-right {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+.texto-firmante-apoyo {
+  font-size: 7px;
+  color: #555;
+  line-height: 1.1;
 }
 </style>

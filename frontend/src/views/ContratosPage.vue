@@ -56,8 +56,8 @@
           <q-td :props="props">
             <q-badge
               class="q-px-sm"
-              :color="badgeColor(props.row.estado)"
-              :text-color="badgeText(props.row.estado)"
+              :color="colorEstado(props.row.estado)"
+              :text-color="textColorEstado(props.row.estado)"
               >{{ etiquetaEstado(props.row.estado) }}</q-badge
             >
           </q-td>
@@ -88,7 +88,7 @@
     </q-card>
 
     <q-dialog v-model="dialogo">
-      <q-card style="min-width: 740px; max-width: 860px">
+      <q-card style="width: 800px; max-width: 95vw">
         <q-card-section>
           <div class="text-h6 text-grey-9 q-mb-md">Crear Solicitud</div>
           <div class="row q-col-gutter-xl">
@@ -211,7 +211,7 @@
     </q-dialog>
 
     <q-dialog v-model="dialogoObs">
-      <q-card style="min-width: 520px">
+      <q-card style="width: 520px; max-width: 95vw">
         <q-card-section>
           <div class="text-h6 text-grey-9">Observaciones</div>
           <div class="text-caption text-grey-6">{{ observacion.contrato || '' }}</div>
@@ -263,7 +263,7 @@ import { useQuasar } from 'quasar'
 import api from '../services/api'
 import FirmaPdfPreview from '../components/FirmaPdfPreview.vue'
 import { useAuthStore } from '../stores/authStore'
-import { etiquetaEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -387,38 +387,6 @@ async function guardar() {
     $q.notify({ type: 'negative', message: error.mensaje || 'No se pudo crear la solicitud.' })
   } finally {
     procesando.value = false
-  }
-}
-
-function badgeColor(estado) {
-  switch (estado) {
-    case 'Finalizado':
-    case 'Aprobado':
-      return 'green-1'
-    case 'Rechazado':
-      return 'red-1'
-    case 'En revisión':
-    case 'Pendiente de Firmas':
-    case 'EnProceso':
-      return 'light-blue-1'
-    default:
-      return 'grey-3'
-  }
-}
-
-function badgeText(estado) {
-  switch (estado) {
-    case 'Finalizado':
-    case 'Aprobado':
-      return 'green-9'
-    case 'Rechazado':
-      return 'red-9'
-    case 'En revisión':
-    case 'Pendiente de Firmas':
-    case 'EnProceso':
-      return 'light-blue-9'
-    default:
-      return 'grey-8'
   }
 }
 

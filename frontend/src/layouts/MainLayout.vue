@@ -12,11 +12,11 @@
           @click="leftDrawerOpen = !leftDrawerOpen"
         />
 
-        <q-avatar class="q-ml-md">
+        <q-avatar class="q-ml-sm">
           <img class="header-logo" src="../images/logo-sena.png" alt="Logo SENA" />
         </q-avatar>
 
-        <q-toolbar-title>
+        <q-toolbar-title class="titulo-app">
           <div class="text-weight-bold">GCCON-F-088</div>
           <div class="text-caption">Paz y Salvo Contractual</div>
         </q-toolbar-title>
@@ -57,7 +57,7 @@
               icon="person"
               class="q-mr-sm"
             />
-            <span class="text-weight-medium text-body2 q-mr-xs ellipsis" style="max-width: 190px">
+            <span class="text-weight-medium text-body2 q-mr-xs ellipsis gt-xs" style="max-width: 190px">
               {{ textoUsuarioHeader }}
             </span>
             <q-icon name="arrow_drop_down" size="22px" />
@@ -185,7 +185,8 @@ const normalizarRol = (valor) => {
 }
 
 const $q = useQuasar()
-const leftDrawerOpen = ref(true)
+// En pantallas pequeñas el menú empieza cerrado (antes se abría encima del contenido al entrar)
+const leftDrawerOpen = ref($q.screen.gt.sm)
 const router = useRouter()
 const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
@@ -262,20 +263,20 @@ const menuBase = [
     roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
   },
   {
-    name: 'usuarios',
-    label: 'Usuarios',
-    to: { name: 'usuarios' },
-    icon: 'people',
-    exact: false,
-    roles: ['ADMINISTRADOR'],
-  },
-  {
     name: 'supervisores',
     label: 'Supervisores',
     to: { name: 'supervisores' },
     icon: 'supervisor_account',
     exact: false,
     roles: ['ADMINISTRADOR'],
+  },
+  {
+    name: 'responsables',
+    label: 'Responsables de Área',
+    to: { name: 'responsables' },
+    icon: 'how_to_reg',
+    exact: false,
+    roles: ['ADMINISTRADOR', 'SUPERVISOR'],
   },
   {
     name: 'contratistas',
@@ -325,6 +326,14 @@ const menuBase = [
     exact: false,
     roles: ['ADMINISTRADOR', 'SUPERVISOR'],
   },
+  {
+    name: 'auditoria',
+    label: 'Auditoría',
+    to: { name: 'auditoria' },
+    icon: 'history',
+    exact: false,
+    roles: ['ADMINISTRADOR'],
+  },
 ]
 
 const menuItems = computed(() => {
@@ -360,13 +369,20 @@ function cerrarSesion() {
 }
 
 function cerrarDrawerEnMovil() {
-  if ($q.screen.xs) {
+  if ($q.screen.lt.md) {
     leftDrawerOpen.value = false
   }
 }
 </script>
 
 <style scoped>
+/* En celulares angostos el título no debe quedar cortado bajo la campana de notificaciones */
+@media (max-width: 420px) {
+  .titulo-app {
+    font-size: 17px;
+    padding-right: 4px;
+  }
+}
 .header-logo {
   filter: brightness(0) invert(1);
   width: 34px;

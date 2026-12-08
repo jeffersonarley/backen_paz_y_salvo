@@ -42,6 +42,15 @@ api.interceptors.response.use(
       }
     }
 
+    // La cuenta aún tiene la contraseña inicial: el servidor solo deja cambiarla
+    if (
+      status === 403 &&
+      error.response?.data?.codigo === 'DEBE_CAMBIAR_PASSWORD' &&
+      !window.location.pathname.includes('cambiar-password')
+    ) {
+      window.location.assign('/cambiar-password')
+    }
+
     error.mensaje = mensaje
     return Promise.reject(error)
   },

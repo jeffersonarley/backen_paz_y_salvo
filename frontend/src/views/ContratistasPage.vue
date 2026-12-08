@@ -1,46 +1,62 @@
 <template>
   <q-page class="q-pa-lg">
     <!-- Encabezado -->
-    <div class="row items-center justify-between q-mb-lg">
-      <div>
+    <div class="row wrap items-center justify-between q-col-gutter-md q-mb-lg">
+      <div class="col-12 col-md">
         <div class="text-h4 text-primary text-weight-bold">Contratistas</div>
         <div class="text-subtitle2 text-grey-7">
-          Gestión de contratistas del sistema GCCON-F-088
+          {{
+            esSupervisor
+              ? 'Contratistas a su cargo en el formato GCCON-F-088'
+              : 'Cada supervisor registra a sus contratistas; aquí puede editarlos o cambiarles el supervisor'
+          }}
         </div>
       </div>
-
-      <q-btn
-        color="positive"
-        icon="add"
-        label="Nuevo Contratista"
-        unelevated
-        @click="nuevoContratista"
-      />
+      <div v-if="esSupervisor" class="col-12 col-md-auto">
+        <q-btn
+          color="positive"
+          icon="add"
+          label="Nuevo Contratista"
+          unelevated
+          @click="nuevoContratista"
+        />
+      </div>
     </div>
 
     <!-- Filtro de Búsqueda -->
-    <div class="row q-mb-md">
+    <div class="row items-center q-mb-md">
       <q-input
         v-model="filtro"
         outlined
         dense
         clearable
-        style="width: 320px"
-        placeholder="Buscar contratista..."
+        style="width: 360px; max-width: 100%"
+        placeholder="Buscar por nombre, correo, cédula o supervisor"
       >
         <template #prepend>
           <q-icon name="search" />
         </template>
       </q-input>
+      <!-- Desactivar no borra la cuenta: queda aquí como Inactivo y se puede volver a activar -->
+      <q-toggle
+        v-model="mostrarInactivos"
+        color="grey-7"
+        class="q-ml-md"
+        :label="`Mostrar inactivos (${totalInactivos})`"
+        :disable="totalInactivos === 0"
+      />
     </div>
 
     <!-- Tabla de Contratistas -->
     <q-table
+      class="tabla-movil"
       title="Listado de Contratistas"
-      :rows="store.contratistas || []"
-      :columns="columns"
+      :rows="filasVisibles"
+      :columns="columnasVisibles"
       :filter="filtro"
+      :filter-method="filtrarFilas"
       row-key="id"
+      wrap-cells
       flat
       bordered
       :rows-per-page-options="[10, 25, 50, 0]"
@@ -48,35 +64,79 @@
       no-data-label="No hay contratistas registrados"
       no-results-label="No se encontraron coincidencias"
     >
+      <template #body-cell-nombre="props">
+        <q-td :props="props">
+          <div class="text-weight-medium">{{ props.row.nombre }}</div>
+          <div class="text-caption text-grey-7">
+            {{ props.row.correo
+            }}<span v-if="props.row.documento"> · C.C. {{ props.row.documento }}</span>
+          </div>
+        </q-td>
+      </template>
+
       <template #body-cell-numeroContrato="props">
         <q-td :props="props">
-          <q-badge color="blue-1" text-color="primary" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="ultimaSolicitud(props.row)"
+            color="blue-1"
+            text-color="primary"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="description" class="q-mr-xs" />
-            {{ props.row.numeroContrato || 'Sin contrato' }}
+            {{ ultimaSolicitud(props.row).numero_contrato }}
+            <q-tooltip>Número asignado por el sistema a su última solicitud enviada</q-tooltip>
           </q-badge>
+          <span v-else class="text-caption text-grey-6">Sin solicitudes enviadas</span>
         </q-td>
       </template>
 
       <template #body-cell-supervisor="props">
         <q-td :props="props">
-          <q-badge color="teal-1" text-color="teal-9" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="props.row.supervisor"
+            color="teal-1"
+            text-color="teal-9"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="person" class="q-mr-xs" />
-            {{ props.row.supervisor || 'Ing. Carlos Supervisor' }}
+            {{ props.row.supervisor }}
+          </q-badge>
+          <q-badge v-else color="red-1" text-color="negative" class="text-weight-bold q-pa-xs">
+            <q-icon name="warning" class="q-mr-xs" />
+            Sin supervisor
+            <q-tooltip>Sin supervisor no puede crear solicitudes: asígnele uno en Editar</q-tooltip>
           </q-badge>
         </q-td>
       </template>
 
       <template #body-cell-dependencia="props">
         <q-td :props="props">
-          <q-badge color="purple-1" text-color="purple-9" class="text-weight-bold q-pa-xs">
+          <q-badge
+            v-if="props.value"
+            color="purple-1"
+            text-color="purple-9"
+            class="text-weight-bold q-pa-xs"
+          >
             <q-icon name="apartment" class="q-mr-xs" />
-            {{ props.row.dependencia || 'Gestión Tecnológica (TIC)' }}
+            {{ props.value }}
+          </q-badge>
+          <span v-else class="text-caption text-grey-6">—</span>
+        </q-td>
+      </template>
+
+      <template #body-cell-estado="props">
+        <q-td :props="props" class="text-center">
+          <q-badge
+            :color="props.row.activo ? 'positive' : 'grey-6'"
+            class="q-pa-xs text-weight-bold"
+          >
+            {{ props.row.activo ? 'Activo' : 'Inactivo' }}
           </q-badge>
         </q-td>
       </template>
 
       <template #body-cell-acciones="props">
-        <q-td :props="props">
+        <q-td :props="props" class="text-no-wrap">
           <q-btn flat round dense color="primary" icon="edit" @click="editarContratista(props.row)">
             <q-tooltip>Editar Contratista</q-tooltip>
           </q-btn>
@@ -85,11 +145,11 @@
             flat
             round
             dense
-            color="negative"
-            icon="person_off"
+            :color="props.row.activo ? 'negative' : 'positive'"
+            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
             @click="eliminarContratista(props.row)"
           >
-            <q-tooltip>Desactivar Contratista</q-tooltip>
+            <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} contratista</q-tooltip>
           </q-btn>
         </q-td>
       </template>
@@ -97,8 +157,8 @@
 
     <!-- Diálogo Formulario Creación / Edición -->
     <q-dialog v-model="dialogo" persistent>
-      <q-card style="min-width: 500px; max-width: 90vw">
-        <q-card-section class="row items-center justify-between">
+      <q-card style="width: 560px; max-width: 95vw">
+        <q-card-section class="row items-center justify-between no-wrap">
           <div class="text-h6 text-primary text-weight-bold">
             {{ editando ? 'Editar Contratista' : 'Nuevo Contratista' }}
           </div>
@@ -111,11 +171,12 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="contratista.documento"
-              label="Documento de Identidad *"
+              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
               outlined
               dense
-              :disable="editando"
-              :rules="[(val) => !!val || 'El documento es obligatorio']"
+              :rules="reglasDocumento(() => !editando)"
+              maxlength="20"
+              hint="Cédula sin puntos (5 a 15 números o letras)"
             />
 
             <q-input
@@ -123,22 +184,26 @@
               label="Nombre Completo *"
               outlined
               dense
-              :rules="[(val) => !!val || 'El nombre es obligatorio']"
+              :rules="reglasNombre"
+              maxlength="100"
             />
 
-            <q-input
-              v-model="contratista.numeroContrato"
-              label="Número de Contrato (Vigencia Actual) *"
-              placeholder="Ej. CNT-2026-001"
-              outlined
-              dense
-              :rules="[(val) => !!val || 'El número de contrato es obligatorio']"
-              hint="Código oficial del contrato supervisado (se actualiza por año/vigencia)"
-            >
-              <template #prepend>
+            <!-- El número de contrato no se escribe aquí: el sistema lo asigna (consecutivo por vigencia)
+                 cada vez que el contratista crea una solicitud -->
+            <q-banner rounded dense class="bg-grey-2 text-grey-8 q-mb-xs">
+              <template #avatar>
                 <q-icon name="description" color="primary" />
               </template>
-            </q-input>
+              <div class="text-caption">
+                <strong>Número de contrato:</strong> lo asigna el sistema automáticamente cuando el
+                contratista crea su solicitud (CNT-{{ new Date().getFullYear() }}-001, 002, ...).
+                <span v-if="ultimaSolicitud(contratista)">
+                  Última solicitud:
+                  <strong>{{ ultimaSolicitud(contratista).numero_contrato }}</strong
+                  >.
+                </span>
+              </div>
+            </q-banner>
 
             <!-- Asignación de Supervisor y Dependencia por Defecto -->
             <div v-if="esSupervisor" class="q-py-xs">
@@ -147,23 +212,32 @@
                   <q-icon name="verified_user" color="primary" />
                 </template>
                 <div class="text-caption">
-                  <strong>Supervisor a cargo:</strong> {{ contratista.supervisor }}<br />
-                  <strong>Dependencia por defecto:</strong> {{ contratista.dependencia }}
+                  <strong>Supervisor a cargo:</strong> {{ contratista.supervisor || miNombre
+                  }}<br />
+                  <strong>Dependencia del supervisor:</strong>
+                  {{ dependenciaDeSupervisor(contratista.supervisor_id) || '—' }}
                 </div>
               </q-banner>
             </div>
             <div v-else class="row q-col-gutter-sm">
               <div class="col-12 col-md-6">
                 <q-select
-                  v-model="contratista.supervisor"
+                  v-model="contratista.supervisor_id"
                   :options="opcionesSupervisores"
                   label="Supervisor Asignado *"
                   outlined
                   dense
                   emit-value
                   map-options
-                  @update:model-value="onSeleccionarSupervisor"
                   :rules="[(val) => !!val || 'El supervisor es obligatorio']"
+                  :disable="supervisorBloqueado"
+                  :hint="
+                    supervisorBloqueado
+                      ? `Tiene ${contratista.solicitudesEnRevision} solicitud(es) en revisión: espere a que su supervisor las apruebe o las devuelva`
+                      : supervisorActualInactivo
+                        ? 'Su supervisor está inactivo: asigne otro para que sus solicitudes no se detengan'
+                        : 'Sus borradores y solicitudes por corregir pasan al nuevo supervisor'
+                  "
                 >
                   <template #prepend>
                     <q-icon name="person" color="primary" />
@@ -172,12 +246,11 @@
               </div>
               <div class="col-12 col-md-6">
                 <q-input
-                  v-model="contratista.dependencia"
-                  label="Dependencia por Defecto"
+                  :model-value="dependenciaDeSupervisor(contratista.supervisor_id) || '—'"
+                  label="Dependencia del supervisor"
                   outlined
                   dense
                   readonly
-                  hint="Asignada automáticamente por el supervisor"
                 >
                   <template #prepend>
                     <q-icon name="apartment" color="primary" />
@@ -192,19 +265,19 @@
               outlined
               dense
               type="email"
-              :rules="[
-                (val) => !!val || 'El correo es obligatorio',
-                (val) =>
-                  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val) || 'Ingrese un correo electrónico válido',
-              ]"
+              :rules="reglasCorreo"
+              maxlength="100"
             />
 
             <q-input
               v-model="contratista.telefono"
-              label="Teléfono de Contacto *"
+              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
               outlined
               dense
-              :rules="[(val) => !!val || 'El teléfono es obligatorio']"
+              :rules="reglasTelefono(() => !editando)"
+              type="tel"
+              maxlength="20"
+              hint="Celular o fijo de 10 dígitos (ej. 3001234567)"
             />
 
             <q-input
@@ -215,22 +288,8 @@
               dense
               hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
               @focus="avisarRequisitosPassword"
-              :rules="
-                editando
-                  ? [
-                      (val) => !val || val.length >= 8 || 'Mínimo 8 caracteres',
-                      (val) => !val || /[A-Z]/.test(val) || 'Debe incluir al menos una mayúscula',
-                      (val) => !val || /[a-z]/.test(val) || 'Debe incluir al menos una minúscula',
-                      (val) => !val || /[0-9]/.test(val) || 'Debe incluir al menos un número',
-                    ]
-                  : [
-                      (val) => !!val || 'La contraseña es obligatoria',
-                      (val) => (val && val.length >= 8) || 'Mínimo 8 caracteres',
-                      (val) => /[A-Z]/.test(val) || 'Debe incluir al menos una mayúscula',
-                      (val) => /[a-z]/.test(val) || 'Debe incluir al menos una minúscula',
-                      (val) => /[0-9]/.test(val) || 'Debe incluir al menos un número',
-                    ]
-              "
+              :rules="reglasPassword(() => !editando)"
+              autocomplete="new-password"
             >
               <template #append>
                 <q-icon
@@ -260,23 +319,40 @@
       </q-card>
     </q-dialog>
 
-    <!-- Diálogo Confirmar Desactivación -->
+    <!-- Diálogo Confirmar Desactivar / Activar (nunca borra la cuenta) -->
     <q-dialog v-model="dialogoEliminar">
-      <q-card style="min-width: 350px">
-        <q-card-section class="row items-center">
-          <q-avatar icon="person_off" color="negative" text-color="white" class="q-mr-sm" />
-          <span class="text-h6">Confirmar desactivación</span>
+      <q-card style="width: 440px; max-width: 95vw">
+        <q-card-section class="row items-center no-wrap">
+          <q-avatar
+            :icon="activarSeleccionado ? 'person_add_alt' : 'person_off'"
+            :color="activarSeleccionado ? 'positive' : 'negative'"
+            text-color="white"
+            class="q-mr-sm"
+          />
+          <span class="text-h6"
+            >{{ activarSeleccionado ? 'Activar' : 'Desactivar' }} contratista</span
+          >
         </q-card-section>
 
         <q-card-section class="q-pt-none text-body1">
-          ¿Está seguro de desactivar al contratista
-          <strong>{{ nombreContratistaEliminar }}</strong
-          >?
+          <template v-if="activarSeleccionado">
+            <strong>{{ nombreContratistaEliminar }}</strong> podrá volver a iniciar sesión.
+          </template>
+          <template v-else>
+            <strong>{{ nombreContratistaEliminar }}</strong> no podrá iniciar sesión. Su cuenta y
+            sus solicitudes se conservan. Puede volver a activarlo aquí con "Mostrar inactivos".
+          </template>
         </q-card-section>
 
         <q-card-actions align="right">
           <q-btn flat label="Cancelar" color="grey-8" v-close-popup />
-          <q-btn unelevated color="negative" label="Desactivar" @click="confirmarEliminar" />
+          <q-btn
+            unelevated
+            :color="activarSeleccionado ? 'positive' : 'negative'"
+            :label="activarSeleccionado ? 'Activar' : 'Desactivar'"
+            :loading="cambiandoEstado"
+            @click="confirmarEliminar"
+          />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -289,6 +365,14 @@ import { useQuasar } from 'quasar'
 import { useContratistasStore } from '../stores/useContratistasStore.js'
 import { useSupervisoresStore } from '../stores/useSupervisoresStore.js'
 import { useAuthStore } from '../stores/authStore.js'
+import api from '../services/api'
+import {
+  reglasDocumento,
+  reglasNombre,
+  reglasCorreo,
+  reglasTelefono,
+  reglasPassword,
+} from '../utils/validaciones.js'
 
 // Instancia de los Stores
 const store = useContratistasStore()
@@ -297,34 +381,104 @@ const auth = useAuthStore()
 const $q = useQuasar()
 
 const esSupervisor = computed(() => auth.rolUsuario === 'SUPERVISOR')
+const miNombre = computed(() => auth.usuario?.nombre || auth.usuario?.nombre_completo || '')
+const miId = computed(() => String(auth.usuario?.id || auth.usuario?._id || ''))
+
+// Dependencia de un supervisor (el contratista trabaja en la de su supervisor)
+function dependenciaDeSupervisor(id) {
+  if (!id) return ''
+  const sup = (supervisoresStore.supervisores || []).find((s) => String(s._id) === String(id))
+  return sup?.dependencia || ''
+}
+
+function filtrarFilas(filas, termino) {
+  const t = String(termino || '')
+    .toLowerCase()
+    .trim()
+  if (!t) return filas
+  return filas.filter((f) =>
+    [
+      f.nombre,
+      f.correo,
+      f.documento,
+      f.telefono,
+      f.supervisor,
+      dependenciaDeSupervisor(f.supervisor_id),
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(t),
+  )
+}
+
+// Última solicitud enviada de cada contratista (los borradores solo los ve el contratista)
+const ultimaPorContratista = ref(new Map())
+async function cargarSolicitudes() {
+  try {
+    const { data } = await api.get('/contratos')
+    const lista = Array.isArray(data) ? data : data?.contratos || []
+    const mapa = new Map()
+    // El servidor las entrega de la más reciente a la más antigua
+    for (const c of lista) {
+      const id = String(c.usuario?._id || c.usuario || '')
+      if (id && !mapa.has(id)) mapa.set(id, c)
+    }
+    ultimaPorContratista.value = mapa
+  } catch (e) {
+    console.warn('No se pudieron cargar las solicitudes de los contratistas:', e.message)
+  }
+}
+const ultimaSolicitud = (fila) =>
+  ultimaPorContratista.value.get(String(fila?._id || fila?.id || ''))
 
 onMounted(async () => {
+  cargarSolicitudes()
+  store.cargarContratistas()
   if (supervisoresStore.cargarSupervisores) {
     await supervisoresStore.cargarSupervisores()
   }
 })
 
-const opcionesSupervisores = computed(() => {
-  return (supervisoresStore.supervisores || []).map((s) => ({
-    label: `${s.nombre} (${s.dependencia || 'Gestión Tecnológica (TIC)'})`,
-    value: s.nombre,
-    dependencia: s.dependencia || 'Gestión Tecnológica (TIC)',
-  }))
+// Solo supervisores activos; el actual se conserva aunque esté inactivo (marcado) para que el
+// selector no muestre un id y se pueda guardar sin cambiarlo
+// Con solicitudes en revisión no se cambia el supervisor (salvo que el actual esté inactivo)
+const supervisorBloqueado = computed(
+  () =>
+    editando.value &&
+    (contratista.value?.solicitudesEnRevision || 0) > 0 &&
+    !supervisorActualInactivo.value,
+)
+const supervisorActualInactivo = computed(() => {
+  const actual = String(contratista.value?.supervisor_id || '')
+  return (supervisoresStore.supervisores || []).find((s) => String(s._id) === actual && !s.activo)
 })
-
-function onSeleccionarSupervisor(nombre) {
-  if (!nombre) return
-  const sup = (supervisoresStore.supervisores || []).find(
-    (s) => s.nombre.toLowerCase().trim() === String(nombre).toLowerCase().trim(),
-  )
-  if (sup) {
-    contratista.value.supervisor = sup.nombre
-    contratista.value.dependencia = sup.dependencia || 'Gestión Tecnológica (TIC)'
-  }
-}
+const opcionesSupervisores = computed(() => [
+  ...(supervisoresStore.supervisores || [])
+    .filter((s) => s.activo)
+    .map((s) => ({
+      label: s.dependencia ? `${s.nombre} (${s.dependencia})` : s.nombre,
+      value: s._id,
+    })),
+  ...(supervisorActualInactivo.value
+    ? [
+        {
+          label: `${supervisorActualInactivo.value.nombre} (inactivo)`,
+          value: supervisorActualInactivo.value._id,
+        },
+      ]
+    : []),
+])
 
 const dialogo = ref(false)
 const dialogoEliminar = ref(false)
+const cambiandoEstado = ref(false)
+const activarSeleccionado = computed(() => contratistaSeleccionadoEliminar.value?.activo === false)
+// Los inactivos se conservan; se ven con el interruptor "Mostrar inactivos"
+const mostrarInactivos = ref(false)
+const totalInactivos = computed(() => (store.contratistas || []).filter((f) => !f.activo).length)
+const filasVisibles = computed(() =>
+  (store.contratistas || []).filter((f) => mostrarInactivos.value || f.activo),
+)
 const documentoEliminar = ref('')
 const contratistaSeleccionadoEliminar = ref(null)
 
@@ -354,7 +508,7 @@ const contratista = ref({
   nombre: '',
   numeroContrato: '',
   supervisor: '',
-  dependencia: '',
+  supervisor_id: null,
   correo: '',
   telefono: '',
   password: '',
@@ -373,13 +527,6 @@ function avisarRequisitosPassword() {
 
 const columns = [
   {
-    name: 'documento',
-    label: 'Documento',
-    field: 'documento',
-    align: 'left',
-    sortable: true,
-  },
-  {
     name: 'nombre',
     label: 'Nombre',
     field: 'nombre',
@@ -388,29 +535,22 @@ const columns = [
   },
   {
     name: 'numeroContrato',
-    label: 'Contrato Asignado',
-    field: (row) => row.numeroContrato || '—',
+    label: 'Última Solicitud',
+    field: (row) => ultimaSolicitud(row)?.numero_contrato || '',
     align: 'left',
     sortable: true,
   },
   {
     name: 'supervisor',
-    label: 'Supervisor Asignado',
-    field: (row) => row.supervisor || 'Ing. Carlos Supervisor',
+    label: 'Supervisor',
+    field: (row) => row.supervisor || '',
     align: 'left',
     sortable: true,
   },
   {
     name: 'dependencia',
     label: 'Dependencia',
-    field: (row) => row.dependencia || 'Gestión Tecnológica (TIC)',
-    align: 'left',
-    sortable: true,
-  },
-  {
-    name: 'correo',
-    label: 'Correo',
-    field: 'correo',
+    field: (row) => dependenciaDeSupervisor(row.supervisor_id),
     align: 'left',
     sortable: true,
   },
@@ -418,7 +558,15 @@ const columns = [
     name: 'telefono',
     label: 'Teléfono',
     field: 'telefono',
+    format: (v) => v || '—',
     align: 'left',
+    sortable: true,
+  },
+  {
+    name: 'estado',
+    label: 'Estado',
+    field: (row) => (row.activo ? 'Activo' : 'Inactivo'),
+    align: 'center',
     sortable: true,
   },
   {
@@ -428,6 +576,13 @@ const columns = [
     align: 'center',
   },
 ]
+
+// Para el Supervisor todos son suyos: sobran las columnas de supervisor y dependencia
+const columnasVisibles = computed(() =>
+  esSupervisor.value
+    ? columns.filter((c) => !['supervisor', 'dependencia'].includes(c.name))
+    : columns,
+)
 
 async function guardarContratista() {
   errorFormulario.value = ''
@@ -483,27 +638,19 @@ async function guardarContratista() {
   }
 
   guardando.value = true
-  const docCon = (contratista.value.documento || '').trim()
-  const nomCon = (contratista.value.nombre || '').trim()
-  const numCon = (contratista.value.numeroContrato || '').trim()
-
-  if (docCon) {
-    if (numCon) {
-      localStorage.setItem(`certificado_identificacion_${numCon}`, docCon)
-      localStorage.setItem(`certificado_identificacion_${numCon.toLowerCase()}`, docCon)
-    }
-    if (nomCon) {
-      localStorage.setItem(`certificado_identificacion_${nomCon.toLowerCase()}`, docCon)
-    }
-    localStorage.setItem(`certificado_identificacion_${docCon}`, docCon)
-  }
-
   try {
     if (editando.value) {
-      store.editar(indiceEditar.value, { ...contratista.value })
+      // Se guarda primero en el servidor; si falla, el error se muestra y el diálogo sigue abierto
+      const { supervisor_id: supervisorId, ...datos } = contratista.value
+      const r = await store.editar(
+        esSupervisor.value ? datos : { ...datos, supervisor_id: supervisorId },
+      )
       $q.notify({
         type: 'positive',
         message: 'Contratista actualizado correctamente.',
+        caption: r?.solicitudes_reasignadas
+          ? `${r.solicitudes_reasignadas} solicitud(es) sin firmar pasaron al nuevo supervisor.`
+          : undefined,
       })
     } else {
       await store.agregar({ ...contratista.value })
@@ -533,45 +680,19 @@ async function guardarContratista() {
 
 function nuevoContratista() {
   limpiarFormulario()
-  const siguienteNum = (store.contratistas.length + 1).toString().padStart(3, '0')
-  contratista.value.numeroContrato = `CNT-2026-${siguienteNum}`
-
-  if (esSupervisor.value) {
-    const miNombre = auth.usuario?.nombre || 'Ing. Carlos Supervisor'
-    contratista.value.supervisor = miNombre
-    const supEncontrado = (supervisoresStore.supervisores || []).find(
-      (s) => s.nombre.toLowerCase().trim() === miNombre.toLowerCase().trim(),
-    )
-    contratista.value.dependencia =
-      auth.usuario?.dependencia || supEncontrado?.dependencia || 'Gestión Tecnológica (TIC)'
-  } else {
-    // Si es Administrador, autoasigna por defecto el primer supervisor y su respectiva dependencia
-    const primerSup = (supervisoresStore.supervisores || [])[0]
-    if (primerSup) {
-      contratista.value.supervisor = primerSup.nombre
-      contratista.value.dependencia = primerSup.dependencia || 'Gestión Tecnológica (TIC)'
-    } else {
-      contratista.value.supervisor = 'Ing. Carlos Supervisor'
-      contratista.value.dependencia = 'Gestión Tecnológica (TIC)'
-    }
-  }
-
+  // Solo el Supervisor registra contratistas: quedan a su cargo
+  contratista.value.supervisor = miNombre.value
+  contratista.value.supervisor_id = miId.value
   dialogo.value = true
 }
 
 function editarContratista(fila) {
-  const lista = store.contratistas
-
   contratista.value = {
     ...fila,
     numeroContrato: fila.numeroContrato || '',
-    supervisor: fila.supervisor || 'Ing. Carlos Supervisor',
-    dependencia: fila.dependencia || 'Gestión Tecnológica (TIC)',
-    password: fila.password || '',
+    supervisor_id: fila.supervisor_id ? String(fila.supervisor_id) : null,
+    password: '',
   }
-
-  indiceEditar.value = lista.findIndex((item) => item.documento === fila.documento)
-
   editando.value = true
   errorFormulario.value = ''
   dialogo.value = true
@@ -580,26 +701,41 @@ function editarContratista(fila) {
 function eliminarContratista(item) {
   if (typeof item === 'object' && item !== null) {
     contratistaSeleccionadoEliminar.value = item
-    documentoEliminar.value = item.documento || item._id || ''
+    documentoEliminar.value = item._id || item.documento || ''
   } else {
     documentoEliminar.value = item
     contratistaSeleccionadoEliminar.value =
-      store.contratistas.find((c) => c.documento === item || c._id === item) || null
+      store.contratistas.find((c) => c._id === item || c.documento === item) || null
   }
   dialogoEliminar.value = true
 }
 
-function confirmarEliminar() {
-  const nombreCon = nombreContratistaEliminar.value
-  store.eliminar(documentoEliminar.value)
-
-  documentoEliminar.value = ''
-  contratistaSeleccionadoEliminar.value = null
-  dialogoEliminar.value = false
-  $q.notify({
-    type: 'info',
-    message: `Contratista "${nombreCon}" desactivado correctamente.`,
-  })
+async function confirmarEliminar() {
+  const nombre = nombreContratistaEliminar.value
+  const id = contratistaSeleccionadoEliminar.value?._id || documentoEliminar.value
+  const activar = activarSeleccionado.value
+  cambiandoEstado.value = true
+  try {
+    // Solo cambia el estado en el servidor: la cuenta y su historial se conservan
+    const r = await store.cambiarEstado(id, activar)
+    $q.notify({
+      type: activar ? 'positive' : 'info',
+      message: `Contratista "${nombre}" ${activar ? 'activado' : 'desactivado'}.`,
+    })
+    if (r?.aviso) {
+      $q.notify({ type: 'warning', message: r.aviso, timeout: 9000, icon: 'warning' })
+    }
+    documentoEliminar.value = ''
+    contratistaSeleccionadoEliminar.value = null
+    dialogoEliminar.value = false
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: err.response?.data?.mensaje || 'No se pudo cambiar el estado en el servidor.',
+    })
+  } finally {
+    cambiandoEstado.value = false
+  }
 }
 
 function cancelar() {
@@ -612,7 +748,7 @@ function limpiarFormulario() {
     nombre: '',
     numeroContrato: '',
     supervisor: '',
-    dependencia: '',
+    supervisor_id: null,
     correo: '',
     telefono: '',
     password: '',

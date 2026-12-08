@@ -4,6 +4,7 @@ process.env.JWT_SECRET = 'secreto_de_pruebas_unitarias_con_mas_de_32_caracteres'
 jest.mock('../src/models/Contrato');
 jest.mock('../src/models/DependenciaArea');
 jest.mock('../src/models/Usuario');
+jest.mock('../src/models/TrazabilidadFirma');
 jest.mock('../src/services/auditoriaService', () => ({ registrar: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../src/services/plantillaService', () => {
   const { TEMPLATAS } = require('../src/constants/plantillas');
@@ -18,6 +19,7 @@ jest.mock('../src/services/plantillaService', () => {
 const Contrato = require('../src/models/Contrato');
 const DependenciaArea = require('../src/models/DependenciaArea');
 const Usuario = require('../src/models/Usuario');
+const TrazabilidadFirma = require('../src/models/TrazabilidadFirma');
 const { registrar } = require('../src/services/auditoriaService');
 const servicio = require('../src/services/plantillaService');
 const controlador = require('../src/controllers/plantillaController');
@@ -114,8 +116,10 @@ describe('plantillaController.obtenerPlantilla', () => {
     expect(error.message).toMatch(/no te pertenece/i);
   });
 
-  test('el Supervisor no puede ver la plantilla de un contrato que no supervisa', async () => {
+  test('el Supervisor no puede ver la plantilla de un contrato que no supervisa (sin casillero en él)', async () => {
     Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, supervisor: 'otro-sup' });
+    DependenciaArea.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
+    TrazabilidadFirma.exists.mockResolvedValue(null);
 
     const error = await ejecutarEsperandoError(
       controlador.obtenerPlantilla,
@@ -125,12 +129,25 @@ describe('plantillaController.obtenerPlantilla', () => {
     expect(error.statusCode).toBe(403);
   });
 
-  test('un rol no autorizado no puede consultar la plantilla', async () => {
+  test('un responsable sin casillero en el contrato no puede consultar la plantilla (403)', async () => {
     Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO });
+    DependenciaArea.find.mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
+    TrazabilidadFirma.exists.mockResolvedValue(null);
 
     const error = await ejecutarEsperandoError(
       controlador.obtenerPlantilla,
       reqDe({ id: 'resp-1', rol: 'ResponsableArea' }, {}, { id: ID_CONTRATO })
+    );
+
+    expect(error.statusCode).toBe(403);
+  });
+
+  test('un rol desconocido no puede consultar la plantilla (403)', async () => {
+    Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO });
+
+    const error = await ejecutarEsperandoError(
+      controlador.obtenerPlantilla,
+      reqDe({ id: 'x-1', rol: 'Invitado' }, {}, { id: ID_CONTRATO })
     );
 
     expect(error.statusCode).toBe(403);
@@ -162,8 +179,28 @@ describe('plantillaController.actualizarPlantilla', () => {
     expect(error.statusCode).toBe(403);
   });
 
+  test.each([
+    ['EnProceso', /devuelva la solicitud/i],
+    ['Rechazado', /corregirla y reenviarla/i],
+    ['Pendiente de Firmas', /devuelva la solicitud/i],
+    ['Finalizado', /trámite ya avanzó/i],
+  ])('no permite cambiar la plantilla en %s (409)', async (estado, motivo) => {
+    const contrato = { _id: ID_CONTRATO, estado, supervisor: ID_USUARIO, save: jest.fn() };
+    Contrato.findById.mockResolvedValue(contrato);
+
+    const error = await ejecutarEsperandoError(
+      controlador.actualizarPlantilla,
+      reqDe(undefined, { plantilla_tipo: 'COMPLETA' }, { id: ID_CONTRATO })
+    );
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toMatch(/solo se puede cambiar con la solicitud en Borrador/);
+    expect(error.message).toMatch(motivo);
+    expect(contrato.save).not.toHaveBeenCalled();
+  });
+
   test('rechaza una plantilla inexistente', async () => {
-    Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, supervisor: ID_USUARIO });
+    Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO });
 
     const error = await ejecutarEsperandoError(
       controlador.actualizarPlantilla,
@@ -175,7 +212,7 @@ describe('plantillaController.actualizarPlantilla', () => {
   });
 
   test('normaliza y guarda la plantilla con sus firmantes', async () => {
-    const contrato = { _id: ID_CONTRATO, supervisor: ID_USUARIO, plantilla_tipo: 'COMPLETA', save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO, plantilla_tipo: 'COMPLETA', save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     Usuario.find.mockResolvedValue([usuarioSimulado({ _id: ID_RESPONSABLE, nombre_completo: 'Franklin' })]);
 
@@ -213,7 +250,7 @@ describe('plantillaController.actualizarPlantilla', () => {
   });
 
   test('descarta los identificadores de firmante que no son válidos', async () => {
-    const contrato = { _id: ID_CONTRATO, supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     Usuario.find.mockResolvedValue([]);
 

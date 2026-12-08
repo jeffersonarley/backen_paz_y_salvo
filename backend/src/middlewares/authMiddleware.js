@@ -1,16 +1,20 @@
 const jwt = require('jsonwebtoken');
 const Usuario = require('../models/Usuario');
 const { getJwtSecret } = require('../config/env');
+const { coordinadoresApoyados } = require('../utils/apoyoSupervision');
 
 // Jerarquía de creación de usuarios (Flujo de negocio):
 // - Administrador crea Supervisores.
 // - Supervisor crea Contratistas y Responsables de Área.
 const ROLES_CREABLES_POR_ROL = {
-    Administrador: ['Supervisor'],
+    Administrador: ['Supervisor', 'ResponsableArea'],
     Supervisor: ['Contratista', 'ResponsableArea']
 };
 
 const idComoTexto = (valor) => (valor ? String(valor) : null);
+
+// Lo único que puede hacer quien aún tiene la contraseña inicial
+const RUTAS_SIN_CAMBIO_PASSWORD = /^\/api\/auth\/cambiar-password\/?(\?|$)/;
 
 // 1. Validar el Token JWT y cargar el usuario ACTUAL desde la BD.
 //    req.usuario se arma con los datos de la BD (no con los del token), de modo que un
@@ -59,6 +63,15 @@ const verificarToken = async (req, res, next) => {
             }
         }
 
+        // Cuenta con la contraseña inicial que le asignó otra persona: hasta cambiarla solo puede
+        // hacer eso (la pantalla ya lo exigía, pero la API quedaba abierta a esa contraseña)
+        if (!usuarioBD.password_changed_at && !RUTAS_SIN_CAMBIO_PASSWORD.test(req.originalUrl || '')) {
+            return res.status(403).json({
+                mensaje: 'Debe cambiar su contraseña inicial antes de usar el sistema.',
+                codigo: 'DEBE_CAMBIAR_PASSWORD'
+            });
+        }
+
         req.usuario = {
             id: String(usuarioBD._id),
             nombre: usuarioBD.nombre_completo,
@@ -69,7 +82,9 @@ const verificarToken = async (req, res, next) => {
             dependencia_id: idComoTexto(usuarioBD.dependencia_id),
             supervisor_id: idComoTexto(usuarioBD.supervisor_id),
             apoyo_supervision_id: idComoTexto(usuarioBD.apoyo_supervision_id),
-            plantilla_predeterminada: usuarioBD.plantilla_predeterminada || 'COMPLETA'
+            plantilla_predeterminada: usuarioBD.plantilla_predeterminada || 'COMPLETA',
+            // Coordinadores a los que apoya en la supervisión (actúa en su nombre en sus solicitudes)
+            coordinadores_apoyados: await coordinadoresApoyados(String(usuarioBD._id), usuarioBD.rol)
         };
 
         return next();

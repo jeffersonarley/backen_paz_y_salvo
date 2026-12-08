@@ -42,7 +42,9 @@ export default defineRouter(() => {
       document.title = `${to.meta.titulo} - GCCON-F-088`
     }
 
-    if (to.name === 'login') {
+    // Páginas públicas: se pueden abrir aunque quede guardada una sesión anterior (por ejemplo,
+    // una cuenta que nunca terminó el cambio obligatorio de contraseña).
+    if (['login', 'recuperar', 'restablecer'].includes(to.name)) {
       return true
     }
 
@@ -66,6 +68,36 @@ export default defineRouter(() => {
 
     return true
   })
+
+  // Tras publicar una versión nueva, quien ya tenía la aplicación abierta pide archivos que ya
+  // no existen ("Failed to fetch dynamically imported module"). En ese caso se recarga la página
+  // una sola vez para tomar la versión nueva (sin bucles si el error persiste).
+  if (typeof window !== 'undefined') {
+    const CLAVE_RECARGA = 'recarga_por_version_nueva'
+    const ERROR_DE_VERSION =
+      /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i
+
+    const recargarUnaVez = (destino) => {
+      const ultima = Number(sessionStorage.getItem(CLAVE_RECARGA) || 0)
+      if (Date.now() - ultima < 10000) return false
+      sessionStorage.setItem(CLAVE_RECARGA, String(Date.now()))
+      if (destino) window.location.assign(destino)
+      else window.location.reload()
+      return true
+    }
+
+    Router.onError((err, to) => {
+      if (ERROR_DE_VERSION.test(String(err?.message || err))) {
+        const base = String(import.meta.env.QUASAR_VUE_ROUTER_BASE || '/').replace(/\/$/, '')
+        recargarUnaVez(to?.fullPath ? base + to.fullPath : null)
+      }
+    })
+
+    // Vite avisa con este evento cuando falla la precarga de un archivo de la versión anterior
+    window.addEventListener('vite:preloadError', (evento) => {
+      if (recargarUnaVez(null)) evento.preventDefault()
+    })
+  }
 
   return Router
 })

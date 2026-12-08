@@ -53,9 +53,9 @@
         <q-item
           v-for="n in notifStore.notificaciones"
           :key="n.id"
-          clickable
-          v-ripple
-          @click="notifStore.marcarLeida(n.id)"
+          :clickable="Boolean(destinoDe(n)) || !n.leida"
+          v-ripple="Boolean(destinoDe(n))"
+          @click="abrirNotificacion(n)"
           class="q-py-md notif-item transition-all"
           :class="{ 'notif-no-leida': !n.leida }"
         >
@@ -95,6 +95,10 @@
             >
               <q-tooltip>{{ n.leida ? 'Leída' : 'No leída (clic para marcar)' }}</q-tooltip>
             </q-icon>
+            <span v-if="destinoDe(n)" class="text-caption text-primary text-weight-bold q-mt-xs row items-center no-wrap">
+              {{ destinoDe(n).etiqueta }}
+              <q-icon name="chevron_right" size="16px" />
+            </span>
           </q-item-section>
         </q-item>
       </q-list>
@@ -103,7 +107,7 @@
         <q-icon name="notifications_off" size="48px" color="grey-4" class="q-mb-sm" />
         <div class="text-body1 text-weight-medium">No hay notificaciones en este momento</div>
         <div class="text-caption text-grey-5">
-          Los eventos generados por tus trámites aparecerán aquí automáticamente.
+          Los eventos generados por sus trámites aparecerán aquí automáticamente.
         </div>
       </div>
     </q-card>
@@ -112,17 +116,19 @@
 
 <script setup>
 import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/authStore'
 import { useNotificacionesStore } from '../stores/useNotificacionesStore'
 
 const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
+const router = useRouter()
 
 const rolLegible = computed(() => {
   const r = (auth.rolUsuario || '').toUpperCase()
   if (r === 'ADMINISTRADOR') return 'Administrador General'
   if (r === 'SUPERVISOR') return `Supervisor (${auth.usuario?.nombre || 'General'})`
-  if (r === 'RESPONSABLE_AREA') return `Responsable de Área (${auth.usuario?.dependencia || 'General'})`
+  if (r === 'RESPONSABLE_AREA') return `Responsable de Área (${auth.usuario?.dependencia || auth.usuario?.nombre || ''})`
   if (r === 'CONTRATISTA') return `Contratista (${auth.usuario?.nombre || 'General'})`
   return 'Usuario'
 })
@@ -130,6 +136,32 @@ const rolLegible = computed(() => {
 onMounted(() => {
   notifStore.cargarNotificaciones()
 })
+
+// Adónde lleva cada aviso que pide una acción; los informativos no tienen destino
+const DESTINOS = {
+  certificado: { etiqueta: 'Abrir', ruta: (codigo) => ({ name: 'certificado-pdf', query: { codigo } }) },
+  'firmar-contratista': {
+    etiqueta: 'Firmar',
+    ruta: (codigo) => ({ name: 'certificado-pdf', query: { codigo, firmar: '1' } }),
+  },
+  firmas: { etiqueta: 'Firmar', ruta: (codigo) => ({ name: 'firmas', query: { codigo } }) },
+}
+
+function codigoDe(n) {
+  const s = n.solicitud
+  return s?._id || s?.numeroContrato || s?.numeroSolicitud || s?.id || ''
+}
+
+function destinoDe(n) {
+  return n.destino && DESTINOS[n.destino] && codigoDe(n) ? DESTINOS[n.destino] : null
+}
+
+// Un aviso con destino lleva a donde está la acción; uno informativo solo se marca como leído
+function abrirNotificacion(n) {
+  notifStore.marcarLeida(n.id)
+  const destino = destinoDe(n)
+  if (destino) router.push(destino.ruta(codigoDe(n)))
+}
 </script>
 
 <style scoped>

@@ -1,11 +1,12 @@
 const Usuario = require('../models/Usuario');
 const bcrypt = require('bcrypt');
 const crypto = require('crypto');
-const { enviarCorreo, plantillaHtml, botonHtml, escaparHtml } = require('../services/emailService');
+const { enviarCorreo, plantillaHtml, escaparHtml, urlSistema } = require('../services/emailService');
 const validarPassword = require('../utils/validarPassword');
 const { hashPassword } = require('../utils/password');
 const { HASH_FALSO, hashToken, generarJwt } = require('../utils/tokens');
 const asyncHandler = require('../utils/asyncHandler');
+const { normalizarDocumento } = require('../utils/documento');
 const AppError = require('../utils/AppError');
 
 const MAX_INTENTOS = 10;
@@ -15,18 +16,55 @@ const LONGITUD_MAX_PASSWORD = 128;
 // Defensa contra inyección NoSQL: los campos deben ser texto, nunca objetos ({ "$ne": null })
 const esTexto = (valor) => typeof valor === 'string';
 
+// Busca la cuenta por correo institucional o por número de documento (cédula, único)
+const buscarPorCorreoODocumento = async (identificador) => {
+    if (identificador.includes('@')) {
+        return Usuario.findOne({ correo_institucional: identificador.toLowerCase() });
+    }
+    const documento = normalizarDocumento(identificador);
+    return documento ? Usuario.findOne({ documento }) : null;
+};
+
+// Aviso de seguridad: la contraseña de la cuenta cambió. Si no fue la persona, puede
+// recuperarla de inmediato. No interrumpe el flujo si el correo falla.
+const avisarCambioPassword = (usuario, como) => {
+    const fecha = new Date().toLocaleString('es-CO', {
+        timeZone: 'America/Bogota', dateStyle: 'long', timeStyle: 'short'
+    });
+    const urlRecuperar = urlSistema('/recuperar');
+    return enviarCorreo({
+        to: usuario.correo_institucional,
+        subject: 'Su contraseña fue cambiada - Paz y Salvo SENA',
+        text: `Hola ${usuario.nombre_completo},\n\nLa contraseña de su cuenta se cambió el ${fecha} (${como}). Las sesiones abiertas en otros equipos se cerraron.\n\nSi fue usted, no tiene que hacer nada. Si NO fue usted, recupere su contraseña de inmediato${urlRecuperar ? ` en ${urlRecuperar}` : ''} y avise al administrador.`,
+        html: plantillaHtml({
+            titulo: 'Su contraseña fue cambiada',
+            etiqueta: 'Aviso de seguridad',
+            color: '#1565c0',
+            cuerpo: `Hola <strong>${escaparHtml(usuario.nombre_completo)}</strong>,<br/><br/>La contraseña de su cuenta en el Sistema de Paz y Salvo Contractual se cambió el <strong>${escaparHtml(fecha)}</strong> (${escaparHtml(como)}). Las sesiones abiertas en otros equipos se cerraron por seguridad.<br/><br/>Si fue usted, no tiene que hacer nada.`,
+            nota: {
+                titulo: '¿No fue usted?',
+                texto: 'Recupere su contraseña de inmediato con el botón de abajo y avise al administrador del sistema.',
+                color: '#c62828',
+                fondo: '#fdecea'
+            },
+            boton: urlRecuperar ? { texto: 'Recuperar mi contraseña', url: urlRecuperar, color: '#1565c0' } : undefined
+        })
+    });
+};
+
 // Flujo 1: Login con bloqueo por intentos fallidos
 exports.login = asyncHandler(async (req, res) => {
     const { correo_institucional, password } = req.body;
 
     if (!esTexto(correo_institucional) || !esTexto(password) || !correo_institucional.trim() || !password) {
-        throw new AppError('Por favor, ingrese correo institucional y contraseña.', 400);
+        throw new AppError('Por favor, ingrese su correo o número de documento y la contraseña.', 400);
     }
     if (password.length > LONGITUD_MAX_PASSWORD) {
         throw new AppError('Credenciales inválidas.', 401);
     }
 
-    const usuario = await Usuario.findOne({ correo_institucional: correo_institucional.trim().toLowerCase() });
+    // Se ingresa con el correo institucional o con el número de documento (cédula, único)
+    const usuario = await buscarPorCorreoODocumento(correo_institucional.trim());
     if (!usuario) {
         // Se gasta el mismo tiempo que con un usuario real (evita enumerar cuentas por latencia)
         await bcrypt.compare(password, HASH_FALSO);
@@ -78,6 +116,7 @@ exports.login = asyncHandler(async (req, res) => {
             id: usuario._id,
             nombre: usuario.nombre_completo,
             correo: usuario.correo_institucional,
+            documento: usuario.documento || '',
             rol: usuario.rol
         }
     });
@@ -86,13 +125,15 @@ exports.login = asyncHandler(async (req, res) => {
 // Flujo 5: Solicitar recuperación de contraseña (genera token efímero)
 exports.recuperar = asyncHandler(async (req, res) => {
     const { correo_institucional } = req.body;
-    const respuestaGenerica = { mensaje: 'Si el correo existe, se ha enviado un enlace de recuperación.' };
+    const respuestaGenerica = { mensaje: 'Si la cuenta existe, se ha enviado un enlace de recuperación a su correo.' };
 
     if (!esTexto(correo_institucional) || !correo_institucional.trim()) {
-        throw new AppError('Por favor, ingrese su correo institucional.', 400);
+        throw new AppError('Por favor, ingrese su correo o número de documento.', 400);
     }
 
-    const usuario = await Usuario.findOne({ correo_institucional: correo_institucional.trim().toLowerCase() });
+    // Igual que en el login: con el correo institucional o con el número de documento.
+    // El enlace siempre se envía al correo registrado de la cuenta.
+    const usuario = await buscarPorCorreoODocumento(correo_institucional.trim());
 
     // Anti-enumeración: siempre responde 200 con mensaje genérico
     if (!usuario || usuario.activo === false) {
@@ -105,19 +146,52 @@ exports.recuperar = asyncHandler(async (req, res) => {
     usuario.token_expiracion = new Date(Date.now() + 15 * 60 * 1000);
     await usuario.save();
 
-    const enlace = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/restablecer?token=${token}`;
+    // Primera URL de FRONTEND_URL (puede traer varias separadas por coma), sin "/" final
+    const baseFrontend =
+        String(process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/+$/, '') ||
+        'http://localhost:5173';
+    const enlace = `${baseFrontend}/restablecer?token=${token}`;
     await enviarCorreo({
         to: usuario.correo_institucional,
         subject: 'Recuperación de contraseña - Paz y Salvo SENA',
-        text: `Hola ${usuario.nombre_completo},\n\nPara restablecer su contraseña ingrese al siguiente enlace (válido por 15 minutos):\n${enlace}\n\nSi no solicitó este cambio, ignore este mensaje.`,
+        text: `Hola ${usuario.nombre_completo},\n\nPara restablecer su contraseña ingrese al siguiente enlace (válido por 15 minutos y de un solo uso):\n${enlace}\n\nSi el enlace no abre, entre a «¿Olvidó su contraseña?» > «Ya tengo un código» y pegue este código:\n${token}\n\nSi no solicitó este cambio, ignore este mensaje.`,
         html: plantillaHtml({
-            titulo: 'Recuperación de contraseña',
+            titulo: 'Restablezca su contraseña',
+            etiqueta: 'Recuperación de contraseña',
             color: '#1565c0',
-            cuerpo: `Hola <strong>${escaparHtml(usuario.nombre_completo)}</strong>,<br/><br/>Para restablecer su contraseña haga clic en el siguiente botón. El enlace es válido por <strong>15 minutos</strong>.${botonHtml('Restablecer contraseña', enlace)}Si no solicitó este cambio, puede ignorar este mensaje.`
+            cuerpo: `Hola <strong>${escaparHtml(usuario.nombre_completo)}</strong>,<br/><br/>Recibimos una solicitud para restablecer la contraseña de su cuenta en el Sistema de Paz y Salvo Contractual. Haga clic en el botón para crear una nueva. El enlace es válido por <strong>15 minutos</strong> y solo se puede usar una vez.`,
+            boton: { texto: 'Restablecer contraseña', url: enlace, color: '#1565c0' },
+            codigo: {
+                texto: 'Si el botón no funciona, entre a «¿Olvidó su contraseña?» → «Ya tengo un código» y pegue este código (vence a los mismos 15 minutos):',
+                valor: token
+            },
+            nota: {
+                titulo: '¿No fue usted?',
+                texto: 'Si no solicitó este cambio, ignore este mensaje: su contraseña actual sigue siendo válida.',
+                color: '#1565c0',
+                fondo: '#e8f1fb'
+            }
         })
     });
 
     return res.status(200).json(respuestaGenerica);
+});
+
+// Flujo 5: Comprobar un enlace o código de recuperación antes de mostrar el formulario
+// (body { token }). Así la página avisa de inmediato si venció o ya se usó.
+exports.validarRecuperacion = asyncHandler(async (req, res) => {
+    const { token } = req.body;
+    if (!esTexto(token) || !token.trim()) {
+        throw new AppError('El enlace es inválido o ha expirado.', 400);
+    }
+    const usuario = await Usuario.findOne({
+        token_recuperacion: hashToken(token.trim()),
+        token_expiracion: { $gt: new Date() }
+    }).select('token_expiracion');
+    if (!usuario) {
+        throw new AppError('El enlace es inválido o ha expirado.', 400);
+    }
+    return res.status(200).json({ valido: true, expira: usuario.token_expiracion });
 });
 
 // Flujo 5: Restablecer contraseña con token efímero (body { token, nueva_password })
@@ -141,6 +215,10 @@ exports.restablecer = asyncHandler(async (req, res) => {
     if (!politica.valida) {
         throw new AppError(politica.mensaje, 400);
     }
+    // Igual que al cambiarla con sesión iniciada: la nueva no puede ser la misma de antes
+    if (await bcrypt.compare(nueva_password, usuario.password_hash)) {
+        throw new AppError('La contraseña nueva debe ser diferente de la anterior.', 400);
+    }
 
     usuario.password_hash = await hashPassword(nueva_password);
     usuario.password_changed_at = new Date();
@@ -150,7 +228,14 @@ exports.restablecer = asyncHandler(async (req, res) => {
     usuario.bloqueado_hasta = null;
     await usuario.save();
 
-    return res.status(200).json({ mensaje: 'Contraseña restablecida exitosamente.' });
+    await avisarCambioPassword(usuario, 'con el enlace de recuperación');
+
+    // El correo se devuelve para dejarlo escrito en el inicio de sesión (quien tiene el
+    // enlace ya demostró ser el dueño de la cuenta)
+    return res.status(200).json({
+        mensaje: 'Contraseña restablecida exitosamente.',
+        correo: usuario.correo_institucional
+    });
 });
 
 // RF-015: Cambiar contraseña (autenticado)
@@ -180,10 +265,14 @@ exports.cambiarPassword = asyncHandler(async (req, res) => {
         throw new AppError('La nueva contraseña debe ser diferente de la actual.', 400);
     }
 
+    // El primer cambio (contraseña inicial asignada) no se avisa: lo hace la propia persona al entrar
+    const eraCambioObligatorio = !usuario.password_changed_at;
     usuario.password_hash = await hashPassword(nueva_password);
     // Invalida todos los tokens emitidos antes de este momento (incluido el actual)
     usuario.password_changed_at = new Date();
     await usuario.save();
+
+    if (!eraCambioObligatorio) await avisarCambioPassword(usuario, 'desde Mi perfil');
 
     // Se entrega un token nuevo para que la sesión actual continúe sin volver a iniciar sesión
     return res.status(200).json({

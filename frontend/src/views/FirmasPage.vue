@@ -8,16 +8,14 @@
         </div>
         <div class="text-subtitle2 text-grey-7">
           Certificado GCCON-F-088 —
-          <span v-if="esContratista" class="text-weight-bold text-primary"
-            >Vista Contratista (RF-005, RF-010)</span
-          >
+          <span v-if="esContratista" class="text-weight-bold text-primary">Vista Contratista</span>
           <span v-else-if="esResponsableArea" class="text-weight-bold text-primary"
-            >Vista Responsable de Área (RF-008, RF-014)</span
+            >Vista Responsable de Área</span
           >
           <span v-else class="text-weight-bold text-primary"
-            >Vista Supervisión y Administración (RF-006)</span
+            >Firmas de las dependencias a su cargo</span
           >
-          {{ solicitudActual ? ` | Solicitud: ${codigoSolicitud}` : '' }}
+          {{ solicitudActual ? ` | Solicitud: ${etiquetaSolicitud}` : '' }}
         </div>
       </div>
 
@@ -25,7 +23,7 @@
         <q-btn
           v-if="solicitudActual"
           outline
-          color="secondary"
+          color="primary"
           icon="list"
           label="Ver Todas las Solicitudes"
           @click="volverALista"
@@ -36,6 +34,14 @@
           icon="arrow_back"
           label="Volver a Solicitudes"
           @click="router.push({ name: 'solicitudes' })"
+        />
+        <q-btn
+          v-if="solicitudActual?.tieneCertificado"
+          color="teal"
+          icon="inventory_2"
+          label="Certificado Mi Inventario"
+          unelevated
+          @click="verCertificadoInventario"
         />
         <q-btn
           v-if="solicitudActual"
@@ -53,42 +59,67 @@
       <q-card flat bordered class="q-pa-md q-mb-lg">
         <q-card-section>
           <div class="text-h6 text-primary text-weight-bold q-mb-xs">
-            {{
-              esContratista
-                ? 'Mis Solicitudes de Paz y Salvo'
-                : 'Solicitudes Disponibles para Dictamen / Firma'
-            }}
+            {{ esContratista ? 'Mis Solicitudes de Paz y Salvo' : 'Firmas pendientes de su área' }}
           </div>
           <div class="text-caption text-grey-7 q-mb-md">
             {{
               esContratista
-                ? 'Consulte el estado de su trámite en tiempo real. Cuando las dependencias otorguen el visto bueno en bienes, podrá estampar su firma final (RF-005, RF-010).'
-                : 'Seleccione una solicitud para revisar los bienes a cargo del contratista y emitir su dictamen aprobatorio (firma) o registrar novedades de rechazo (RF-008, RF-014).'
+                ? 'Consulte el estado de su trámite en tiempo real. Cuando las dependencias otorguen el visto bueno en bienes, podrá estampar su firma final.'
+                : 'Solicitudes aprobadas por el supervisor que esperan la firma de una dependencia a su cargo. Revise los bienes y firme la casilla o recházela con observaciones.'
             }}
           </div>
 
           <q-table
+            class="tabla-movil"
             flat
             bordered
             :rows="solicitudesParaBandeja"
             :columns="columnasBandeja"
             row-key="id"
-            no-data-label="No hay solicitudes registradas"
+            wrap-cells
+            :loading="cargandoBandeja"
+            :no-data-label="
+              esContratista
+                ? 'No hay solicitudes registradas'
+                : 'No tiene firmas pendientes. ¡Todo al día!'
+            "
           >
+            <template #body-cell-dependencia="props">
+              <q-td :props="props">
+                <template v-if="props.row.areasPendientes?.length">
+                  <q-badge
+                    v-for="area in props.row.areasPendientes"
+                    :key="area"
+                    color="amber-2"
+                    text-color="brown-9"
+                    class="q-mr-xs q-pa-xs"
+                  >
+                    <q-icon name="draw" size="12px" class="q-mr-xs" />{{ area }}
+                  </q-badge>
+                </template>
+                <span v-else>{{ props.value }}</span>
+              </q-td>
+            </template>
             <template #body-cell-estado="props">
               <q-td :props="props" class="text-center">
-                <q-badge
-                  :color="
-                    props.row.estado === 'Firmado' || props.row.estado === 'Finalizado'
-                      ? 'positive'
-                      : props.row.estado === 'Rechazado'
-                        ? 'negative'
-                        : 'warning'
-                  "
-                  class="text-weight-bold q-pa-xs"
-                >
+                <q-badge :color="colorEstado(props.row.estado)" class="text-weight-bold q-pa-xs">
                   {{ etiquetaEstado(props.row.estado) }}
                 </q-badge>
+                <div v-if="plazoVencido(props.row)" class="q-mt-xs">
+                  <q-chip
+                    dense
+                    size="xs"
+                    color="red-1"
+                    text-color="negative"
+                    icon="event_busy"
+                    class="q-ma-none text-weight-bold"
+                  >
+                    Plazo vencido
+                    <q-tooltip class="bg-grey-9 text-caption">
+                      La fecha de terminación ({{ aDMY(props.row.fecha_fin) }}) ya pasó
+                    </q-tooltip>
+                  </q-chip>
+                </div>
               </q-td>
             </template>
 
@@ -131,7 +162,8 @@
                   </q-btn>
                 </template>
 
-                <!-- Para Dictamen y firma oficial (Responsable de Área, Supervisor, Administrador) -->
+                <!-- Quien firma (Responsable de Área o Supervisor con dependencia a cargo): la bandeja
+                     solo trae solicitudes con una casilla pendiente de su área -->
                 <template v-else-if="!esContratista">
                   <!-- Botón Firmar / Dictamen Positivo -->
                   <q-btn
@@ -184,16 +216,65 @@
                   </q-btn>
                 </template>
 
-                <!-- Botón Ver Certificado PDF (Siempre disponible) -->
+                <!-- Ver el certificado GCCON-F-088 -->
                 <q-btn
                   flat
                   round
                   dense
                   color="red-7"
-                  icon="picture_as_pdf"
+                  icon="description"
                   @click="verPdfFila(props.row)"
                 >
-                  <q-tooltip>Ver Certificado PDF</q-tooltip>
+                  <q-tooltip>Ver certificado GCCON-F-088</q-tooltip>
+                </q-btn>
+              </q-td>
+            </template>
+          </q-table>
+        </q-card-section>
+      </q-card>
+
+      <!-- Historial: casillas que su área ya firmó o rechazó (solo consulta) -->
+      <q-card v-if="!esContratista" flat bordered class="q-pa-md">
+        <q-card-section>
+          <div class="text-h6 text-primary text-weight-bold q-mb-xs">
+            Historial de firmas de su área
+          </div>
+          <div class="text-caption text-grey-7 q-mb-md">
+            Casillas ya firmadas o rechazadas. Solo consulta.
+          </div>
+          <q-table
+            class="tabla-movil"
+            flat
+            bordered
+            :rows="historialFirmas"
+            :columns="columnasHistorial"
+            row-key="id"
+            wrap-cells
+            :loading="cargandoBandeja"
+            no-data-label="Su área aún no ha firmado ni rechazado solicitudes"
+            :pagination="{ rowsPerPage: 5, sortBy: 'fecha', descending: true }"
+          >
+            <template #body-cell-resultado="props">
+              <q-td :props="props" class="text-center">
+                <q-badge
+                  :color="props.row.resultado === 'Aprobado' ? 'positive' : 'negative'"
+                  class="text-weight-bold q-pa-xs"
+                >
+                  {{ props.row.resultado === 'Aprobado' ? 'Firmada' : 'Rechazada' }}
+                </q-badge>
+              </q-td>
+            </template>
+            <template #body-cell-acciones="props">
+              <q-td :props="props" class="text-center">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  color="red-7"
+                  icon="description"
+                  @click="verPdfFila(props.row)"
+                >
+                  <q-tooltip>Ver certificado GCCON-F-088</q-tooltip>
                 </q-btn>
               </q-td>
             </template>
@@ -209,17 +290,11 @@
         <q-card flat bordered class="q-pa-md">
           <q-card-section>
             <div class="row items-center justify-between q-mb-md">
-              <div class="text-h6 text-secondary text-weight-bold">
+              <div class="text-h6 text-primary text-weight-bold">
                 FORMATO GCCON-F-088 - PAZ Y SALVO CONTRACTUAL
               </div>
               <q-badge
-                :color="
-                  solicitudActual.estado === 'Firmado' || solicitudActual.estado === 'Finalizado'
-                    ? 'positive'
-                    : solicitudActual.estado === 'Rechazado'
-                      ? 'negative'
-                      : 'warning'
-                "
+                :color="colorEstado(solicitudActual.estado)"
                 class="text-weight-bold q-pa-xs"
               >
                 Estado: {{ etiquetaEstado(solicitudActual.estado) }}
@@ -284,7 +359,7 @@
                 }}
               </div>
               <div class="col-12 col-sm-6">
-                <strong>Responsable de Área:</strong>
+                <strong>Supervisor:</strong>
                 {{ solicitudActual.responsable || solicitudActual.supervisor || 'No asignado' }}
               </div>
               <div class="col-12 col-sm-6"><strong>Fecha:</strong> {{ solicitudActual.fecha }}</div>
@@ -293,7 +368,11 @@
             <!-- Vista previa de firma estampada si ya se firmó -->
             <div v-if="firmaActual" class="q-mt-md q-pa-sm bg-grey-1 rounded-borders border-dashed">
               <div class="text-caption text-weight-bold text-grey-8 q-mb-xs">
-                {{ esContratista ? 'Firma Manuscrita del Contratista:' : 'Firma Manuscrita del Responsable de Área:' }}
+                {{
+                  esContratista
+                    ? 'Firma Manuscrita del Contratista:'
+                    : 'Firma Manuscrita del Responsable de Área:'
+                }}
               </div>
               <img
                 :src="firmaActual"
@@ -317,6 +396,7 @@
               </div>
 
               <q-table
+                class="tabla-movil"
                 flat
                 bordered
                 dense
@@ -360,11 +440,20 @@
               <!-- Paso 1: Supervisor -->
               <q-item>
                 <q-item-section avatar>
-                  <q-icon name="check_circle" color="positive" />
+                  <q-icon
+                    :name="supervisorAprobo ? 'check_circle' : 'pending'"
+                    :color="supervisorAprobo ? 'positive' : 'warning'"
+                  />
                 </q-item-section>
                 <q-item-section>
                   <q-item-label class="text-weight-bold">Supervisor de Contrato</q-item-label>
-                  <q-item-label caption>Aprobado para firmas (RF-006)</q-item-label>
+                  <q-item-label caption>
+                    {{
+                      supervisorAprobo
+                        ? 'Aprobado para firmas'
+                        : 'Pendiente de aprobación del supervisor'
+                    }}
+                  </q-item-label>
                 </q-item-section>
               </q-item>
 
@@ -373,14 +462,14 @@
                 <q-item-section avatar>
                   <q-icon
                     :name="
-                      esFirmado
+                      areasCompletas
                         ? 'check_circle'
                         : solicitudActual.estado === 'Rechazado'
                           ? 'cancel'
                           : 'pending'
                     "
                     :color="
-                      esFirmado
+                      areasCompletas
                         ? 'positive'
                         : solicitudActual.estado === 'Rechazado'
                           ? 'negative'
@@ -389,14 +478,16 @@
                   />
                 </q-item-section>
                 <q-item-section>
-                  <q-item-label class="text-weight-bold">Responsable de Área</q-item-label>
+                  <q-item-label class="text-weight-bold">Responsables de Área</q-item-label>
                   <q-item-label caption>
                     {{
-                      esFirmado
-                        ? 'Paz y Salvo de Bienes Aprobado (RF-008)'
+                      areasCompletas
+                        ? 'Todas las dependencias firmaron'
                         : solicitudActual.estado === 'Rechazado'
-                          ? 'Rechazado con Observaciones (RF-014)'
-                          : 'Pendiente de dictamen de bienes'
+                          ? 'Rechazado con Observaciones'
+                          : solicitudActual.estado === 'Pendiente de Firmas'
+                            ? 'Dependencias revisando y firmando'
+                            : 'Aún no se abren las firmas'
                     }}
                   </q-item-label>
                 </q-item-section>
@@ -407,20 +498,20 @@
                 <q-item-section avatar>
                   <q-icon
                     :name="
-                      firmaActual
+                      solicitudActual.estado === 'Finalizado'
                         ? 'check_circle'
                         : solicitudActual.estado === 'Rechazado'
                           ? 'block'
-                          : esFirmado
+                          : solicitudActual.estado === 'Pendiente de Firma del Contratista'
                             ? 'edit_note'
                             : 'lock'
                     "
                     :color="
-                      firmaActual
+                      solicitudActual.estado === 'Finalizado'
                         ? 'positive'
                         : solicitudActual.estado === 'Rechazado'
                           ? 'negative'
-                          : esFirmado
+                          : solicitudActual.estado === 'Pendiente de Firma del Contratista'
                             ? 'primary'
                             : 'grey-6'
                     "
@@ -430,11 +521,11 @@
                   <q-item-label class="text-weight-bold">Firma del Contratista</q-item-label>
                   <q-item-label caption>
                     {{
-                      firmaActual
-                        ? 'Firma de cierre estampada (RF-010)'
+                      solicitudActual.estado === 'Finalizado'
+                        ? 'Firma de cierre estampada: paz y salvo cerrado'
                         : solicitudActual.estado === 'Rechazado'
                           ? 'Firma bloqueada por novedades'
-                          : esFirmado
+                          : solicitudActual.estado === 'Pendiente de Firma del Contratista'
                             ? 'Habilitada: Proceda a firmar'
                             : 'Pendiente visto bueno de áreas'
                     }}
@@ -469,14 +560,10 @@
 
               <!-- Botón Firmar Contratista (Se habilita cuando está en orden) -->
               <q-btn
-                v-if="solicitudActual.estado !== 'Rechazado'"
+                v-if="contratistaPuedeFirmar"
                 color="positive"
                 icon="draw"
-                :label="
-                  firmaActual
-                    ? 'Modificar Firma del Contratista'
-                    : 'Estampar Firma del Contratista (Cierre GCCON-F-088)'
-                "
+                label="Estampar Firma y Cerrar Paz y Salvo (GCCON-F-088)"
                 unelevated
                 class="full-width text-weight-bold"
                 @click="abrirModalFirma"
@@ -485,8 +572,14 @@
                 v-else
                 disable
                 color="grey-6"
-                icon="lock"
-                label="Firma Retenida por Novedades"
+                :icon="solicitudActual.estado === 'Finalizado' ? 'verified' : 'lock'"
+                :label="
+                  solicitudActual.estado === 'Rechazado'
+                    ? 'Firma Retenida por Novedades'
+                    : solicitudActual.estado === 'Finalizado'
+                      ? 'Paz y Salvo Cerrado'
+                      : 'Disponible cuando firmen todas las dependencias'
+                "
                 unelevated
                 class="full-width"
               />
@@ -503,17 +596,17 @@
             </div>
 
             <!-- Acciones para RESPONSABLE DE ÁREA -->
-            <div v-else-if="esResponsableArea" class="q-mt-lg column q-gutter-sm">
+            <div v-else-if="firmaComoArea" class="q-mt-lg column q-gutter-sm">
               <!-- Botón Firmar / Dictamen Positivo de Área -->
               <q-btn
                 color="positive"
                 icon="draw"
                 :label="
-                  esFirmado
-                    ? 'Dictamen Aprobado (Firmado)'
-                    : 'Aprobar y Firmar Paz y Salvo del Área'
+                  casillaPendiente
+                    ? 'Aprobar y Firmar Paz y Salvo del Área'
+                    : 'Su área no tiene firmas pendientes en esta solicitud'
                 "
-                :disable="esFirmado"
+                :disable="!casillaPendiente"
                 unelevated
                 class="full-width text-weight-bold"
                 @click="abrirModalFirma"
@@ -526,6 +619,7 @@
                 icon="report_problem"
                 label="Rechazar / Novedad de Bienes"
                 class="full-width text-weight-bold"
+                :disable="!casillaPendiente"
                 @click="abrirModalRechazo(solicitudActual)"
               />
 
@@ -547,7 +641,8 @@
                   <q-icon name="verified_user" color="primary" />
                 </template>
                 <div>
-                  <strong>Vista de Supervisión y Control:</strong> La firma de paz y salvo corresponde exclusivamente al Responsable de Área asignado.
+                  <strong>Vista de Supervisión y Control:</strong> La firma de paz y salvo
+                  corresponde exclusivamente al Responsable de Área asignado.
                 </div>
               </q-banner>
 
@@ -567,8 +662,8 @@
 
     <!-- Diálogo con Canvas para Dibujar y Capturar la Firma -->
     <q-dialog v-model="dialogoFirma" persistent>
-      <q-card style="min-width: 480px; max-width: 90vw">
-        <q-card-section class="bg-primary text-white row items-center justify-between">
+      <q-card style="width: 480px; max-width: 95vw">
+        <q-card-section class="bg-primary text-white row items-center justify-between no-wrap">
           <div class="text-h6">
             <q-icon name="draw" class="q-mr-sm" />
             Estampar Firma Manuscrita
@@ -578,9 +673,9 @@
 
         <q-card-section class="q-pa-md">
           <div class="text-caption text-grey-8 q-mb-sm">
-            Dibuje su firma en el recuadro. Por seguridad y cumplimiento de la normativa SENA, la
-            firma <strong>no se almacena en la base de datos</strong>; se estampa directamente en el
-            archivo PDF oficial.
+            Dibuje su firma en el recuadro (o cargue una imagen PNG/JPEG de máximo 512 KB). La firma
+            queda registrada en el sistema junto con un código de verificación (hash) y se muestra
+            en el certificado oficial.
           </div>
           <FirmaCanvas ref="canvasRef" />
         </q-card-section>
@@ -600,8 +695,8 @@
 
     <!-- Diálogo / Pantalla de Observaciones y Novedad de Bienes -->
     <q-dialog v-model="dialogoRechazo" persistent>
-      <q-card style="min-width: 520px; max-width: 90vw">
-        <q-card-section class="bg-negative text-white row items-center justify-between">
+      <q-card style="width: 520px; max-width: 95vw">
+        <q-card-section class="bg-negative text-white row items-center justify-between no-wrap">
           <div class="text-h6 text-weight-bold">
             <q-icon name="report_problem" class="q-mr-sm" />
             Dictamen con Observaciones / Rechazo de Firma
@@ -633,7 +728,7 @@
               </div>
               <div class="col-12">
                 <strong>Dependencia:</strong>
-                {{ solicitudRechazar?.dependencia || 'Gestión Tecnológica' }}
+                {{ solicitudRechazar?.dependencia || '—' }}
               </div>
             </div>
           </q-card>
@@ -677,8 +772,8 @@
                     {{ bien.descripcion || bien.nombre }}
                   </q-item-label>
                   <q-item-label caption>
-                    Placa/Código: {{ bien.codigo_inventario || bien.codigo || 'S/C' }} | Estado
-                    físico: {{ bien.estado_bien || 'Bueno' }}
+                    Placa/Código: {{ bien.codigo_inventario || bien.codigo || 'S/C' }} | Cantidad:
+                    {{ bien.cantidad || 1 }} | Estado físico: {{ bien.estado_bien || 'Bueno' }}
                   </q-item-label>
                 </q-item-section>
                 <q-item-section side>
@@ -725,14 +820,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
 import api from '../services/api'
-import { etiquetaEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado } from '../utils/estados'
+import { plazoVencido, aDMY } from '../utils/rangoFechas.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -744,6 +840,11 @@ const esContratista = computed(() => auth.rolUsuario === 'CONTRATISTA')
 const esResponsableArea = computed(() => auth.rolUsuario === 'RESPONSABLE_AREA')
 const esSupervisorOAdmin = computed(
   () => auth.rolUsuario === 'SUPERVISOR' || auth.rolUsuario === 'ADMINISTRADOR',
+)
+// Firma como área: el Responsable de Área, o el Supervisor con una casilla pendiente de una
+// dependencia a su cargo en esta solicitud
+const firmaComoArea = computed(
+  () => esResponsableArea.value || (auth.rolUsuario === 'SUPERVISOR' && casillaPendiente.value),
 )
 
 function normalizarTexto(txt) {
@@ -787,48 +888,84 @@ const solicitudesParaBandeja = computed(() => {
     })
   }
 
-  // 2. Si es SUPERVISOR: Solo solicitudes bajo su supervisión
-  if (rol === 'SUPERVISOR') {
-    const u = auth.usuario
-    const miNombre = normalizarTexto(u.nombre || u.nombre_completo)
-    const miCorreo = normalizarTexto(u.correo || u.correo_institucional)
-    const miDep = normalizarTexto(u.dependencia)
-
-    return lista.filter((s) => {
-      const resp = normalizarTexto(s.responsable || s.supervisor)
-      const dep = normalizarTexto(s.dependencia)
-      const cor = normalizarTexto(s.correoSupervisor || s.correo_supervisor)
-
-      if (miNombre && resp && (resp.includes(miNombre) || miNombre.includes(resp))) return true
-      if (miCorreo && cor && miCorreo === cor) return true
-      if (miDep && dep && (dep.includes(miDep) || miDep.includes(dep))) return true
-
-      return false
-    })
+  // 2. Responsable de Área o Supervisor: solo las solicitudes con una casilla PENDIENTE de una
+  // dependencia a su cargo (las finalizadas o ya firmadas pasan al historial)
+  const porContrato = new Map()
+  for (const p of bandejaPendientes.value) {
+    const id = String(p.contrato_id?._id || p.contrato_id || '')
+    if (!id) continue
+    const areas = porContrato.get(id) || []
+    // Casilla de un coordinador que no puede firmar: la firma su apoyo en su nombre
+    const nombreArea = p.area_id?.nombre_dependencia
+      ? `${p.area_id.nombre_dependencia}${p.en_nombre_de ? ` (en nombre de ${p.en_nombre_de.nombre_completo})` : ''}`
+      : ''
+    if (nombreArea && !areas.includes(nombreArea)) areas.push(nombreArea)
+    porContrato.set(id, areas)
   }
-
-  // 3. Si es RESPONSABLE_AREA: ve solicitudes de su área / pendientes de firma
-  if (rol === 'RESPONSABLE_AREA') {
-    const u = auth.usuario
-    const miDep = normalizarTexto(u.dependencia)
-    if (miDep) {
-      const filtradas = lista.filter((s) => {
-        const dep = normalizarTexto(s.dependencia)
-        if (dep && (dep.includes(miDep) || miDep.includes(dep))) return true
-        if (Array.isArray(s.firmas)) {
-          return s.firmas.some((f) => {
-            const nomF = normalizarTexto(f.dependenciaNombre || f.dependencia)
-            return nomF && (nomF.includes(miDep) || miDep.includes(nomF))
-          })
-        }
-        return false
-      })
-      if (filtradas.length > 0) return filtradas
-    }
-  }
-
+  // Con la solicitud en firmas (si una dependencia la rechazó, vuelve al contratista)
   return lista
+    .filter((s) => porContrato.has(String(s._id)) && s.estado === 'Pendiente de Firmas')
+    .map((s) => ({ ...s, areasPendientes: porContrato.get(String(s._id)) }))
 })
+
+// Casillas pendientes y ya resueltas de las dependencias a cargo del usuario
+const bandejaPendientes = ref([])
+const historialFirmas = ref([])
+const cargandoBandeja = ref(false)
+async function cargarBandeja() {
+  if (esContratista.value) return
+  cargandoBandeja.value = true
+  try {
+    const [pend, hist] = await Promise.allSettled([
+      api.get('/firmas/pendientes'),
+      api.get('/firmas/historial'),
+    ])
+    bandejaPendientes.value =
+      pend.status === 'fulfilled' && Array.isArray(pend.value.data) ? pend.value.data : []
+    const historial =
+      hist.status === 'fulfilled' && Array.isArray(hist.value.data) ? hist.value.data : []
+    historialFirmas.value = historial
+      .filter((t) => ['Aprobado', 'Rechazado'].includes(t.estado) && t.contrato_id)
+      .map((t) => ({
+        id: t._id,
+        _id: t.contrato_id?._id || t.contrato_id,
+        numeroContrato: t.contrato_id?.numero_contrato || '—',
+        contratista: t.contrato_id?.nombre_contratista || '—',
+        area: t.area_id?.nombre_dependencia || '—',
+        resultado: t.estado,
+        firmadoPor:
+          (t.usuario_id?.nombre_completo || t.nombre_firmante || '') +
+          (t.nombre_en_nombre_de ? ` (en nombre de ${t.nombre_en_nombre_de})` : ''),
+        fecha: t.fecha_firma || t.updatedAt || null,
+      }))
+  } finally {
+    cargandoBandeja.value = false
+  }
+}
+
+const columnasHistorial = [
+  { name: 'contrato', label: 'Contrato', field: 'numeroContrato', align: 'left', sortable: true },
+  {
+    name: 'contratista',
+    label: 'Contratista',
+    field: 'contratista',
+    align: 'left',
+    sortable: true,
+  },
+  { name: 'area', label: 'Dependencia', field: 'area', align: 'left', sortable: true },
+  { name: 'resultado', label: 'Resultado', field: 'resultado', align: 'center' },
+  { name: 'firmadoPor', label: 'Firmó', field: 'firmadoPor', align: 'left' },
+  {
+    name: 'fecha',
+    label: 'Fecha',
+    field: 'fecha',
+    align: 'left',
+    sortable: true,
+    format: (v) =>
+      v ? new Date(v).toLocaleDateString('es-CO', { timeZone: 'America/Bogota' }) : '—',
+  },
+  { name: 'acciones', label: '', align: 'center' },
+]
 
 const dialogoFirma = ref(false)
 const dialogoRechazo = ref(false)
@@ -871,7 +1008,7 @@ const columnasBandeja = [
   },
   {
     name: 'dependencia',
-    label: 'Dependencia',
+    label: 'Dependencia que firma',
     field: (row) => row.dependencia || row.nombreDependencia || '—',
     align: 'left',
   },
@@ -904,132 +1041,129 @@ const columnasBienes = [
 
 // Obtener el código enviado por query params: /app/firmas?codigo=SOL-2026-001
 const codigoSolicitud = computed(() => route.query.codigo)
+// En el encabezado se muestra el número de la solicitud y del contrato, no el id interno de la base
+const etiquetaSolicitud = computed(() => {
+  const s = solicitudActual.value
+  if (!s) return ''
+  const partes = [s.numeroSolicitud, s.numeroContrato].filter(Boolean)
+  return partes.length ? partes.join(' · ') : codigoSolicitud.value
+})
 
 // Buscar la solicitud en el store comprobando múltiples nombres de propiedad
+// El código puede ser el _id, el número de contrato o el número de solicitud
+async function verCertificadoInventario() {
+  try {
+    await store.descargarCertificado(solicitudActual.value._id)
+  } catch {
+    $q.notify({ type: 'negative', message: 'No se pudo abrir el certificado de Mi Inventario.' })
+  }
+}
+
 const solicitudActual = computed(() => {
   if (!codigoSolicitud.value) return null
-  return (
-    store.solicitudes.find(
-      (s) =>
-        (s.numeroSolicitud || s.solicitud || s.codigo || s.numeroContrato || s.contrato) ===
-        codigoSolicitud.value,
-    ) || null
-  )
+  return store.obtenerPorCodigo(codigoSolicitud.value) || null
 })
+
+// Estados posteriores a la aprobación del supervisor / a la firma de todas las áreas
+const supervisorAprobo = computed(() =>
+  ['Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Finalizado', 'Rechazado'].includes(
+    solicitudActual.value?.estado,
+  ),
+)
+const areasCompletas = computed(() =>
+  ['Pendiente de Firma del Contratista', 'Finalizado'].includes(solicitudActual.value?.estado),
+)
 
 const esFirmado = computed(() => {
   const est = solicitudActual.value?.estado
   return est === 'Firmado' || est === 'Finalizado' || est === 'Aprobado'
 })
 
+// Inventario real del contrato, consultado en el servidor
+const bienesServidor = ref([])
+const cargandoBienes = ref(false)
+// El servidor indica si el responsable aún tiene un casillero Pendiente en esta solicitud
+const casillaPendiente = ref(false)
+// La firma del contratista cierra el trámite: solo cuando todas las áreas firmaron
+const contratistaPuedeFirmar = computed(
+  () =>
+    esContratista.value && solicitudActual.value?.estado === 'Pendiente de Firma del Contratista',
+)
+
 const listaBienes = computed(() => {
   if (!solicitudActual.value) return []
-  if (Array.isArray(solicitudActual.value.bienes) && solicitudActual.value.bienes.length > 0) {
-    return solicitudActual.value.bienes
-  }
-  const cod =
-    solicitudActual.value.numeroContrato || solicitudActual.value.numeroSolicitud || '1042'
-  const sufijo = String(cod).replace(/\D/g, '').slice(-4).padStart(4, '0')
-  return [
-    {
-      descripcion: 'Equipo de cómputo portátil y cargador original',
-      codigo_inventario: `INV-TIC-${sufijo}`,
-      estado_bien: 'Bueno',
-      cantidad: 1,
-      estado_entrega: esFirmado.value
+  const estado = solicitudActual.value.estado
+  return bienesServidor.value.map((b) => ({
+    ...b,
+    // Con todas las áreas firmadas (solo falta el contratista) los bienes ya se recibieron
+    estado_entrega:
+      esFirmado.value || estado === 'Pendiente de Firma del Contratista'
         ? 'Devuelto'
-        : solicitudActual.value.estado === 'Rechazado'
+        : estado === 'Rechazado'
           ? 'Pendiente'
           : 'En revisión',
-    },
-    {
-      descripcion: 'Carnet de identificación y tarjeta de proximidad',
-      codigo_inventario: `INV-SEC-${sufijo}`,
-      estado_bien: 'Bueno',
-      cantidad: 1,
-      estado_entrega: esFirmado.value
-        ? 'Devuelto'
-        : solicitudActual.value.estado === 'Rechazado'
-          ? 'Pendiente'
-          : 'En revisión',
-    },
-  ]
+  }))
 })
+
+async function cargarBienes(contratoId) {
+  bienesServidor.value = []
+  casillaPendiente.value = false
+  if (!contratoId) return
+  cargandoBienes.value = true
+  try {
+    const { data } = await api.get(`/contratos/${contratoId}`)
+    bienesServidor.value = Array.isArray(data?.bienes) ? data.bienes : []
+    if (esResponsableArea.value || auth.rolUsuario === 'SUPERVISOR') {
+      const { data: pendientes } = await api.get('/firmas/pendientes')
+      casillaPendiente.value = (Array.isArray(pendientes) ? pendientes : []).some(
+        (p) => String(p.contrato_id?._id || p.contrato_id) === String(contratoId),
+      )
+    }
+  } catch (e) {
+    console.warn('No se pudo cargar el inventario del contrato:', e.message)
+  } finally {
+    cargandoBienes.value = false
+  }
+}
+
+watch(
+  () => solicitudActual.value?._id,
+  (id) => {
+    cargarBienes(id)
+    cargarFirmaLocal()
+  },
+)
 
 onMounted(() => {
   if (!esResponsableArea.value && !esSupervisorOAdmin.value) {
     $q.notify({
       type: 'warning',
-      message: 'El módulo de firmas y evaluación de dependencias es exclusivo para los Responsables de Área y Supervisores.',
+      message:
+        'El módulo de firmas y evaluación de dependencias es exclusivo para los Responsables de Área y Supervisores.',
       icon: 'lock',
     })
     router.replace({ name: 'solicitudes' })
     return
   }
-  if (store.cargarSolicitudes) {
-    store.cargarSolicitudes()
+  store.cargarSolicitudes()
+  cargarBandeja()
+  if (solicitudActual.value?._id) {
+    cargarBienes(solicitudActual.value._id)
+    cargarFirmaLocal()
   }
-  cargarFirmaLocal()
 })
 
-function obtenerFilaIdResponsable(u, sol) {
-  const solDep = normalizarTexto(sol?.dependencia || sol?.nombreDependencia || '')
-  const miDep = normalizarTexto(u?.dependencia || '')
-  const miCargo = normalizarTexto(u?.cargo || '')
-  const miCorreo = normalizarTexto(u?.correo || u?.correo_institucional || '')
-  const miNom = normalizarTexto(u?.nombre || u?.nombre_completo || '')
-
-  const todo = `${solDep} ${miDep} ${miCargo} ${miCorreo} ${miNom}`
-
-  if (todo.includes('tic') || todo.includes('tecnol') || todo.includes('chacon') || todo.includes('franklin')) return 1
-  if (todo.includes('document') || todo.includes('ramirez') || todo.includes('hilda') || todo.includes('archivo')) return 2
-  if (todo.includes('carne') || todo.includes('carnet')) return 3
-  if (todo.includes('almacen') || todo.includes('inventario') || todo.includes('martha')) return 4
-  if (todo.includes('servicio') || todo.includes('adquisic') || todo.includes('silva') || todo.includes('edificio')) return 5
-  if (todo.includes('contab') || todo.includes('melgarejo')) return 6
-  if (todo.includes('tesor') || todo.includes('mayorga') || todo.includes('nelcy')) return 7
-  if (todo.includes('coordinac') || todo.includes('academ')) return 8
-  if (todo.includes('secretaria') || todo.includes('sanabria')) {
-    if (todo.includes('coordinac')) return 8
-    return 3
-  }
-  if (todo.includes('biblio') || todo.includes('celis') || todo.includes('martinez')) return 9
-  if (todo.includes('siga') || todo.includes('garcia jaimes') || todo.includes('jeleidy')) return 10
-  if (todo.includes('educat') || todo.includes('gomez') || todo.includes('verdugo')) return 11
-  if (todo.includes('novedad') || todo.includes('duarte') || todo.includes('hurtado')) return 12
-  if (todo.includes('productiv') || todo.includes('carreno')) return 13
-  if (todo.includes('supervisor')) return 14
-
-  return 1
-}
-
-function cargarFirmaLocal() {
-  if (codigoSolicitud.value) {
-    const cod = codigoSolicitud.value
-    const numCon = solicitudActual.value?.numeroContrato || solicitudActual.value?.contrato
-    if (esContratista.value) {
-      const f =
-        localStorage.getItem(`firma_${cod}`) ||
-        (numCon ? localStorage.getItem(`firma_${numCon}`) : null) ||
-        localStorage.getItem('ultima_firma')
-      if (f) firmaActual.value = f
-    } else if (esResponsableArea.value) {
-      const rawFt =
-        localStorage.getItem(`firmas_tabla_${cod}`) ||
-        (numCon ? localStorage.getItem(`firmas_tabla_${numCon}`) : null) ||
-        localStorage.getItem(`firmas_tabla_${String(cod).toLowerCase().trim()}`)
-      if (rawFt) {
-        try {
-          const tabla = JSON.parse(rawFt)
-          const filaId = obtenerFilaIdResponsable(auth.usuario, solicitudActual.value)
-          if (tabla[filaId]) {
-            firmaActual.value = tabla[filaId]
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
+async function cargarFirmaLocal() {
+  // La firma del contratista está en el servidor; las de las áreas solo se ven en el certificado
+  firmaActual.value = null
+  const contratoId = solicitudActual.value?._id
+  if (!esContratista.value || !contratoId) return
+  try {
+    const { data } = await api.get(`/contratos/${contratoId}`)
+    const f = data?.contrato?.firma_contratista
+    if (f) firmaActual.value = String(f).startsWith('data:') ? f : `data:image/png;base64,${f}`
+  } catch (e) {
+    console.warn('No se pudo consultar la firma en el servidor:', e.message)
   }
 }
 
@@ -1038,8 +1172,7 @@ function volverALista() {
 }
 
 function irADetalle(fila) {
-  const cod =
-    fila.numeroSolicitud || fila.solicitud || fila.codigo || fila.numeroContrato || fila.contrato
+  const cod = fila._id || fila.numeroContrato
   router.push({ name: 'firmas', query: { codigo: cod } })
 }
 
@@ -1048,8 +1181,7 @@ function abrirModalFirma() {
 }
 
 function seleccionarYFirmar(fila) {
-  const cod =
-    fila.numeroSolicitud || fila.solicitud || fila.codigo || fila.numeroContrato || fila.contrato
+  const cod = fila._id || fila.numeroContrato
   router.push({ name: 'firmas', query: { codigo: cod } })
   setTimeout(() => {
     dialogoFirma.value = true
@@ -1057,62 +1189,22 @@ function seleccionarYFirmar(fila) {
 }
 
 function verPdfFila(fila) {
-  const cod =
-    fila.numeroSolicitud || fila.solicitud || fila.codigo || fila.numeroContrato || fila.contrato
-  const numCon = fila.numeroContrato || fila.contrato || cod
-  const nomCon = (fila.contratista || fila.nombreContratista || '').trim()
-  const iden = (fila.identificacion || fila.documentoContratista || fila.documento || '').trim()
-
-  if (iden && iden !== '—') {
-    if (cod) {
-      localStorage.setItem(`certificado_identificacion_${cod}`, iden)
-      localStorage.setItem(`certificado_identificacion_${String(cod).toLowerCase().trim()}`, iden)
-    }
-    if (numCon) {
-      localStorage.setItem(`certificado_identificacion_${numCon}`, iden)
-      localStorage.setItem(`certificado_identificacion_${numCon.toLowerCase().trim()}`, iden)
-    }
-    if (nomCon) {
-      localStorage.setItem(`certificado_identificacion_${nomCon.toLowerCase().trim()}`, iden)
-    }
-    localStorage.setItem(`certificado_identificacion_${iden}`, iden)
-  }
-  const datosParaPdf = {
-    contratista: nomCon,
-    identificacion: iden,
-    numeroContrato: numCon,
-    dependencia: fila.dependencia || 'Gestión Tecnológica (TIC)',
-    estado: fila.estado || 'En revisión',
-  }
-  if (cod) localStorage.setItem(`certificado_datos_${cod}`, JSON.stringify(datosParaPdf))
-  if (numCon) localStorage.setItem(`certificado_datos_${numCon}`, JSON.stringify(datosParaPdf))
-
-  router.push({ name: 'certificado-pdf', query: { codigo: cod } })
+  router.push({ name: 'certificado-pdf', query: { codigo: fila._id || fila.numeroContrato } })
 }
 
-function abrirModalRechazo(fila) {
+async function abrirModalRechazo(fila) {
   solicitudRechazar.value = fila
   motivoSeleccionado.value = 'Bienes o inventario pendiente por entregar / devolver'
 
-  // Extraer bienes del contrato para selección
-  const bienesOrigen =
-    Array.isArray(fila.bienes) && fila.bienes.length > 0
-      ? fila.bienes
-      : [
-          {
-            descripcion: 'Equipo de cómputo portátil y accesorios',
-            codigo_inventario: `INV-${String(fila.numeroContrato || '1042')
-              .replace(/\D/g, '')
-              .slice(-4)
-              .padStart(4, '0')}`,
-            estado_bien: 'Bueno',
-          },
-          {
-            descripcion: 'Carnet de identificación institucional',
-            codigo_inventario: 'INV-CARNET-01',
-            estado_bien: 'Bueno',
-          },
-        ]
+  let bienesOrigen = Array.isArray(fila.bienes) ? fila.bienes : []
+  if (bienesOrigen.length === 0 && fila._id) {
+    try {
+      const { data } = await api.get(`/contratos/${fila._id}`)
+      bienesOrigen = Array.isArray(data?.bienes) ? data.bienes : []
+    } catch (e) {
+      console.warn('No se pudo cargar el inventario del contrato:', e.message)
+    }
+  }
 
   bienesParaRechazo.value = bienesOrigen.map((b) => ({
     ...b,
@@ -1123,9 +1215,26 @@ function abrirModalRechazo(fila) {
     .filter((b) => b.marcadoFaltante)
     .map((b) => b.descripcion)
     .join(', ')
-  textoObservacionesRechazo.value = `El contratista no ha devuelto en el área los siguientes bienes a cargo: ${faltantesIniciales}. Trámite pendiente hasta su entrega física.`
+  textoAutoRechazo = ''
+  textoObservacionesRechazo.value = ''
+  ponerTextoAutoRechazo(
+    faltantesIniciales
+      ? `El contratista no ha devuelto en el área los siguientes bienes a cargo: ${faltantesIniciales}. Trámite pendiente hasta su entrega física.`
+      : 'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.',
+  )
 
   dialogoRechazo.value = true
+}
+
+// El texto sugerido (según el motivo y los bienes marcados) se actualiza sin borrar lo que el
+// responsable agregó después. Si editó la parte sugerida, se respeta su texto tal cual.
+let textoAutoRechazo = ''
+function ponerTextoAutoRechazo(nuevo) {
+  const actual = textoObservacionesRechazo.value || ''
+  if (actual && !actual.startsWith(textoAutoRechazo)) return
+  const agregado = actual.slice(textoAutoRechazo.length)
+  textoAutoRechazo = nuevo
+  textoObservacionesRechazo.value = nuevo + agregado
 }
 
 function alCambiarMotivo(nuevoMotivo) {
@@ -1133,19 +1242,23 @@ function alCambiarMotivo(nuevoMotivo) {
     const marcados = bienesParaRechazo.value
       .filter((b) => b.marcadoFaltante)
       .map((b) => b.descripcion)
-    textoObservacionesRechazo.value =
+    ponerTextoAutoRechazo(
       marcados.length > 0
         ? `Pendiente entrega y devolución física de: ${marcados.join(', ')}.`
-        : 'Pendiente devolución de inventario institucional a cargo en el área.'
+        : 'Pendiente devolución de inventario institucional a cargo en el área.',
+    )
   } else if (nuevoMotivo === 'Falta carnet institucional o credencial de acceso') {
-    textoObservacionesRechazo.value =
-      'El contratista tiene pendiente la devolución del carnet institucional y credenciales de acceso a las instalaciones.'
+    ponerTextoAutoRechazo(
+      'El contratista tiene pendiente la devolución del carnet institucional y credenciales de acceso a las instalaciones.',
+    )
   } else if (nuevoMotivo === 'Equipo o herramienta devuelta con daños o incompleta') {
-    textoObservacionesRechazo.value =
-      'Los elementos devueltos presentan daños físicos o componentes faltantes (cargador/periféricos) pendientes de subsanar.'
+    ponerTextoAutoRechazo(
+      'Los elementos devueltos presentan daños físicos o componentes faltantes (cargador/periféricos) pendientes de subsanar.',
+    )
   } else if (nuevoMotivo === 'Documentación o informe de entregables contractuales pendiente') {
-    textoObservacionesRechazo.value =
-      'Falta presentar los soportes e informe final de ejecución contractual ante la supervisión.'
+    ponerTextoAutoRechazo(
+      'Falta presentar los soportes e informe final de ejecución contractual ante la supervisión.',
+    )
   }
 }
 
@@ -1153,12 +1266,11 @@ function alCambiarCheckBien() {
   const marcados = bienesParaRechazo.value
     .filter((b) => b.marcadoFaltante)
     .map((b) => `${b.descripcion} (${b.codigo_inventario || 'S/C'})`)
-  if (marcados.length > 0) {
-    textoObservacionesRechazo.value = `El contratista tiene pendiente la devolución en el área de los siguientes bienes: ${marcados.join(', ')}.`
-  } else {
-    textoObservacionesRechazo.value =
-      'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.'
-  }
+  ponerTextoAutoRechazo(
+    marcados.length > 0
+      ? `El contratista tiene pendiente la devolución en el área de los siguientes bienes: ${marcados.join(', ')}.`
+      : 'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.',
+  )
 }
 
 async function confirmarDictamenRechazo() {
@@ -1192,9 +1304,11 @@ async function confirmarDictamenRechazo() {
     ) {
       solicitudActual.value.estado = 'Rechazado'
       solicitudActual.value.observacionRechazo = textoObservacionesRechazo.value
+      casillaPendiente.value = false
     }
 
     dialogoRechazo.value = false
+    cargarBandeja()
     $q.notify({
       type: 'warning',
       icon: 'report_problem',
@@ -1203,7 +1317,7 @@ async function confirmarDictamenRechazo() {
   } catch (err) {
     $q.notify({
       type: 'negative',
-      message: 'Error al registrar el dictamen de rechazo: ' + (err.message || ''),
+      message: err.response?.data?.mensaje || 'Error al registrar el dictamen de rechazo.',
     })
   } finally {
     guardandoRechazo.value = false
@@ -1211,11 +1325,19 @@ async function confirmarDictamenRechazo() {
 }
 
 function solicitarConfirmacionFirma() {
+  // Se avisa antes de pedir la confirmación si aún no hay firma en el recuadro
+  if (!canvasRef.value?.exportarBase64()) {
+    $q.notify({
+      type: 'warning',
+      message: 'Debe dibujar, cargar o pegar una firma antes de estampar.',
+    })
+    return
+  }
   $q.dialog({
     title: 'Confirmación de Firma (GCCON-F-088)',
     message: esContratista.value
-      ? '¿Confirma que desea estampar su firma como contratista para dar constancia de recibo y cierre de este trámite? (RF-010)'
-      : '¿Confirma que desea emitir y registrar su dictamen de firma y paz y salvo para este contrato? (RF-008)',
+      ? '¿Confirma que desea estampar su firma como contratista para dar constancia de recibo y cierre de este trámite?'
+      : '¿Confirma que desea emitir y registrar su dictamen de firma y paz y salvo para este contrato?',
     ok: {
       label: 'Sí, Confirmar y Estampar',
       color: 'positive',
@@ -1234,190 +1356,56 @@ function solicitarConfirmacionFirma() {
 
 async function confirmarFirma() {
   if (!canvasRef.value) return
+  const dataUrl = canvasRef.value.exportarBase64()
+  if (!dataUrl) {
+    $q.notify({
+      type: 'warning',
+      message: 'Debe dibujar, cargar o pegar una firma antes de estampar.',
+    })
+    return
+  }
+  const contratoId = solicitudActual.value?._id
+  if (!contratoId) {
+    $q.notify({ type: 'negative', message: 'No se encontró la solicitud en el servidor.' })
+    return
+  }
+
   procesandoFirma.value = true
   try {
-    const dataUrl = canvasRef.value.exportarBase64()
-    const idBusqueda = codigoSolicitud.value
-    const s = solicitudActual.value
-    const numContrato = s?.numeroContrato || s?.contrato || idBusqueda
-
-    if (esResponsableArea.value) {
-      // 1. Identificar la fila de dependencia correspondiente al responsable autenticado
-      const filaId = obtenerFilaIdResponsable(auth.usuario, s)
-
-      // 2. Cargar tabla de firmas existente para no sobrescribir las de otras áreas
-      let firmasTabla = {}
-      const rawFt =
-        localStorage.getItem(`firmas_tabla_${idBusqueda}`) ||
-        (numContrato ? localStorage.getItem(`firmas_tabla_${numContrato}`) : null) ||
-        localStorage.getItem(`firmas_tabla_${String(idBusqueda).toLowerCase().trim()}`)
-
-      if (rawFt) {
-        try {
-          firmasTabla = JSON.parse(rawFt)
-        } catch (e) {
-          console.warn('Error al parsear firmas_tabla en FirmasPage:', e)
-        }
-      }
-
-      // 3. Estampar en el casillero de la dependencia
-      firmasTabla[filaId] = dataUrl
-
-      // 4. Guardar en localStorage bajo las llaves del trámite
-      localStorage.setItem(`firmas_tabla_${idBusqueda}`, JSON.stringify(firmasTabla))
-      localStorage.setItem(`firmas_tabla_${String(idBusqueda).toLowerCase().trim()}`, JSON.stringify(firmasTabla))
-      if (numContrato) {
-        localStorage.setItem(`firmas_tabla_${numContrato}`, JSON.stringify(firmasTabla))
-        localStorage.setItem(`firmas_tabla_${String(numContrato).toLowerCase().trim()}`, JSON.stringify(firmasTabla))
-      }
-
-      // 5. IMPORTANTE: Evitar que esta firma se refleje en la caja del contratista
-      if (localStorage.getItem(`firma_${idBusqueda}`) === dataUrl) {
-        localStorage.removeItem(`firma_${idBusqueda}`)
-      }
-      if (numContrato && localStorage.getItem(`firma_${numContrato}`) === dataUrl) {
-        localStorage.removeItem(`firma_${numContrato}`)
-      }
-      if (localStorage.getItem('ultima_firma') === dataUrl) {
-        localStorage.removeItem('ultima_firma')
-      }
-
-      // 6. Limpiar observaciones o dictámenes de rechazo pendientes de este contrato
-      if (idBusqueda) {
-        localStorage.removeItem(`novedad_${idBusqueda}`)
-        localStorage.removeItem(`novedad_${String(idBusqueda).toLowerCase().trim()}`)
-      }
-      if (numContrato) {
-        localStorage.removeItem(`novedad_${numContrato}`)
-        localStorage.removeItem(`novedad_${String(numContrato).toLowerCase().trim()}`)
-      }
-
-      // 7. Actualizar estado reactivo de la solicitud a 'Aprobado' para habilitar la firma del contratista
-      if (s) {
-        s.estado = 'Aprobado'
-        s.observacionRechazo = ''
-        s.novedades = []
-        s.bienesFaltantes = []
-      }
-
-      firmaActual.value = dataUrl
-
-      // 8. Sincronizar datos para el PDF
-      const nomCon = (s?.contratista || s?.nombreContratista || '').trim()
-      const iden = (s?.identificacion || s?.documentoContratista || s?.documento || '').trim()
-      const datosParaPdf = {
-        contratista: nomCon,
-        identificacion: iden,
-        numeroContrato: numContrato,
-        dependencia: s?.dependencia || 'Gestión Tecnológica (TIC)',
-        estado: 'Aprobado',
-        observacionRechazo: '',
-        novedades: [],
-        bienesFaltantes: [],
-      }
-      localStorage.setItem(`certificado_datos_${idBusqueda}`, JSON.stringify(datosParaPdf))
-      if (numContrato) {
-        localStorage.setItem(`certificado_datos_${numContrato}`, JSON.stringify(datosParaPdf))
-      }
-
-      // Si tiene contrato en backend, enviar a la API
-      const contratoId = s?.contratoId || s?._id || s?.id
-      if (contratoId) {
-        try {
-          const firmaBase64 = dataUrl.replace(/^data:image\/\w+;base64,/, '')
-          await api.post('/firmas/procesar', {
-            contratoId,
-            dependencia_id: filaId,
-            accion: 'Aprobar',
-            firma_base64: firmaBase64,
-          })
-        } catch (errApi) {
-          console.warn('Registro API de firma:', errApi.message)
-        }
-      }
-
-      if (typeof store.actualizarSolicitud === 'function' && idBusqueda) {
-        await store.actualizarSolicitud(idBusqueda, {
-          ...s,
-          estado: 'Aprobado',
-          observacionRechazo: '',
-        })
-      }
-
-      if (Array.isArray(store.solicitudes)) {
-        const item = store.solicitudes.find(
-          (sol) =>
-            (sol.numeroSolicitud || sol.solicitud || sol.codigo || sol.numeroContrato || sol.contrato) ===
-            idBusqueda,
-        )
-        if (item) {
-          item.estado = 'Aprobado'
-          item.observacionRechazo = ''
-        }
-      }
-
-      dialogoFirma.value = false
-      $q.notify({
-        type: 'positive',
-        icon: 'verified',
-        message: '¡Paz y salvo del área aprobado y firmado exitosamente en la tabla (RF-008)! Trámite habilitado para la firma del contratista.',
+    let mensaje
+    if (firmaComoArea.value) {
+      // Dictamen de aprobación del área: firma e imagen quedan en el servidor
+      const resp = await api.post('/firmas/procesar', {
+        contratoId,
+        accion: 'Aprobar',
+        firma_base64: dataUrl.replace(/^data:image\/\w+;base64,/, ''),
       })
+      mensaje =
+        resp.data?.contrato?.estado === 'Pendiente de Firma del Contratista'
+          ? 'Todas las áreas firmaron. La solicitud vuelve al contratista para su firma final.'
+          : 'Dictamen de área aprobado y firmado exitosamente.'
     } else {
-      // Flujo exclusivo de CONTRATISTA (firma de cierre de hoja)
-      if (idBusqueda) {
-        localStorage.setItem(`firma_${idBusqueda}`, dataUrl)
-        localStorage.setItem(`firma_${String(idBusqueda).toLowerCase().trim()}`, dataUrl)
-      }
-      if (numContrato) {
-        localStorage.setItem(`firma_${numContrato}`, dataUrl)
-        localStorage.setItem(`firma_${String(numContrato).toLowerCase().trim()}`, dataUrl)
-      }
-      localStorage.setItem('ultima_firma', dataUrl)
-      firmaActual.value = dataUrl
-
-      const contratoId = s?.contratoId || s?._id || s?.id
-      if (contratoId) {
-        try {
-          const firmaBase64 = dataUrl.replace(/^data:image\/\w+;base64,/, '')
-          await api.post('/firmas/procesar', {
-            contratoId,
-            accion: 'Aprobar',
-            firma_base64: firmaBase64,
-          })
-        } catch (errApi) {
-          console.warn('Registro API de firma:', errApi.message)
-        }
-      }
-
-      if (typeof store.actualizarSolicitud === 'function' && idBusqueda) {
-        await store.actualizarSolicitud(idBusqueda, {
-          ...s,
-          estado: 'Firmado',
-        })
-      }
-
-      if (Array.isArray(store.solicitudes)) {
-        const item = store.solicitudes.find(
-          (sol) =>
-            (sol.numeroSolicitud || sol.solicitud || sol.codigo || sol.numeroContrato || sol.contrato) ===
-            idBusqueda,
-        )
-        if (item) {
-          item.estado = 'Firmado'
-        }
-      }
-
-      dialogoFirma.value = false
-      $q.notify({
-        type: 'positive',
-        icon: 'verified',
-        message: '¡Firma del contratista estampada exitosamente! Ya puede descargar su PDF oficial (RF-010).',
+      // Firma de cierre del contratista
+      const resp = await api.put(`/contratos/${contratoId}/firma-contratista`, {
+        firma_contratista: dataUrl,
       })
+      mensaje =
+        resp.data?.contrato?.estado === 'Finalizado'
+          ? resp.data?.correo_enviado === false
+            ? 'Paz y salvo cerrado y firma registrada. No se pudo enviar el PDF a su correo: descárguelo desde el sistema.'
+            : 'Paz y salvo cerrado: firma registrada y certificado PDF enviado a su correo.'
+          : 'Firma del contratista guardada en el sistema.'
     }
-  } catch {
+    firmaActual.value = dataUrl
+    await store.cargarSolicitudes()
+    await cargarBienes(contratoId)
+    cargarBandeja()
+    dialogoFirma.value = false
+    $q.notify({ type: 'positive', icon: 'verified', message: mensaje })
+  } catch (e) {
     $q.notify({
       type: 'negative',
-      message: 'No se pudo estampar la firma.',
+      message: e.response?.data?.mensaje || 'No se pudo registrar la firma en el servidor.',
     })
   } finally {
     procesandoFirma.value = false
@@ -1425,36 +1413,9 @@ async function confirmarFirma() {
 }
 
 function imprimirCertificado() {
-  if (codigoSolicitud.value) {
-    const s = solicitudActual.value
-    if (s) {
-      const cod = codigoSolicitud.value
-      const numCon = s.numeroContrato || s.contrato || cod
-      const nomCon = (s.contratista || s.nombreContratista || '').trim()
-      const iden = (s.identificacion || s.documentoContratista || s.documento || '').trim()
-      if (iden && iden !== '—') {
-        localStorage.setItem(`certificado_identificacion_${cod}`, iden)
-        localStorage.setItem(`certificado_identificacion_${String(cod).toLowerCase().trim()}`, iden)
-        if (numCon) {
-          localStorage.setItem(`certificado_identificacion_${numCon}`, iden)
-          localStorage.setItem(`certificado_identificacion_${numCon.toLowerCase().trim()}`, iden)
-        }
-        if (nomCon) {
-          localStorage.setItem(`certificado_identificacion_${nomCon.toLowerCase().trim()}`, iden)
-        }
-        localStorage.setItem(`certificado_identificacion_${iden}`, iden)
-      }
-      const datosParaPdf = {
-        contratista: nomCon,
-        identificacion: iden,
-        numeroContrato: numCon,
-        dependencia: s.dependencia || 'Gestión Tecnológica (TIC)',
-        estado: s.estado || 'En revisión',
-      }
-      localStorage.setItem(`certificado_datos_${cod}`, JSON.stringify(datosParaPdf))
-      if (numCon) localStorage.setItem(`certificado_datos_${numCon}`, JSON.stringify(datosParaPdf))
-    }
-    router.push({ name: 'certificado-pdf', query: { codigo: codigoSolicitud.value } })
+  const s = solicitudActual.value
+  if (s) {
+    router.push({ name: 'certificado-pdf', query: { codigo: s._id || codigoSolicitud.value } })
   } else {
     window.print()
   }

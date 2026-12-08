@@ -3,6 +3,7 @@ process.env.JWT_SECRET = 'secreto_de_pruebas_unitarias_con_mas_de_32_caracteres'
 
 jest.mock('../src/models/DependenciaArea');
 jest.mock('../src/models/Usuario');
+jest.mock('../src/models/TrazabilidadFirma');
 jest.mock('../src/services/auditoriaService', () => ({ registrar: jest.fn().mockResolvedValue(undefined) }));
 
 const mongoose = require('mongoose');
@@ -22,8 +23,16 @@ const reqDe = (usuario = { id: 'sup-1', rol: 'Supervisor' }, body = {}, params =
   query: {},
 });
 
+// Lista de dependencias existentes que ve la validación de nombre repetido (find().select().lean())
+const dependenciasExistentes = (lista = []) => {
+  DependenciaArea.find.mockReturnValue({
+    select: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(lista) }),
+  });
+};
+
 beforeEach(() => {
   jest.clearAllMocks();
+  dependenciasExistentes([]);
 });
 
 describe('dependenciaController.crearDependencia', () => {
@@ -35,11 +44,11 @@ describe('dependenciaController.crearDependencia', () => {
   });
 
   test('no permite duplicar el nombre de una dependencia', async () => {
-    DependenciaArea.findOne.mockResolvedValue({ _id: 'dep-existente' });
+    dependenciasExistentes([{ _id: 'dep-existente', nombre_dependencia: 'Gestión TIC' }]);
 
     const error = await ejecutarEsperandoError(
       controlador.crearDependencia,
-      reqDe(undefined, { nombre_dependencia: 'TIC' })
+      reqDe(undefined, { nombre_dependencia: '  gestion   tic ' })
     );
 
     expect(error.statusCode).toBe(400);
@@ -182,6 +191,8 @@ describe('dependenciaController.actualizarDependencia', () => {
 
   test('actualiza nombre y estado activo', async () => {
     const dependencia = dependenciaSimulada();
+    // Al desactivarla con firmas pendientes se avisa (siguen pudiendo firmarse)
+    require('../src/models/TrazabilidadFirma').countDocuments.mockResolvedValue(2);
     DependenciaArea.findById
       .mockResolvedValueOnce(dependencia)
       .mockReturnValue({ populate: jest.fn().mockReturnThis() });
@@ -195,6 +206,7 @@ describe('dependenciaController.actualizarDependencia', () => {
     expect(dependencia.nombre_dependencia).toBe('Renombrada');
     expect(dependencia.activo).toBe(false);
     expect(dependencia.save).toHaveBeenCalled();
+    expect(res.cuerpo.aviso).toMatch(/Tiene 2 firma/);
     expect(registrar).toHaveBeenCalledWith(
       expect.objectContaining({ accion: 'ACTUALIZAR_DEPENDENCIA' })
     );
@@ -314,6 +326,8 @@ describe('dependenciaController.actualizarResponsables', () => {
       .mockReturnValue({ populate: jest.fn().mockReturnThis() });
     Usuario.updateOne.mockResolvedValue({ acknowledged: true });
     Usuario.updateMany.mockResolvedValue({ acknowledged: true });
+
+    require('../src/models/TrazabilidadFirma').countDocuments.mockResolvedValue(0);
 
     const { res } = await ejecutar(
       controlador.actualizarResponsables,

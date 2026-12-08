@@ -2,16 +2,9 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useAuthStore } from './authStore'
 import { useSolicitudesStore } from './useSolicitudesStore'
-import { useContratistasStore } from './useContratistasStore'
+import { etiquetaEstado } from '../utils/estados'
+import { plazoVencido, aDMY } from '../utils/rangoFechas.js'
 import api from '../services/api'
-
-function normalizarTexto(txt) {
-  return String(txt || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .trim()
-}
 
 function calcularTiempoRelativo(fecha) {
   if (!fecha) return 'reciente'
@@ -29,6 +22,87 @@ function calcularTiempoRelativo(fecha) {
   return d.toLocaleDateString('es-CO')
 }
 
+const NOMBRES_ROL = { ResponsableArea: 'Responsable de Área', Supervisor: 'Supervisor', Contratista: 'Contratista', Administrador: 'Administrador' }
+const nombreRol = (rol) => NOMBRES_ROL[rol] || rol || 'Usuario'
+// El administrador ve las cuentas creadas en estos últimos días
+const DIAS_CUENTAS_NUEVAS = 7
+
+// Aviso para una solicitud según su estado real (ver utils/estados.js) y el rol del lector
+const ESTILOS = {
+  info: { icono: 'hourglass_top', bg: '#e3f2fd', color: '#1565c0', badgeColor: 'primary' },
+  borrador: { icono: 'edit_note', bg: '#f5f5f5', color: '#616161', badgeColor: 'grey-7' },
+  firmas: { icono: 'groups', bg: '#fff8e1', color: '#b26a00', badgeColor: 'warning' },
+  accion: { icono: 'draw', bg: '#f3e5f5', color: '#6a1b9a', badgeColor: 'purple' },
+  rechazo: { icono: 'report_problem', bg: '#ffebee', color: '#c62828', badgeColor: 'negative' },
+  listo: { icono: 'verified', bg: '#e8f5e9', color: '#2e7d32', badgeColor: 'positive' },
+}
+
+// Si la fecha de terminación ya pasó, el aviso lo dice (el trámite sigue)
+function construirAviso(s, rol) {
+  const base = construirAvisoSegunEstado(s, rol)
+  if (!base || !plazoVencido(s)) return base
+  return {
+    ...base,
+    descripcion: `${base.descripcion} Plazo vencido el ${aDMY(s.fecha_fin)}.`,
+  }
+}
+
+function construirAvisoSegunEstado(s, rol) {
+  const num = s.numeroContrato || 'N/A'
+  const rad = s.numeroSolicitud || num
+  const contratista = s.contratista || 'El contratista'
+  const obs = s.observacionRechazo || ''
+  const badge = etiquetaEstado(s.estado)
+  // destino: adónde lleva el clic, solo cuando hay algo que hacer allí; los avisos informativos no redirigen
+  const aviso = (estilo, titulo, descripcion, destino = null) => ({ ...ESTILOS[estilo], badge, titulo, descripcion, destino })
+
+  if (rol === 'CONTRATISTA') {
+    switch (s.estado) {
+      case 'Borrador':
+        return obs
+          ? aviso('rechazo', 'Su supervisor le devolvió la solicitud', `Corrija la solicitud ${rad} (${num}) y vuelva a enviarla: "${obs}".`, 'certificado')
+          : aviso('borrador', 'Solicitud en borrador', `Complete la solicitud ${rad} (${num}), adjunte el certificado de Mi Inventario y envíela a su supervisor.`, 'certificado')
+      case 'EnProceso':
+        return aviso('info', 'En revisión de su supervisor', `Su supervisor está revisando la solicitud ${rad} (${num}).`)
+      case 'Pendiente de Firmas':
+        return aviso('firmas', 'Las dependencias están firmando', `Su supervisor aprobó la solicitud ${rad} (${num}). Ahora firman las dependencias del formato.`)
+      case 'Pendiente de Firma del Contratista':
+        return aviso('accion', 'Falta su firma', `Todas las dependencias firmaron la solicitud ${rad} (${num}). Fírmela para cerrar su paz y salvo.`, 'firmar-contratista')
+      case 'Rechazado':
+        return aviso('rechazo', 'Una dependencia rechazó su solicitud', `Corrija la solicitud ${rad} (${num}) y vuelva a enviarla${obs ? `: "${obs}"` : '.'}`, 'certificado')
+      case 'Finalizado':
+        return aviso('listo', 'Paz y salvo emitido', `Su paz y salvo del contrato ${num} quedó cerrado. Ya puede descargarlo e imprimirlo.`, 'certificado')
+      default:
+        return aviso('info', `Solicitud ${badge.toLowerCase()}`, `Solicitud ${rad} (${num}).`)
+    }
+  }
+
+  // Supervisor (o su apoyo de supervisión), Responsable de Área y Administrador
+  switch (s.estado) {
+    case 'Borrador':
+      return null // un borrador solo lo ve su contratista
+    case 'EnProceso':
+      return s.puedeSupervisar
+        ? aviso('accion', 'Solicitud por revisar', `${contratista} envió el contrato ${num}. Revísela y apruébela con su firma o devuélvala.`, 'certificado')
+        : aviso('info', 'Solicitud en revisión del supervisor', `El contrato ${num} de ${contratista} está en revisión de su supervisor.`)
+    case 'Pendiente de Firmas':
+      // La firma solo se le pide a quien aún tiene una casilla propia pendiente
+      if (s.miCasillaPendiente) {
+        return aviso('accion', 'Firma de su área requerida', `El contrato ${num} de ${contratista} espera la firma de su dependencia.`, 'firmas')
+      }
+      // Sin casilla propia pendiente (ya firmó, o la ve como apoyo de supervisión): solo informa
+      return aviso('firmas', 'En firmas de las dependencias', `El contrato ${num} de ${contratista} está en firmas de las dependencias.`)
+    case 'Pendiente de Firma del Contratista':
+      return aviso('info', 'Falta la firma del contratista', `Las dependencias firmaron el contrato ${num}. Falta la firma de ${contratista}.`)
+    case 'Rechazado':
+      return aviso('rechazo', `Rechazo en el contrato ${num}`, `El contrato ${num} de ${contratista} fue rechazado${obs ? `: "${obs}"` : '.'}`)
+    case 'Finalizado':
+      return aviso('listo', 'Paz y salvo emitido', `El contrato ${num} de ${contratista} completó el trámite.`)
+    default:
+      return aviso('info', `Contrato ${num}`, `Estado: ${badge}.`)
+  }
+}
+
 export const useNotificacionesStore = defineStore('notificaciones', () => {
   const notificaciones = ref([])
   const cargando = ref(false)
@@ -36,7 +110,6 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
 
   const auth = useAuthStore()
   const solicitudesStore = useSolicitudesStore()
-  const contratistasStore = useContratistasStore()
 
   function cargarLeidasDeStorage() {
     try {
@@ -66,200 +139,62 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
     cargarLeidasDeStorage()
 
     try {
-      if (solicitudesStore.cargarSolicitudes && (!solicitudesStore.solicitudes || solicitudesStore.solicitudes.length === 0)) {
-        await solicitudesStore.cargarSolicitudes()
-      }
-      if (contratistasStore.cargarContratistas && (!contratistasStore.contratistas || contratistasStore.contratistas.length === 0)) {
-        await contratistasStore.cargarContratistas()
-      }
+      // Siempre se consultan de nuevo: con la lista guardada en memoria, «Actualizar» no traía
+      // los cambios y, tras cambiar de cuenta sin recargar, se veían avisos de la cuenta anterior
+      if (solicitudesStore.cargarSolicitudes) await solicitudesStore.cargarSolicitudes()
 
       const solicitudes = solicitudesStore.solicitudes || []
       const rol = (auth.rolUsuario || '').toUpperCase()
-      const u = auth.usuario || {}
       const lista = []
 
-      const miNombre = normalizarTexto(u.nombre || u.nombre_completo)
-      const miDocumento = String(u.documento || u.identificacion || '').trim()
-      const miCorreo = normalizarTexto(u.correo || u.correo_institucional)
-      const miId = String(u.id || u._id || '').trim()
-      const miDep = normalizarTexto(u.dependencia)
-
-      // 1. Filtrar solicitudes según el rol exacto
-      let solicitudesDelUsuario = []
-
-      if (rol === 'CONTRATISTA') {
-        solicitudesDelUsuario = solicitudes.filter((s) => {
-          const doc = String(s.documentoContratista || s.identificacion || s.documento || '').trim()
-          const nom = normalizarTexto(s.contratista || s.nombreContratista || s.nombre_contratista)
-          const cor = normalizarTexto(s.correo || s.correoContratista)
-          const conId = String(s.contratista_id || s.usuario_id || s.usuario?._id || s.usuario || s.creadoPorUsuario || '').trim()
-
-          if (miDocumento && doc && miDocumento === doc) return true
-          if (miId && conId && miId === conId) return true
-          if (miCorreo && cor && miCorreo === cor) return true
-          if (miNombre && nom && (nom.includes(miNombre) || miNombre.includes(nom))) return true
-          return false
+      // 1. El servidor ya entrega a cada rol solo las solicitudes que le corresponden
+      // 2. Un aviso por solicitud, según su estado real y el rol de quien lo lee
+      solicitudes.forEach((s) => {
+        const aviso = construirAviso(s, rol)
+        if (!aviso) return
+        const fecha = s.updatedAt || s.createdAt || new Date().toISOString()
+        // El id cambia con el estado: un cambio de estado vuelve a aparecer como nuevo
+        const notifId = `${s._id}_${s.estado}_${s.observacionRechazo ? 'obs' : 'ok'}`
+        lista.push({
+          id: notifId,
+          ...aviso,
+          cuando: calcularTiempoRelativo(fecha),
+          timestamp: new Date(fecha).getTime() || 0,
+          solicitud: s,
+          leida: leidasSet.value.has(notifId),
         })
-      } else if (rol === 'SUPERVISOR') {
-        solicitudesDelUsuario = solicitudes.filter((s) => {
-          const resp = normalizarTexto(s.responsable || s.supervisor)
-          const supId = String(s.supervisor_id || s.supervisor?._id || '').trim()
-          const cor = normalizarTexto(s.correoSupervisor || s.correo_supervisor)
-
-          if (miNombre && resp && (resp.includes(miNombre) || miNombre.includes(resp))) return true
-          if (miCorreo && cor && miCorreo === cor) return true
-          if (miId && supId && miId === supId) return true
-
-          // Coincidencia con contratistas bajo su supervisión
-          const nomCont = normalizarTexto(s.contratista || s.nombreContratista || s.nombre_contratista)
-          const matchCont = (contratistasStore.contratistas || []).find((c) => {
-            const nc = normalizarTexto(c.nombre)
-            return nc && (nc.includes(nomCont) || nomCont.includes(nc))
-          })
-          if (matchCont?.supervisor) {
-            const supDeCont = normalizarTexto(matchCont.supervisor)
-            if (miNombre && supDeCont && (supDeCont.includes(miNombre) || miNombre.includes(supDeCont))) {
-              return true
-            }
-          }
-          return false
-        })
-      } else if (rol === 'RESPONSABLE_AREA') {
-        solicitudesDelUsuario = solicitudes.filter((s) => {
-          const dep = normalizarTexto(s.dependencia)
-          if (miDep && dep && (dep.includes(miDep) || miDep.includes(dep))) return true
-          if (Array.isArray(s.firmas)) {
-            return s.firmas.some((f) => {
-              const nomF = normalizarTexto(f.dependenciaNombre || f.dependencia)
-              return miDep && nomF && (nomF.includes(miDep) || miDep.includes(nomF))
-            })
-          }
-          return true
-        })
-      } else {
-        // ADMINISTRADOR ve todas
-        solicitudesDelUsuario = solicitudes
-      }
-
-      // 2. Construir notificaciones enriquecidas por cada solicitud
-      solicitudesDelUsuario.forEach((s) => {
-        const num = s.numeroContrato || s.contrato || s.numeroSolicitud || s.id || 'N/A'
-        const rad = s.numeroSolicitud || s.solicitud || num
-        const contratista = s.nombreContratista || s.contratista || 'Contratista'
-        const fecha = s.updatedAt || s.createdAt || s.fecha || new Date().toISOString()
-        const estado = s.estado || 'En revisión'
-
-        // Identificador único para el tracking de WhatsApp
-        const notifId = `${s._id || num}_${estado}_${s.observacionRechazo ? 'rech' : 'ok'}`
-
-        if (estado === 'Rechazado') {
-          const motivo = s.observacionRechazo || s.observaciones_supervisor || 'Presenta novedades o bienes pendientes de devolución'
-          lista.push({
-            id: notifId,
-            icono: 'report_problem',
-            bg: '#ffebee',
-            color: '#c62828',
-            badge: 'Novedad / Rechazado',
-            badgeColor: 'negative',
-            titulo: rol === 'CONTRATISTA' ? 'Novedad pendiente por subsanar' : `Novedad en contrato ${num}`,
-            descripcion:
-              rol === 'CONTRATISTA'
-                ? `Tu trámite ${rad} tiene novedades pendientes de entrega: "${motivo}".`
-                : `El contrato ${num} de ${contratista} tiene observaciones pendientes: "${motivo}".`,
-            cuando: calcularTiempoRelativo(fecha),
-            timestamp: new Date(fecha).getTime() || 0,
-            solicitud: s,
-            leida: leidasSet.value.has(notifId),
-          })
-        } else if (estado === 'Finalizado') {
-          lista.push({
-            id: notifId,
-            icono: 'verified',
-            bg: '#e8f5e9',
-            color: '#2e7d32',
-            badge: 'Listo para PDF',
-            badgeColor: 'teal',
-            titulo: 'Paz y Salvo 100% Finalizado',
-            descripcion:
-              rol === 'CONTRATISTA'
-                ? `¡Felicitaciones! Tu paz y salvo para el contrato ${num} completó todas las firmas institucionales y el Vo.Bo. del supervisor. Ya puedes descargar tu PDF.`
-                : `El contrato ${num} de ${contratista} completó el ciclo y fue finalizado exitosamente.`,
-            cuando: calcularTiempoRelativo(fecha),
-            timestamp: new Date(fecha).getTime() || 0,
-            solicitud: s,
-            leida: leidasSet.value.has(notifId),
-          })
-        } else if (estado === 'Firmado') {
-          lista.push({
-            id: notifId,
-            icono: 'draw',
-            bg: '#e0f2f1',
-            color: '#00695c',
-            badge: rol === 'SUPERVISOR' ? 'Listo para Firma Final' : 'Firmado',
-            badgeColor: 'teal-8',
-            titulo:
-              rol === 'SUPERVISOR'
-                ? 'Listo para tu Firma Final (Fila 14)'
-                : 'Firma de dependencias registrada',
-            descripcion:
-              rol === 'SUPERVISOR'
-                ? `El contrato ${num} de ${contratista} ya fue avalado por las dependencias. Puedes ingresar a la Fila 14 para colocar tu firma de cierre.`
-                : `Se han registrado las firmas correspondientes en el contrato ${num} (${contratista}).`,
-            cuando: calcularTiempoRelativo(fecha),
-            timestamp: new Date(fecha).getTime() || 0,
-            solicitud: s,
-            leida: leidasSet.value.has(notifId),
-          })
-        } else {
-          // 'En revisión' o 'Pendiente'
-          lista.push({
-            id: notifId,
-            icono: 'hourglass_top',
-            bg: '#e3f2fd',
-            color: '#1565c0',
-            badge: 'En revisión',
-            badgeColor: 'primary',
-            titulo:
-              rol === 'CONTRATISTA'
-                ? 'Solicitud en trámite de revisión'
-                : rol === 'RESPONSABLE_AREA'
-                  ? 'Firma de área requerida'
-                  : 'Solicitud radicada por contratista',
-            descripcion:
-              rol === 'CONTRATISTA'
-                ? `Tu solicitud ${rad} (${num}) se encuentra en revisión de paz y salvo por las dependencias.`
-                : rol === 'RESPONSABLE_AREA'
-                  ? `El contrato ${num} de ${contratista} requiere la validación de bienes y firma de tu área.`
-                  : `El contratista ${contratista} radicó el contrato ${num} para su liquidación.`,
-            cuando: calcularTiempoRelativo(fecha),
-            timestamp: new Date(fecha).getTime() || 0,
-            solicitud: s,
-            leida: leidasSet.value.has(notifId),
-          })
-        }
       })
 
-      // 3. Si es Administrador, agregar alertas de usuarios del sistema
+      // 3. Administrador: cuentas creadas en los últimos días (las más recientes primero, sin
+      // incluir la propia). Es un aviso informativo: no lleva a ninguna parte.
       if (rol === 'ADMINISTRADOR') {
         try {
           const respU = await api.get('/usuarios')
           const usuarios = Array.isArray(respU.data) ? respU.data : respU.data?.usuarios || []
-          usuarios.slice(0, 5).forEach((usr) => {
-            const uNotifId = `usr_${usr._id || usr.correo}`
-            lista.push({
-              id: uNotifId,
-              icono: 'person_add',
-              bg: '#ede7f6',
-              color: '#512da8',
-              badge: usr.rol || 'Usuario',
-              badgeColor: 'deep-purple-7',
-              titulo: 'Usuario registrado',
-              descripcion: `Cuenta activa de ${usr.nombre_completo || usr.nombre} (${usr.rol || 'Usuario'}).`,
-              cuando: calcularTiempoRelativo(usr.createdAt),
-              timestamp: new Date(usr.createdAt || 0).getTime(),
-              leida: leidasSet.value.has(uNotifId),
+          const propio = String(auth.usuario?.id || auth.usuario?._id || '')
+          const desde = Date.now() - DIAS_CUENTAS_NUEVAS * 24 * 60 * 60 * 1000
+          usuarios
+            .filter((usr) => String(usr._id) !== propio && new Date(usr.createdAt || 0).getTime() >= desde)
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+            .slice(0, 10)
+            .forEach((usr) => {
+              const uNotifId = `usr_${usr._id || usr.correo_institucional}`
+              const inactiva = usr.activo === false
+              lista.push({
+                id: uNotifId,
+                icono: 'person_add',
+                bg: '#ede7f6',
+                color: '#512da8',
+                badge: nombreRol(usr.rol),
+                badgeColor: 'deep-purple-7',
+                titulo: 'Cuenta nueva',
+                descripcion: `Se creó la cuenta de ${usr.nombre_completo || usr.nombre} (${nombreRol(usr.rol)})${inactiva ? '; hoy está inactiva' : ''}.`,
+                destino: null,
+                cuando: calcularTiempoRelativo(usr.createdAt),
+                timestamp: new Date(usr.createdAt || 0).getTime(),
+                leida: leidasSet.value.has(uNotifId),
+              })
             })
-          })
         } catch {
           /* noop */
         }

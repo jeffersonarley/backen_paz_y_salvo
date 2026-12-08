@@ -8,13 +8,17 @@ const validarCampos = require('../middlewares/validarCampos');
 
 // Los campos deben ser TEXTO (isString): evita inyección NoSQL con objetos como { "$ne": null }
 const validarLogin = [
-  body('correo_institucional').isString().withMessage('Correo institucional inválido.').bail().isEmail().withMessage('Correo institucional inválido.'),
+  // Correo institucional o número de documento (cédula)
+  body('correo_institucional').isString().withMessage('Ingrese su correo o número de documento.').bail()
+    .trim().isLength({ min: 1, max: 254 }).withMessage('Ingrese su correo o número de documento.'),
   body('password').isString().withMessage('La contraseña es obligatoria.').bail().notEmpty().withMessage('La contraseña es obligatoria.'),
   validarCampos
 ];
 
+// Correo institucional o número de documento (igual que en el login)
 const validarRecuperar = [
-  body('correo_institucional').isString().withMessage('Correo institucional inválido.').bail().isEmail().withMessage('Correo institucional inválido.'),
+  body('correo_institucional').isString().withMessage('Ingrese su correo o número de documento.').bail()
+    .trim().isLength({ min: 1, max: 254 }).withMessage('Ingrese su correo o número de documento.'),
   validarCampos
 ];
 
@@ -35,6 +39,12 @@ router.post('/login', authLimiter, validarLogin, authController.login);
 
 // Flujo 5: Recuperación y restablecimiento de contraseña
 router.post('/recuperar', authLimiter, validarRecuperar, authController.recuperar);
+const validarToken = [
+  body('token').isString().withMessage('Token inválido.').bail().isLength({ min: 1, max: 256 }).withMessage('Token inválido.'),
+  validarCampos
+];
+// Comprueba el enlace o código al abrir la página (avisa de inmediato si venció o ya se usó)
+router.post('/restablecer/validar', authLimiter, validarToken, authController.validarRecuperacion);
 router.post('/restablecer', authLimiter, validarRestablecer, authController.restablecer);
 
 // RF-015: Cambio de contraseña (autenticado)

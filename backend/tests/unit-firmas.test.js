@@ -74,10 +74,10 @@ describe('firmasController.procesarFirma - validaciones', () => {
     expect(error.message).toMatch(/Acción no reconocida/i);
   });
 
-  test('solo permite ResponsibleArea y Administrador', async () => {
+  test('solo firman el Responsable de Área y el Supervisor con dependencia (un contratista no)', async () => {
     const error = await ejecutarEsperandoError(
       controlador.procesarFirma,
-      reqDe({ id: 'sup-1', rol: 'Supervisor' }, { contratoId: ID_CONTRATO, accion: 'Aprobar' })
+      reqDe({ id: 'cont-1', rol: 'Contratista' }, { contratoId: ID_CONTRATO, accion: 'Aprobar' })
     );
     expect(error.statusCode).toBe(403);
   });
@@ -138,7 +138,9 @@ describe('firmasController.procesarFirma - autorización del casillero', () => {
       estado: 'Pendiente',
       firmantes_autorizados: ['otro-1'],
     });
-    Usuario.find.mockReturnValue(cadenaConsulta([{ nombre_completo: 'Otro Responsable' }]));
+    Usuario.find.mockReturnValue(cadenaConsulta([{ _id: 'otro-1', nombre_completo: 'Otro Responsable' }]));
+    // El firmante autorizado sigue activo y a cargo de la dependencia
+    DependenciaArea.findById.mockReturnValue(cadenaConsulta({ responsable_id: 'otro-1', responsables_ids: ['otro-1'] }));
 
     const error = await ejecutarEsperandoError(
       controlador.procesarFirma,
@@ -163,7 +165,7 @@ describe('firmasController.procesarFirma - autorización del casillero', () => {
       reqDe(undefined, { contratoId: ID_CONTRATO, accion: 'Aprobar' })
     );
 
-    expect(error.statusCode).toBe(400);
+    expect(error.statusCode).toBe(409);
     expect(error.message).toMatch(/ya realizó su acción/i);
   });
 
@@ -224,7 +226,7 @@ describe('firmasController.procesarFirma - aprobación', () => {
     expect(generarPdf).not.toHaveBeenCalled();
   });
 
-  test('finaliza el contrato, genera el PDF y notifica cuando todas las casillas están aprobadas', async () => {
+  test('pasa el contrato a la firma del contratista cuando todas las casillas están aprobadas', async () => {
     Contrato.findById.mockResolvedValue(contratoPendiente());
     TrazabilidadFirma.findOne.mockResolvedValue({
       _id: 't1',
@@ -234,13 +236,11 @@ describe('firmasController.procesarFirma - aprobación', () => {
     });
     TrazabilidadFirma.findOneAndUpdate.mockResolvedValue({ _id: 't1', estado: 'Aprobado' });
     TrazabilidadFirma.countDocuments.mockResolvedValue(0);
-    Contrato.findOneAndUpdate.mockReturnValue({
-      populate: jest.fn().mockResolvedValue({
-        _id: ID_CONTRATO,
-        numero_contrato: 'CNT-1',
-        correo_contratista: 'contratista@x.co',
-        estado: 'Finalizado',
-      }),
+    Contrato.findOneAndUpdate.mockResolvedValue({
+      _id: ID_CONTRATO,
+      numero_contrato: 'CNT-1',
+      correo_contratista: 'contratista@x.co',
+      estado: 'Pendiente de Firma del Contratista',
     });
 
     const { res } = await ejecutar(
@@ -249,13 +249,13 @@ describe('firmasController.procesarFirma - aprobación', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(res.cuerpo.mensaje).toMatch(/finalizado/i);
-    expect(generarPdf).toHaveBeenCalled();
-    expect(enviarCorreo).toHaveBeenCalledWith(
-      expect.objectContaining({ subject: expect.stringContaining('Finalizado') })
-    );
+    expect(res.cuerpo.mensaje).toMatch(/contratista/i);
+    // Ya no se finaliza ni se genera PDF/correo aquí: eso ocurre al firmar el contratista
+    expect(generarPdf).not.toHaveBeenCalled();
+    // Solo el aviso al contratista de que falta su firma (el PDF se envía al finalizar)
+    expect(enviarCorreo).toHaveBeenCalledTimes(1);
     expect(registrar).toHaveBeenCalledWith(
-      expect.objectContaining({ accion: 'FINALIZAR_CONTRATO' })
+      expect.objectContaining({ accion: 'FIRMAS_AREAS_COMPLETADAS' })
     );
   });
 
@@ -339,6 +339,11 @@ describe('firmasController.procesarFirma - rechazo', () => {
       { _id: ID_CONTRATO, estado: 'Pendiente de Firmas' },
       { $set: { estado: 'Rechazado' } }
     );
+    // Los casilleros que quedaban pendientes en otras áreas se cancelan
+    expect(TrazabilidadFirma.updateMany).toHaveBeenCalledWith(
+      { contrato_id: ID_CONTRATO, estado: 'Pendiente' },
+      { $set: { estado: 'Cancelado' } }
+    );
     expect(enviarCorreo).toHaveBeenCalledWith(
       expect.objectContaining({ subject: expect.stringContaining('Rechazado') })
     );
@@ -353,6 +358,13 @@ describe('firmasController.verificarFirma', () => {
     TrazabilidadFirma.findOne.mockReturnValue({
       populate: jest.fn().mockResolvedValue(null),
     });
+    // Ni firma del supervisor ni del contratista con ese hash
+    // La consulta de la firma del supervisor encadena dos populate (supervisor y firmante)
+    const sinResultado = { populate: jest.fn() };
+    sinResultado.populate.mockReturnValueOnce(sinResultado).mockResolvedValue(null);
+    Contrato.findOne
+      .mockReturnValueOnce(sinResultado)
+      .mockReturnValue({ populate: jest.fn().mockResolvedValue(null) });
 
     const { res } = await ejecutar(controlador.verificarFirma, { params: { hash: 'abc' } });
 
@@ -417,7 +429,7 @@ describe('firmasController.listarPendientes', () => {
     expect(res.statusCode).toBe(200);
     expect(TrazabilidadFirma.find).toHaveBeenCalledWith({
       estado: 'Pendiente',
-      area_id: { $in: [ID_AREA, 'dep-2'] },
+      $or: [{ area_id: { $in: [ID_AREA, 'dep-2'] } }],
     });
   });
 
@@ -444,7 +456,7 @@ describe('firmasController.listarHistorial', () => {
     expect(res.statusCode).toBe(200);
     expect(TrazabilidadFirma.find).toHaveBeenCalledWith({
       estado: { $ne: 'Pendiente' },
-      area_id: { $in: [ID_AREA] },
+      $or: [{ area_id: { $in: [ID_AREA] } }],
     });
   });
 

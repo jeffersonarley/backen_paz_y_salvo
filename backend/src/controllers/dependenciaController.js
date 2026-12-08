@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const DependenciaArea = require('../models/DependenciaArea');
 const Usuario = require('../models/Usuario');
+const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
@@ -21,7 +22,9 @@ const normalizarListaIds = (valor) => {
 };
 
 // Valida que los usuarios existan y puedan ser responsables de una dependencia
-async function validarResponsables(ids) {
+// yaAsignados: quienes ya estaban en la lista pueden quedarse aunque estén inactivos (para no
+// bloquear otros cambios); un usuario inactivo no puede asignarse como responsable nuevo.
+async function validarResponsables(ids, yaAsignados = []) {
     if (!ids.length) return [];
     const usuarios = await Usuario.find({ _id: { $in: ids } });
     if (usuarios.length !== ids.length) {
@@ -31,6 +34,14 @@ async function validarResponsables(ids) {
     if (invalido) {
         throw new AppError(
             `El usuario ${invalido.nombre_completo} no puede ser responsable de una dependencia (rol ${invalido.rol}).`,
+            400
+        );
+    }
+    const previos = yaAsignados.map(String);
+    const inactivo = usuarios.find((u) => u.activo === false && !previos.includes(String(u._id)));
+    if (inactivo) {
+        throw new AppError(
+            `El usuario ${inactivo.nombre_completo} está inactivo y no puede asignarse como responsable.`,
             400
         );
     }
@@ -63,24 +74,46 @@ async function sincronizarVinculos(dependencia, ids, responsablePrincipalAnterio
     }
 }
 
-// RF-012: Crear dependencia (Supervisor / Coordinador)
-exports.crearDependencia = asyncHandler(async (req, res) => {
-    const { nombre_dependencia, responsable_id, responsable_ids } = req.body;
+const MAX_NOMBRE_DEPENDENCIA = 150;
 
-    if (typeof nombre_dependencia !== 'string' || !nombre_dependencia.trim()) {
-        throw new AppError('El nombre de la dependencia es obligatorio.', 400);
+// Clave de comparación del nombre: sin tildes, sin mayúsculas y con los espacios normalizados.
+// "Almacén PRUEBA", "almacen prueba" y " ALMACEN  PRUEBA " son la misma dependencia: las
+// plantillas la ubican por nombre y una copia sin responsable bloqueaba la aprobación.
+const claveNombreDependencia = (texto) => String(texto || '')
+    .normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+
+const limpiarNombreDependencia = (valor, mensajeVacio) => {
+    if (typeof valor !== 'string' || !valor.trim()) {
+        throw new AppError(mensajeVacio, 400);
     }
+    const nombre = valor.replace(/\s+/g, ' ').trim();
+    if (nombre.length > MAX_NOMBRE_DEPENDENCIA) {
+        throw new AppError(`El nombre de la dependencia admite máximo ${MAX_NOMBRE_DEPENDENCIA} caracteres.`, 400);
+    }
+    return nombre;
+};
 
-    const existente = await DependenciaArea.findOne({ nombre_dependencia: nombre_dependencia.trim() });
-    if (existente) {
+async function exigirNombreDependenciaLibre(nombre, excluirId = null) {
+    const clave = claveNombreDependencia(nombre);
+    const otras = await DependenciaArea.find(excluirId ? { _id: { $ne: excluirId } } : {})
+        .select('nombre_dependencia').lean();
+    if (otras.some((d) => claveNombreDependencia(d.nombre_dependencia) === clave)) {
         throw new AppError('La dependencia ya se encuentra creada.', 400);
     }
+}
+
+// RF-012: Crear dependencia (Supervisor / Coordinador)
+exports.crearDependencia = asyncHandler(async (req, res) => {
+    const { responsable_id, responsable_ids } = req.body;
+    const nombre_dependencia = limpiarNombreDependencia(req.body.nombre_dependencia, 'El nombre de la dependencia es obligatorio.');
+    await exigirNombreDependenciaLibre(nombre_dependencia);
 
     const ids = normalizarListaIds(responsable_ids) || normalizarListaIds(responsable_id) || [];
     const responsables = await validarResponsables(ids);
 
     const nueva = await DependenciaArea.create({
-        nombre_dependencia: nombre_dependencia.trim(),
+        nombre_dependencia,
         activo: true,
         responsable_id: responsables.length ? responsables[0]._id : null,
         responsables_ids: responsables.map((r) => r._id)
@@ -120,6 +153,15 @@ exports.obtenerDependencias = asyncHandler(async (req, res) => {
     res.status(200).json(dependencias);
 });
 
+// Al desactivar: las casillas ya abiertas siguen firmándose; ya no aparece en solicitudes nuevas
+async function avisoFirmasPendientes(dependenciaId) {
+    const pendientes = await TrazabilidadFirma.countDocuments({ area_id: dependenciaId, estado: 'Pendiente' }).catch(() => 0);
+    return pendientes
+        ? `Tiene ${pendientes} firma(s) pendiente(s) en solicitudes en curso: sus responsables aún pueden firmarlas. `
+            + 'Ya no aparecerá en solicitudes nuevas.'
+        : null;
+}
+
 // RF-012: Actualizar dependencia (nombre y/o estado activo)
 exports.actualizarDependencia = asyncHandler(async (req, res) => {
     const dependencia = await DependenciaArea.findById(req.params.id);
@@ -129,10 +171,9 @@ exports.actualizarDependencia = asyncHandler(async (req, res) => {
 
     const { nombre_dependencia, activo } = req.body;
     if (nombre_dependencia !== undefined) {
-        if (typeof nombre_dependencia !== 'string' || !nombre_dependencia.trim()) {
-            throw new AppError('El nombre de la dependencia debe ser un texto no vacío.', 400);
-        }
-        dependencia.nombre_dependencia = nombre_dependencia.trim();
+        const nombre = limpiarNombreDependencia(nombre_dependencia, 'El nombre de la dependencia debe ser un texto no vacío.');
+        await exigirNombreDependenciaLibre(nombre, dependencia._id);
+        dependencia.nombre_dependencia = nombre;
     }
     if (activo !== undefined) dependencia.activo = !!activo;
 
@@ -149,7 +190,8 @@ exports.actualizarDependencia = asyncHandler(async (req, res) => {
         .populate('responsable_id', 'nombre_completo correo_institucional rol')
         .populate('responsables_ids', 'nombre_completo correo_institucional rol');
 
-    res.status(200).json({ mensaje: 'Dependencia actualizada exitosamente.', dependencia: actualizada });
+    const aviso = activo === false ? await avisoFirmasPendientes(dependencia._id) : null;
+    res.status(200).json({ mensaje: 'Dependencia actualizada exitosamente.', dependencia: actualizada, ...(aviso ? { aviso } : {}) });
 });
 
 // RF-012: Asignar (o agregar) responsable de área a una dependencia
@@ -205,7 +247,7 @@ exports.actualizarResponsables = asyncHandler(async (req, res) => {
         throw new AppError('Debe indicar la lista de responsables (responsable_ids).', 400);
     }
 
-    const responsables = await validarResponsables(ids);
+    const responsables = await validarResponsables(ids, dependencia.responsables_ids || []);
     const responsablePrincipalAnterior = dependencia.responsable_id
         ? String(dependencia.responsable_id)
         : null;
@@ -229,9 +271,21 @@ exports.actualizarResponsables = asyncHandler(async (req, res) => {
         .populate('responsable_id', 'nombre_completo correo_institucional rol')
         .populate('responsables_ids', 'nombre_completo correo_institucional rol');
 
+    // Sin responsables nadie podría firmar las casillas pendientes de esta dependencia
+    let aviso;
+    if (!ids.length) {
+        const pendientes = await TrazabilidadFirma.countDocuments({ area_id: dependencia._id, estado: 'Pendiente' })
+            .catch(() => 0);
+        if (pendientes) {
+            aviso = `La dependencia quedó sin responsables y tiene ${pendientes} firma(s) pendiente(s). `
+                + 'Asigne un responsable para que puedan firmarse.';
+        }
+    }
+
     res.status(200).json({
         mensaje: 'Responsables actualizados exitosamente.',
-        dependencia: actualizada
+        dependencia: actualizada,
+        ...(aviso ? { aviso } : {})
     });
 });
 
@@ -256,8 +310,10 @@ exports.toggleEstado = asyncHandler(async (req, res) => {
         .populate('responsable_id', 'nombre_completo correo_institucional rol')
         .populate('responsables_ids', 'nombre_completo correo_institucional rol');
 
+    const aviso = actualizada.activo ? null : await avisoFirmasPendientes(dependencia._id);
     res.status(200).json({
         mensaje: `Dependencia ${actualizada.activo ? 'activada' : 'desactivada'} correctamente.`,
-        dependencia: actualizada
+        dependencia: actualizada,
+        ...(aviso ? { aviso } : {})
     });
 });
