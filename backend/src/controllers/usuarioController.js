@@ -196,6 +196,10 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
     const documentoNormalizado = documento !== undefined && documento !== null && String(documento).trim() !== ''
         ? validarDocumento(documento)
         : undefined;
+    // Del documento del contratista sale la identificación del paz y salvo: es obligatorio
+    if (rol === 'Contratista' && !documentoNormalizado) {
+        throw new AppError('El número de documento del contratista es obligatorio: con él se llena la identificación del paz y salvo.', 400);
+    }
     if (documentoNormalizado && await Usuario.exists({ documento: documentoNormalizado })) {
         throw new AppError('Ya existe un usuario registrado con ese número de documento.', 400);
     }
@@ -582,10 +586,13 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
 
     if (documento !== undefined) {
         if (documento === null || String(documento).trim() === '') {
+            if ((rol ?? usuario.rol) === 'Contratista') {
+                throw new AppError('El número de documento del contratista es obligatorio: con él se llena la identificación del paz y salvo.', 400);
+            }
             if (usuario.documento) cambioIdentidad = true;
             usuario.documento = undefined; // sin documento: campo ausente (no choca con el índice único)
         } else {
-            const nuevoDocumento = validarDocumento(documento);
+            const nuevoDocumento = validarDocumento(documento, usuario.documento);
             if (nuevoDocumento !== usuario.documento
                 && await Usuario.exists({ documento: nuevoDocumento, _id: { $ne: usuario._id } })) {
                 throw new AppError('Ya existe un usuario registrado con ese número de documento.', 400);

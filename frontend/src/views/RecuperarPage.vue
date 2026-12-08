@@ -138,7 +138,10 @@ const reglasIdentificador = [
     const t = String(v || '').trim()
     if (t.includes('@'))
       return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t) || 'Ingrese un correo válido'
-    return /^[A-Z0-9]{5,15}$/.test(limpiarDocumento(t)) || 'Ingrese un correo o un documento válido'
+    return (
+      /^\d{5,10}$/.test(limpiarDocumento(t)) ||
+      'Ingrese un correo o un número de documento (solo números)'
+    )
   },
 ]
 const cargando = ref(false)

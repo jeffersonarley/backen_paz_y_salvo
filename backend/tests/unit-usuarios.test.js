@@ -70,6 +70,7 @@ describe('usuarioController.crearUsuario', () => {
 
   test('rechaza un apoyo de supervisión con id inválido', async () => {
     Usuario.findOne.mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
 
     const error = await ejecutarEsperandoError(
       controlador.crearUsuario,
@@ -88,6 +89,7 @@ describe('usuarioController.crearUsuario', () => {
 
   test('el Supervisor queda como creador (supervisor_id) del usuario', async () => {
     Usuario.findOne.mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
     const save = jest.fn().mockResolvedValue(undefined);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
@@ -104,6 +106,7 @@ describe('usuarioController.crearUsuario', () => {
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'Contratista',
+        documento: '1095888001',
       })
     );
 
@@ -115,6 +118,7 @@ describe('usuarioController.crearUsuario', () => {
   test('el correo de bienvenida incluye la contraseña inicial asignada', async () => {
     const { enviarCorreo, plantillaHtml } = require('../src/services/emailService');
     Usuario.findOne.mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
       nombre_completo: 'Nuevo Usuario',
@@ -130,6 +134,7 @@ describe('usuarioController.crearUsuario', () => {
         correo_institucional: 'nuevo@x.co',
         password: 'ClaveSegura123!',
         rol: 'Contratista',
+        documento: '1095888001',
       })
     );
 
@@ -140,6 +145,7 @@ describe('usuarioController.crearUsuario', () => {
 
   test('al asignar una dependencia, el usuario queda entre sus responsables', async () => {
     Usuario.findOne.mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
     const usuarioNuevo = {
       _id: ID_USUARIO,
       nombre_completo: 'Nuevo Usuario',
@@ -170,6 +176,7 @@ describe('usuarioController.crearUsuario', () => {
 
   test('devuelve 404 si la dependencia asignada no existe', async () => {
     Usuario.findOne.mockResolvedValue(null);
+    Usuario.exists = jest.fn().mockResolvedValue(null);
     Usuario.mockImplementation(() => ({
       _id: ID_USUARIO,
       nombre_completo: 'Nuevo Usuario',

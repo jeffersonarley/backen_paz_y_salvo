@@ -1,15 +1,15 @@
 // Reglas de los formularios de usuarios (Usuarios, Supervisores y Contratistas).
 // El servidor aplica las mismas validaciones (utils/validarUsuario.js y utils/documento.js).
 
-// Cédula: se ignoran puntos, espacios y guiones; solo letras y números, de 5 a 15 caracteres
+// Cédula: se ignoran puntos, espacios y guiones; solo números, de 5 a 10 dígitos
 export const limpiarDocumento = (v) => String(v || '').replace(/[\s.-]/g, '').toUpperCase()
 export function reglasDocumento(obligatorio = () => true) {
   return [
     (v) => !obligatorio() || !!String(v || '').trim() || 'El documento es obligatorio',
     (v) =>
       !String(v || '').trim() ||
-      /^[A-Z0-9]{5,15}$/.test(limpiarDocumento(v)) ||
-      'Solo números o letras, de 5 a 15 caracteres',
+      /^\d{5,10}$/.test(limpiarDocumento(v)) ||
+      'Solo números (sin letras ni puntos), de 5 a 10 dígitos',
   ]
 }
 

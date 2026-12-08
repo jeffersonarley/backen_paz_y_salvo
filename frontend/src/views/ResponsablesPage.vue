@@ -164,8 +164,9 @@
               :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
               outlined
               dense
-              maxlength="20"
-              hint="Cédula sin puntos (5 a 15 números o letras)"
+              mask="##########"
+              inputmode="numeric"
+              hint="Solo números, sin puntos (5 a 10 dígitos)"
               :rules="reglasDocumento(() => !editando)"
             />
 

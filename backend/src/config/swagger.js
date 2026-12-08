@@ -175,7 +175,7 @@ const paths = {
         correo_institucional: texto('Correo', { format: 'email' }),
         password: texto('Contraseña inicial', { format: 'password', maxLength: 128 }),
         rol: { type: 'string', enum: ROLES },
-        documento: texto('Número de documento'),
+        documento: texto('Número de documento: solo números, de 5 a 10 dígitos (obligatorio para contratistas)'),
         telefono: texto('Teléfono'),
         cargo: texto('Cargo'),
         dependencia_id: idMongo('Dependencia (obligatoria para Responsables de Área)'),
@@ -245,7 +245,7 @@ const paths = {
       body: cuerpo(objeto({
         nombre_completo: texto('Nombre completo'),
         correo_institucional: texto('Correo', { format: 'email' }),
-        documento: texto('Número de documento'),
+        documento: texto('Número de documento: solo números, de 5 a 10 dígitos (no se puede quitar a un contratista)'),
         telefono: texto('Teléfono'),
         cargo: texto('Cargo'),
         password: texto('Nueva contraseña (opcional)', { format: 'password' }),

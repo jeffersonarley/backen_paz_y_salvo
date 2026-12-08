@@ -171,12 +171,13 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="contratista.documento"
-              :label="editando ? 'Documento de Identidad' : 'Documento de Identidad *'"
+              label="Documento de Identidad *"
               outlined
               dense
-              :rules="reglasDocumento(() => !editando)"
-              maxlength="20"
-              hint="Cédula sin puntos (5 a 15 números o letras)"
+              :rules="reglasDocumento()"
+              mask="##########"
+              inputmode="numeric"
+              hint="Solo números, sin puntos (5 a 10 dígitos)"
             />
 
             <q-input

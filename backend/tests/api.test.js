@@ -124,7 +124,7 @@ describe('Jerarquía de usuarios (RF-009, RF-011)', () => {
 
   test('supervisor crea contratista (201)', async () => {
     const token = (await login(supervisor.correo_institucional)).body.token;
-    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Cont Nuevo', correo_institucional: 'cont.nuevo@empresa.edu', password: PASS, rol: 'Contratista' });
+    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${token}`).send({ nombre_completo: 'Cont Nuevo', correo_institucional: 'cont.nuevo@empresa.edu', password: PASS, rol: 'Contratista', documento: '1095888002' });
     expect(res.status).toBe(201);
   });
 
@@ -1431,7 +1431,7 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
   test('el Supervisor no puede pasarse contratistas ni elegir otro supervisor al crear', async () => {
     const crear = await request(app).post('/api/usuarios').set(auth(tokenS)).send({
       nombre_completo: 'Cont Del Sup PRUEBA', correo_institucional: 'cont.delsup@empresa.edu',
-      password: PASS, rol: 'Contratista', supervisor_id: supEditable._id.toString()
+      password: PASS, rol: 'Contratista', documento: '1095888003', supervisor_id: supEditable._id.toString()
     });
     expect(crear.status).toBe(201);
     const creado = await Usuario.findOne({ correo_institucional: 'cont.delsup@empresa.edu' });
@@ -1456,7 +1456,7 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
   });
 
   test('nombre, teléfono y correo se validan al crear (400) y se guardan normalizados', async () => {
-    const base = { correo_institucional: 'valida.datos@empresa.edu', password: PASS, rol: 'Contratista' };
+    const base = { correo_institucional: 'valida.datos@empresa.edu', password: PASS, rol: 'Contratista', documento: '1095888004' };
     const crear = (datos) => request(app).post('/api/usuarios').set(auth(tokenS)).send({ ...base, ...datos });
 
     const telCorto = await crear({ nombre_completo: 'Valida Datos', telefono: '3245' });
@@ -1581,6 +1581,35 @@ describe('Documento único e inicio de sesión por documento', () => {
     expect((await crear({ nombre_completo: 'Usuario Mal', correo_institucional: 'mal.doc@institucion.edu.co', documento: '12' })).status).toBe(400);
     expect((await crear({ nombre_completo: 'Usuario Maldos', correo_institucional: 'mal2.doc@institucion.edu.co', documento: { $ne: null } })).status).toBe(400);
     expect((await request(app).post('/api/auth/login').send({ correo_institucional: { $ne: null }, password: PASS })).status).toBe(400);
+  });
+
+  test('el documento solo admite números, de 5 a 10 dígitos', async () => {
+    const conLetras = await crear({ nombre_completo: 'Usuario Letras', correo_institucional: 'letras.doc@institucion.edu.co', documento: 'A1095777' });
+    expect(conLetras.status).toBe(400);
+    expect(conLetras.body.mensaje).toMatch(/solo admite números/);
+    expect((await crear({ nombre_completo: 'Usuario Largo', correo_institucional: 'largo.doc@institucion.edu.co', documento: '10957770011' })).status).toBe(400);
+    expect((await crear({ nombre_completo: 'Usuario Corto', correo_institucional: 'corto.doc@institucion.edu.co', documento: '12345' })).status).toBe(201);
+    expect(await Usuario.exists({ correo_institucional: { $in: ['letras.doc@institucion.edu.co', 'largo.doc@institucion.edu.co'] } })).toBeNull();
+
+    // Una cuenta registrada con la regla anterior (con letras) se puede seguir editando sin cambiar el documento
+    const antiguo = await crearUsuario({ nombre_completo: 'Cuenta Antigua', correo_institucional: 'antigua.doc@institucion.edu.co', password_hash: 'x', rol: 'Supervisor', documento: 'PA123456' });
+    const edit = await request(app).put(`/api/usuarios/${antiguo._id}`).set(auth(tokenA)).send({ documento: 'PA123456', telefono: '3001234567' });
+    expect(edit.status).toBe(200);
+    expect((await request(app).put(`/api/usuarios/${antiguo._id}`).set(auth(tokenA)).send({ documento: 'PB123456' })).status).toBe(400);
+  });
+
+  test('el contratista debe tener documento: al crearlo y al editarlo (400)', async () => {
+    // Los contratistas los crea el supervisor
+    const tokenS = (await login(supervisor.correo_institucional)).body.token;
+    const crearCont = (datos) => request(app).post('/api/usuarios').set(auth(tokenS)).send({ password: PASS, rol: 'Contratista', ...datos });
+    const sinDoc = await crearCont({ nombre_completo: 'Contratista Sindoc', correo_institucional: 'cont.sindoc@institucion.edu.co' });
+    expect(sinDoc.status).toBe(400);
+    expect(sinDoc.body.mensaje).toMatch(/documento del contratista es obligatorio/);
+    const conDoc = await crearCont({ nombre_completo: 'Contratista Condoc', correo_institucional: 'cont.condoc@institucion.edu.co', documento: '1095777667' });
+    expect(conDoc.status).toBe(201);
+    const c = await Usuario.findOne({ correo_institucional: 'cont.condoc@institucion.edu.co' });
+    expect((await request(app).put(`/api/usuarios/${c._id}`).set(auth(tokenA)).send({ documento: '' })).status).toBe(400);
+    expect((await Usuario.findById(c._id)).documento).toBe('1095777667');
   });
 
   test('varios usuarios sin documento no chocan entre sí, y quitarlo lo deja ausente', async () => {
