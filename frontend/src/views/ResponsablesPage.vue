@@ -118,29 +118,32 @@
       </template>
 
       <template #body-cell-acciones="props">
-        <q-td :props="props" class="text-center" style="white-space: nowrap">
-          <q-btn
-            flat
-            round
-            dense
-            color="primary"
-            icon="edit"
-            :aria-label="`Editar a ${props.row.nombre}`"
-            @click="editarResponsable(props.row)"
-          >
-            <q-tooltip>Editar responsable</q-tooltip>
-          </q-btn>
-          <q-btn
-            flat
-            round
-            dense
-            :color="props.row.activo ? 'negative' : 'positive'"
-            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
-            :aria-label="`${props.row.activo ? 'Desactivar' : 'Activar'} a ${props.row.nombre}`"
-            @click="pedirCambioEstado(props.row)"
-          >
-            <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} responsable</q-tooltip>
-          </q-btn>
+        <q-td :props="props" style="white-space: nowrap">
+          <div class="acciones-fila">
+            <q-btn
+              flat
+              dense
+              color="primary"
+              icon="edit"
+              :aria-label="`Editar a ${props.row.nombre}`"
+              @click="editarResponsable(props.row)"
+              class="btn-accion btn-accion--editar"
+            >
+              <q-tooltip>Editar responsable</q-tooltip>
+            </q-btn>
+            <q-btn
+              flat
+              dense
+              :color="props.row.activo ? 'negative' : 'positive'"
+              :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
+              :class="props.row.activo ? 'btn-accion--alerta' : 'btn-accion--ver'"
+              :aria-label="`${props.row.activo ? 'Desactivar' : 'Activar'} a ${props.row.nombre}`"
+              @click="pedirCambioEstado(props.row)"
+              class="btn-accion"
+            >
+              <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} responsable</q-tooltip>
+            </q-btn>
+          </div>
         </q-td>
       </template>
     </q-table>

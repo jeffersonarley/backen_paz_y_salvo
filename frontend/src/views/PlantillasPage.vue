@@ -76,32 +76,34 @@
 
       <template #body-cell-acciones="props">
         <q-td :props="props">
-          <q-btn
-            v-if="esEditable(props.row)"
-            unelevated
-            dense
-            no-caps
-            color="primary"
-            icon="tune"
-            label="Configurar"
-            class="q-px-sm"
-            @click="abrirPlantilla(props.row, false)"
-          >
-            <q-tooltip>Ajustar dependencias que firman y responsables autorizados</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-else
-            outline
-            dense
-            no-caps
-            color="primary"
-            icon="visibility"
-            label="Ver"
-            class="q-px-sm"
-            @click="abrirPlantilla(props.row, true)"
-          >
-            <q-tooltip>{{ motivoSoloLectura(props.row) }}</q-tooltip>
-          </q-btn>
+          <div class="acciones-fila">
+            <q-btn
+              v-if="esEditable(props.row)"
+              unelevated
+              dense
+              no-caps
+              color="primary"
+              icon="tune"
+              label="Configurar"
+              class="q-px-sm btn-accion-principal"
+              @click="abrirPlantilla(props.row, false)"
+            >
+              <q-tooltip>Ajustar dependencias que firman y responsables autorizados</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-else
+              outline
+              dense
+              no-caps
+              color="primary"
+              icon="visibility"
+              label="Ver"
+              class="q-px-sm btn-accion-principal"
+              @click="abrirPlantilla(props.row, true)"
+            >
+              <q-tooltip>{{ motivoSoloLectura(props.row) }}</q-tooltip>
+            </q-btn>
+          </div>
         </q-td>
       </template>
     </q-table>

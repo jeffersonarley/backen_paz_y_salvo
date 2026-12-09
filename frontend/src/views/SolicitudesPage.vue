@@ -262,7 +262,7 @@
               dense
               color="red-7"
               icon="picture_as_pdf"
-              class="btn-accion"
+              class="btn-accion btn-accion--ver"
               aria-label="Ver el formato GCCON-F-088"
               @click="verCertificado(props.row)"
             >
@@ -300,7 +300,7 @@
               dense
               color="teal"
                           icon="inventory_2"
-              class="btn-accion btn-accion--inventario"
+              class="btn-accion btn-accion--ver"
               aria-label="Certificado de Mi Inventario"
   @click="abrirCertificado(props.row)"
             >
@@ -312,7 +312,7 @@
               dense
               color="teal"
                           icon="inventory_2"
-              class="btn-accion btn-accion--inventario"
+              class="btn-accion btn-accion--ver"
               aria-label="Certificado de Mi Inventario"
   @click="verCertificadoInventario(props.row)"
             >
@@ -1789,109 +1789,6 @@ function limpiarFormulario() {
 </script>
 
 <style scoped>
-/* Acciones de cada solicitud: alineadas, con el mismo espacio y una respuesta suave al cursor */
-.acciones-fila {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: nowrap;
-  gap: 6px;
-}
-.btn-accion {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  border-radius: 10px;
-  transition:
-    transform 0.18s ease,
-    box-shadow 0.18s ease,
-    background-color 0.18s ease;
-}
-.btn-accion :deep(.q-icon) {
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.btn-accion:not(.disabled):hover {
-  transform: translateY(-2px);
-  background-color: color-mix(in srgb, currentColor 12%, transparent);
-  box-shadow: 0 4px 10px color-mix(in srgb, currentColor 22%, transparent);
-}
-.btn-accion:not(.disabled):hover :deep(.q-icon) {
-  transform: scale(1.12);
-}
-.btn-accion:not(.disabled):active {
-  transform: translateY(0) scale(0.94);
-  box-shadow: none;
-}
-/* Un gesto propio para cada acción */
-.btn-accion--devolver:not(.disabled):hover :deep(.q-icon) {
-  transform: rotate(-35deg) scale(1.1);
-}
-.btn-accion--editar:not(.disabled):hover :deep(.q-icon) {
-  transform: rotate(-12deg) scale(1.12);
-}
-.btn-accion--plazo:not(.disabled):hover :deep(.q-icon) {
-  transform: rotate(-15deg) scale(1.12);
-}
-.btn-accion--apoyo:not(.disabled):hover :deep(.q-icon) {
-  transform: translateY(-1px) scale(1.15);
-}
-.btn-accion--inventario:not(.disabled):hover :deep(.q-icon) {
-  transform: translateY(-2px) scale(1.1);
-}
-
-.btn-accion-principal {
-  border-radius: 10px;
-  padding-top: 5px;
-  padding-bottom: 5px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
-  transition:
-    transform 0.18s ease,
-    box-shadow 0.18s ease,
-    filter 0.18s ease;
-}
-.btn-accion-principal :deep(.q-btn__content) {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-.btn-accion-principal :deep(.q-icon) {
-  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.btn-accion-principal:not(.disabled):hover {
-  transform: translateY(-2px);
-  filter: brightness(1.06);
-  box-shadow: 0 6px 14px rgba(37, 132, 59, 0.32);
-}
-.btn-accion-principal.bg-orange-8:not(.disabled):hover {
-  box-shadow: 0 6px 14px rgba(239, 108, 0, 0.32);
-}
-.btn-accion-principal:not(.disabled):hover :deep(.q-icon) {
-  transform: scale(1.15) rotate(-8deg);
-}
-.btn-accion-principal:not(.disabled):active {
-  transform: translateY(0) scale(0.97);
-  box-shadow: none;
-}
-.btn-accion:focus-visible,
-.btn-accion-principal:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .btn-accion,
-  .btn-accion-principal,
-  .btn-accion :deep(.q-icon),
-  .btn-accion-principal :deep(.q-icon) {
-    transition: none;
-  }
-  .btn-accion:hover,
-  .btn-accion-principal:hover,
-  .btn-accion:hover :deep(.q-icon),
-  .btn-accion-principal:hover :deep(.q-icon) {
-    transform: none !important;
-  }
-}
-
 .dialogo-editar {
   width: 720px;
   max-width: 95vw;

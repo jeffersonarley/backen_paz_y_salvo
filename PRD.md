@@ -55,23 +55,25 @@ graph TD
   - Verificación y carga automática de su identificación oficial (Cédula de Ciudadanía).
   - Adjuntar soportes/informes finales en formato PDF.
   - Firma manuscrita digitalizada en el panel exclusivo del contratista.
-  - Consulta en tiempo real de novedades u observaciones si su trámite es rechazado.
+  - Consulta en tiempo real de novedades u observaciones si su trámite es rechazado o devuelto.
+  - Sus borradores, también los que el supervisor le devuelve para corrección, solo los ve él hasta que los reenvía.
   - Descarga e impresión del PDF oficial GCCON-F-088 una vez completado.
 
 ### 3.2 Responsable de Área (`RESPONSABLE_AREA`)
-- **Alcance:** Encargados institucionales de las dependencias evaluadoras (TIC, Almacén, Contabilidad, Tesorería, Biblioteca, SIGA, etc.).
+- **Alcance:** Encargados institucionales de las dependencias evaluadoras (TIC, Contabilidad, Tesorería, Biblioteca, etc.). Almacén e Inventarios no tiene responsable: es una fila fija del formato que se cumple con el reporte de Mi Inventario anexo.
 - **Funcionalidades:**
   - Bandeja de solicitudes pendientes de firma en su área.
   - Acceso restringido a firma: **únicamente puede firmar la fila que le corresponde por nombre/cargo** (ej. Franklin Chacón en TIC; Zaida Melgarejo en Contabilidad; Johon Sanabria en Coordinación).
   - Registrar observaciones o novedades de bienes faltantes para suspender el paz y salvo.
+  - Agregar su firma (opcional) a una casilla de su dependencia que ya firmó otro responsable.
 
 ### 3.3 Supervisor (`SUPERVISOR`)
 - **Alcance:** Gestión de los contratos asignados a su supervisión técnica y administrativa.
 - **Funcionalidades:**
   - Filtrado y auditoría de contratos a su cargo.
-  - Validación del cumplimiento de todas las dependencias precedentes.
-  - Aprobación o Rechazo formal de la solicitud contractual con motivo detallado.
-  - Estampado de la firma de supervisión en la **Fila 14 (SUPERVISOR DE CONTRATO)**.
+  - Revisión de la solicitud que envía el contratista y ajuste de la **plantilla** (qué dependencias firman y quién) antes de aprobarla.
+  - Aprobación con la firma de supervisión en la **Fila 14 (SUPERVISOR DE CONTRATO)**, que abre las firmas de las dependencias, o devolución al contratista con motivo detallado.
+  - Una solicitud devuelta vuelve a Borrador y deja de verla hasta que el contratista la corrige y la reenvía.
 
 ### 3.4 Administrador (`ADMINISTRADOR`)
 - **Alcance:** Control total y gobierno del sistema.
@@ -101,7 +103,7 @@ graph TD
   1. Gestión de TIC
   2. Administración de Documentos
   3. Coordinación de Área/Grupo/Académica
-  4. Almacén e Inventarios
+  4. Almacén e Inventarios (fila fija sin casilla de firma: se cumple con el reporte de Mi Inventario anexo)
   5. Servicios Generales
   6. Contabilidad
   7. Tesorería
@@ -117,7 +119,7 @@ graph TD
 - **RF-11 (Firma del Contratista):** Casilla independiente al pie del formato para la firma del contratista.
 
 ### 4.4 Módulo de Rechazo, Novedades y Paz y Salvo
-- **RF-12 (Retención por Rechazo):** Si un área o supervisor rechaza la solicitud:
+- **RF-12 (Retención por Rechazo):** Si el supervisor la devuelve, vuelve a Borrador con su observación (correo al contratista) y solo el contratista la ve hasta que la reenvía. Si un área la rechaza:
   - Se estampa marca de agua diagonal: *"SOLICITUD RECHAZADA - NO VÁLIDO"*.
   - Se retiene la validez de la firma del contratista.
   - Se despliega el banner de novedades con los bienes pendientes de devolución.
@@ -228,9 +230,17 @@ sequenceDiagram
     actor S as Supervisor de Contrato
     participant SYS as Sistema GCCON-F-088
 
-    C->>SYS: Radica Solicitud con CNT de Vigencia Actual + Cédula
-    SYS->>SYS: Genera casilleros de firma y trazabilidad
-    loop Para cada Dependencia (1..13)
+    C->>SYS: Radica Solicitud con CNT de Vigencia Actual + Cédula (Borrador)
+    C->>SYS: Adjunta Mi Inventario y la envía a revisión (EnProceso)
+    S->>SYS: Revisa y ajusta la plantilla (qué dependencias firman)
+    alt Hay algo que corregir
+        S->>SYS: Devuelve con observación
+        SYS-->>C: Correo; vuelve a Borrador y solo la ve el contratista hasta que la reenvía
+    else Todo conforme
+        S->>SYS: Aprueba firmando la Fila 14
+        SYS->>SYS: Abre una casilla por cada dependencia de la plantilla (Almacén no abre casilla)
+    end
+    loop Para cada Dependencia de la plantilla
         R->>SYS: Inicia sesión con su rol de área
         alt Bienes pendientes o novedades
             R->>SYS: Registra novedad y rechaza
@@ -239,10 +249,9 @@ sequenceDiagram
             R->>SYS: Firma exclusivamente en su casilla designada
         end
     end
-    SYS->>S: Notifica que las 13 dependencias completaron firmas
-    S->>SYS: Revisa informes, liquida y firma Fila 14
-    SYS->>SYS: Cambia estado a "Firmado" / "Paz y Salvo"
-    C->>SYS: Estampa su firma de recibido y descarga PDF GCCON-F-088 oficial
+    SYS-->>C: Todas las dependencias firmaron: falta su firma
+    C->>SYS: Firma y cierra el trámite (Finalizado)
+    SYS-->>C: PDF GCCON-F-088 oficial con códigos y QR de verificación, por correo
 ```
 
 ---
@@ -327,10 +336,10 @@ sequenceDiagram
 |---|---|---|
 | TS-32 | Acceder como supervisor y abrir la lista de contratos asignados. | Se muestran los contratos bajo su supervisión y sus estados actuales. |
 | TS-33 | Intentar consultar mediante URL directa una solicitud asignada a otro supervisor. | El acceso se deniega o los datos quedan protegidos según las reglas de autorización; no hay exposición de información. |
-| TS-34 | Abrir para revisión una solicitud de prueba con una o más firmas de áreas pendientes. | El supervisor puede revisar el estado, pero la aprobación final/firma de la fila 14 no se habilita antes de completar las dependencias requeridas. |
-| TS-35 | Intentar aprobar o firmar la fila 14 sin completar las firmas precedentes. | El sistema impide finalizar el trámite y comunica el requisito pendiente. |
-| TS-36 | En una solicitud sintética con las 13 firmas de área completas, firmar la fila 14 como supervisor autorizado. | Se registra la firma de supervisor en la fila 14 y el estado avanza según el flujo configurado. |
-| TS-37 | Rechazar una solicitud de prueba e introducir un motivo detallado. | El rechazo se registra con su motivo y se muestra al contratista en el detalle correspondiente. |
+| TS-34 | Abrir para revisión una solicitud de prueba enviada por su contratista y ajustar la plantilla. | La plantilla se guarda mientras la solicitud está en revisión; después de aprobar ya no se puede cambiar. |
+| TS-35 | Intentar aprobar sin firmar la fila 14. | El sistema impide aprobar y pide la firma del supervisor. |
+| TS-36 | Aprobar una solicitud de prueba firmando la fila 14 como supervisor autorizado. | Se registra la firma de supervisor en la fila 14, el estado pasa a Pendiente de Firmas y se abren las casillas de las dependencias de la plantilla. |
+| TS-37 | Devolver una solicitud de prueba con un motivo detallado. | La solicitud vuelve a Borrador con el motivo, el contratista lo ve y recibe un correo, y el supervisor deja de verla hasta que el contratista la reenvía. |
 | TS-38 | Resolver las novedades de prueba y completar las aprobaciones requeridas. | El estado pasa a firmado/finalizado según el flujo y no se mantienen observaciones ya resueltas como novedades activas. |
 
 #### Administración y permisos

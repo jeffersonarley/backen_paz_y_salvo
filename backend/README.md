@@ -184,8 +184,8 @@ backend/
 | Rol | Quién lo crea | Permisos clave |
 |---|---|---|
 | `Administrador` | (seed inicial) | Crear Supervisores y Responsables de Área, gestionar usuarios y dependencias, asignar el apoyo de supervisión, ver solicitudes enviadas, reportes y auditoría. No evalúa ni firma. |
-| `Supervisor` | Administrador | Crear Contratistas y Responsables de Área (edita y desactiva solo los que él creó), configurar plantillas, aprobar con su firma o devolver; firma las casillas de las dependencias por las que responde. |
-| `ResponsableArea` | Administrador o Supervisor | Firmar/rechazar la casilla de su dependencia, ver pendientes e historial. Como **apoyo de supervisión** de un coordinador, actúa como su supervisor en sus solicitudes. |
+| `Supervisor` | Administrador | Crear Contratistas y Responsables de Área (edita y desactiva cualquier Responsable de Área; correo, contraseña y rol solo de los que él creó), ajustar la plantilla durante la revisión, aprobar con su firma o devolver; firma las casillas de las dependencias por las que responde. |
+| `ResponsableArea` | Administrador o Supervisor | Firmar/rechazar la casilla de su dependencia, agregar su firma opcional a una casilla ya firmada de su dependencia, ver pendientes e historial. Como **apoyo de supervisión** de un coordinador, actúa como su supervisor en sus solicitudes. |
 | `Contratista` | Supervisor | Registrar la solicitud y bienes, adjuntar Mi Inventario, enviar, firmar al final, descargar PDF |
 
 La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares/authMiddleware.js`):
@@ -197,14 +197,14 @@ La jerarquía se valida con el middleware `verificarJerarquia` (`src/middlewares
 **Apoyo de supervisión** (`src/utils/apoyoSupervision.js`): el campo `apoyo_supervision_id` del
 coordinador apunta a la persona que lo apoya (Responsable de Área u otro Supervisor). En cada
 petición `verificarToken` carga `coordinadores_apoyados` y `actuaComoSupervisor()` le permite ver,
-aprobar (firmando la fila 14) o devolver las solicitudes de ese coordinador, y ajustar la plantilla de las devueltas (en Borrador).
+aprobar (firmando la fila 14) o devolver las solicitudes de ese coordinador, y ajustar su plantilla durante la revisión (`EnProceso`).
 El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registra `como_apoyo_de`.
 
 ---
 
 ## 4. Tabla de endpoints
 
-> La referencia completa (48 operaciones, con roles, cuerpos y respuestas) está en Swagger:
+> La referencia completa (56 operaciones, con roles, cuerpos y respuestas) está en Swagger:
 > `http://localhost:3000/api-docs`. Estas tablas son un resumen.
 
 ### Autenticación y seguridad
@@ -235,13 +235,13 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | POST | `/api/contratos` (alias `/nuevo`) | Contratista | Crear solicitud + bienes en `Borrador`. Body: `vigencia`, `telefono`, `dependencia`, `bienes`, fechas. El número lo asigna el servidor |
 | GET | `/api/contratos/siguiente-numero?vigencia=AAAA` | Contratista | Vista previa del próximo consecutivo `CNT-AAAA-NNN` |
 | GET | `/api/contratos/mis-solicitudes` | Contratista | Mis solicitudes con `trazabilidad[]` |
-| GET | `/api/contratos` | todos los roles | Listar por rol. Los `Borrador` solo los ve su contratista |
-| GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista |
+| GET | `/api/contratos` | todos los roles | Listar por rol. Los `Borrador` (también los devueltos por el supervisor) solo los ve su contratista |
+| GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista (los demás reciben `403`; igual en observaciones, adjunto y plantilla) |
 | PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia) |
 | PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario y horario de oficina) |
-| PUT | `/api/contratos/:id/formato` | Contratista / Supervisor (o su apoyo) / Admin | Datos del encabezado (ciudad, regional, cédula, causal...). Contratista en Borrador o Rechazado; supervisión y admin solo en Borrador |
+| PUT | `/api/contratos/:id/formato` | Contratista dueño | Clasificación, ciudad y causal del encabezado, en `Borrador` o `Rechazado`. Si algo está mal, la supervisión devuelve la solicitud con la observación |
 | POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 5 MB) |
-| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes (PUT solo antes de aprobar; los nombres escritos a mano se guardan como texto plano) |
+| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Los nombres escritos a mano se guardan como texto plano |
 | PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
 | PUT | `/api/contratos/:id/firma-contratista` | Contratista | Firma final; cierra el trámite (`Finalizado`) y envía el PDF por correo |
 | GET | `/api/contratos/:id/pdf` | Contratista dueño / Supervisor (o su apoyo) / Admin | Descargar PDF (solo `Finalizado`) |
@@ -264,9 +264,10 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
 | POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con firma) o rechazar (con observación) |
+| POST | `/api/firmas/adicional` | otro responsable de la misma dependencia | Firma opcional en una casilla ya aprobada, con su propio código de verificación |
 | GET | `/api/firmas/pendientes` | ResponsableArea / Supervisor / Admin | Casillas pendientes |
 | GET | `/api/firmas/historial` | ResponsableArea / Supervisor / Admin | Historial gestionado |
-| GET | `/api/firmas/verificar/:hash` | público | Verificar un código de firma (QR del PDF) |
+| GET | `/api/firmas/verificar/:hash` | público | Verificar un código de firma (QR del PDF). Sigue siendo válido aunque después se elimine la dependencia o el responsable |
 
 ### Plantillas
 
@@ -299,8 +300,8 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `nombre_contratista`, `telefono`, `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
 | `adjuntos_contrato` | `AdjuntoContrato` | `contrato_id`, certificado de Mi Inventario (PDF) |
 | `bienes_entregados` | `BienEntregado` | `contrato_id`, `descripcion`, `codigo_inventario`, `cantidad`, `estado_bien` |
-| `dependencias_areas` | `DependenciaArea` | `nombre_dependencia`, `activo`, `responsable_id` |
-| `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `usuario_id`, `estado`, `observacion_rechazo`, `hash_verificacion`, `fecha_firma` |
+| `dependencias_areas` | `DependenciaArea` | `nombre_dependencia`, `activo`, `responsable_id`, `responsables_ids`. «Almacén e Inventarios» no es una dependencia: es una fila fija del formato sin casilla de firma |
+| `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `nombre_area` (se conserva si se elimina la dependencia), `usuario_id`, `nombre_firmante`, `estado`, `observacion_rechazo`, `hash_verificacion`, `fecha_firma`, `firmas_adicionales[]` |
 | `formato_config` | `FormatoConfig` | `codigo_formato`, `numero_version`, `fecha_vigencia`, `texto_encabezado`, `campos_obligatorios` |
 | `historial_auditoria` | `HistorialAuditoria` | `usuario_id`, `accion`, `entidad_afectada`, `detalles` |
 
@@ -308,7 +309,9 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 
 `Borrador → EnProceso → Pendiente de Firmas → Pendiente de Firma del Contratista → Finalizado`.
 `Rechazado` cuando una dependencia rechaza (el contratista corrige y reenvía); el supervisor puede
-devolver una solicitud a `Borrador` con observaciones.
+devolver una solicitud a `Borrador` con observaciones. Un `Borrador`, también el devuelto, es privado
+del contratista hasta que lo reenvía (`exigirQueNoSeaBorrador` en `src/utils/flujo.js`). La plantilla
+se ajusta en `EnProceso` (`ESTADOS_PLANTILLA_EDITABLE`).
 
 ---
 
@@ -344,7 +347,7 @@ devolver una solicitud a `Borrador` con observaciones.
 
 ## 7. Pruebas
 
-Suite automatizada con **Jest + supertest** (317 pruebas en 14 archivos) usando la base local
+Suite automatizada con **Jest + supertest** (443 pruebas en 16 archivos) usando la base local
 `pazysalvo_sena_test` (MongoDB debe estar corriendo):
 
 ```bash
@@ -354,7 +357,8 @@ npm test
 Cubre: autenticación y bloqueos, jerarquía de usuarios, cambio de contraseña asignada por el
 administrador, flujo lineal completo, firma del supervisor, supervisor con casillas de
 dependencia (una sola cuenta), certificado de Mi Inventario, rechazos y reenvíos, concurrencia
-de firmas, verificación de códigos, visibilidad por rol (borradores solo para su contratista),
+de firmas, verificación de códigos, visibilidad por rol (borradores, también los devueltos, solo para
+su contratista), matriz de permisos de todas las rutas por rol (`tests/permisos.test.js`),
 reglas de la solicitud (número consecutivo, teléfono, fechas, horario), apoyo de supervisión,
 seguridad (NoSQL, datos privados fuera de las respuestas, texto plano en la plantilla), PDF y
 cobertura de la documentación Swagger (`tests/swagger.test.js`).
@@ -367,7 +371,7 @@ Interfaz interactiva OpenAPI disponible en:
 http://localhost:3000/api-docs
 ```
 
-- Definida en `src/config/swagger.js`: documenta las **48 operaciones** con roles, cuerpos,
+- Definida en `src/config/swagger.js`: documenta las **56 operaciones** con roles, cuerpos,
   parámetros y respuestas. Para probar: `POST /api/auth/login`, copiar el `token`, pulsar
   **Authorize** y pegarlo.
 - `tests/swagger.test.js` compara `src/routes` con la documentación: al agregar o cambiar una ruta,
@@ -388,8 +392,9 @@ http://localhost:3000/api-docs
    dentro de una transacción (o fallback). El contratista adjunta Mi Inventario y la envía
    (`PUT /:id/enviar`, en horario de oficina) → `EnProceso`.
 3. **Validación del supervisor** (`/api/contratos/evaluar/:id`): el supervisor del contrato o su apoyo de supervisión.
-   Devolución → `Borrador` + correo. Aprobación con su firma → `Pendiente de Firmas` y abre una
-   casilla por cada dependencia que aplica según la plantilla.
+   Durante la revisión ajusta la plantilla. Devolución → `Borrador` + correo (solo lo ve el contratista
+   hasta que la reenvía). Aprobación con su firma → `Pendiente de Firmas` y abre una casilla por cada
+   dependencia que aplica según la plantilla (Almacén no abre casilla: se cumple con Mi Inventario).
 4. **Dictamen de área** (`/api/firmas/procesar`): firma con código HMAC-SHA256 de verificación;
    al firmar todas → `Pendiente de Firma del Contratista`. El contratista firma
    (`PUT /:id/firma-contratista`) → `Finalizado` + PDF con QR enviado por correo.
@@ -522,14 +527,33 @@ http://localhost:3000/api-docs
   frontend); producción usaba `nodemailer` 9, vulnerable, por el `package.json` de la raíz.
 - **Validación:** `activo` debe ser booleano al activar/desactivar; los errores de validación ya no
   salen con doble punto; `PUT /api/formatos/actualizar` aplica las validaciones del modelo.
-- **Swagger** con las 48 rutas y prueba de cobertura.
+- **Swagger** con las rutas de entonces y prueba de cobertura.
+
+### Registro de cambios — 09/12/2026
+
+- **Almacén e Inventarios como fila fija del formato:** no es una dependencia ni tiene casilla de
+  firma (se cumple con el reporte de Mi Inventario anexo); no se puede crear una dependencia con ese
+  nombre.
+- **Dependencias y responsables eliminados:** las firmas guardan `nombre_area` y `nombre_firmante`;
+  el certificado, el PDF y la verificación pública siguen funcionando.
+- **Firma opcional de otro responsable** de la misma dependencia en una casilla ya firmada
+  (`POST /api/firmas/adicional`), con su propio código de verificación.
+- **La solicitud devuelta solo la ve el contratista:** supervisor, apoyo y administrador no la tienen
+  en listas ni pueden abrirla (detalle, observaciones, adjunto, plantilla) hasta que se reenvía.
+- **La plantilla se ajusta durante la revisión** (`EnProceso`), antes de aprobar; antes solo se
+  podía en Borrador, devolviendo la solicitud.
+- **Avisos claros al negar el acceso:** el certificado de una solicitud ajena muestra «No puede ver
+  esta solicitud»; un Responsable de Área sin dependencia ve que no tiene ninguna asignada.
+- **Nueva prueba `tests/permisos.test.js`:** matriz de las rutas protegidas con los cuatro roles.
 
 ---
 
 ## 11. Verificación
 
 - Sintaxis verificada con `node --check` en todos los archivos.
-- **Suite automatizada**: `npm test` → 317/317 OK (Jest + supertest).
+- **Suite automatizada**: `npm test` → 443/443 OK (Jest + supertest), 09/12/2026.
+- **Pruebas de QA** (09/12/2026, base de pruebas): flujo completo 91/91, matriz de permisos por rol
+  sin hallazgos, acceso a datos ajenos y escalada 40/40 bloqueados, 19 tipos de correo revisados.
 - **Escenarios end-to-end** (06/12/2026): 112/112 OK contra la API y la SPA compilada; barrido de
   vistas y botones con los 4 roles sin errores ni violaciones de la CSP.
 - **Smoke test end-to-end**: 31/31 OK cubriendo: login de los 4 roles, jerarquía de creación,

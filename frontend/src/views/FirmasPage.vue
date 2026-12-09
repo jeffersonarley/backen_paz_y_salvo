@@ -110,111 +110,120 @@
             </template>
 
             <template #body-cell-acciones="props">
-              <q-td :props="props" class="q-gutter-xs text-center">
-                <!-- Para CONTRATISTA: Botón según estado -->
-                <template v-if="esContratista">
-                  <q-btn
-                    v-if="props.row.estado === 'Rechazado'"
-                    flat
-                    round
-                    dense
-                    color="negative"
-                    icon="report_problem"
-                    @click="irADetalle(props.row)"
-                  >
-                    <q-tooltip>Ver la novedad reportada</q-tooltip>
-                  </q-btn>
-                  <q-btn
-                    v-else-if="props.row.estado === 'Firmado' || props.row.estado === 'Finalizado'"
-                    flat
-                    round
-                    dense
-                    color="positive"
-                    icon="verified"
-                    @click="irADetalle(props.row)"
-                  >
-                    <q-tooltip>Ver el paz y salvo y sus firmas</q-tooltip>
-                  </q-btn>
-                  <q-btn
-                    v-else
-                    flat
-                    round
-                    dense
-                    color="warning"
-                    icon="visibility"
-                    @click="irADetalle(props.row)"
-                  >
-                    <q-tooltip>Ver el estado del trámite</q-tooltip>
-                  </q-btn>
-                </template>
+              <q-td :props="props">
+                <div class="acciones-fila">
+                  <!-- Para CONTRATISTA: Botón según estado -->
+                  <template v-if="esContratista">
+                    <q-btn
+                      v-if="props.row.estado === 'Rechazado'"
+                      flat
+                      dense
+                      color="negative"
+                      icon="report_problem"
+                      @click="irADetalle(props.row)"
+                      aria-label="Ver la novedad reportada"
+                      class="btn-accion btn-accion--alerta"
+                    >
+                      <q-tooltip>Ver la novedad reportada</q-tooltip>
+                    </q-btn>
+                    <q-btn
+                      v-else-if="props.row.estado === 'Firmado' || props.row.estado === 'Finalizado'"
+                      flat
+                      dense
+                      color="positive"
+                      icon="verified"
+                      @click="irADetalle(props.row)"
+                      aria-label="Ver el paz y salvo y sus firmas"
+                      class="btn-accion btn-accion--ver"
+                    >
+                      <q-tooltip>Ver el paz y salvo y sus firmas</q-tooltip>
+                    </q-btn>
+                    <q-btn
+                      v-else
+                      flat
+                      dense
+                      color="warning"
+                      icon="visibility"
+                      @click="irADetalle(props.row)"
+                      aria-label="Ver el estado del trámite"
+                      class="btn-accion btn-accion--ver"
+                    >
+                      <q-tooltip>Ver el estado del trámite</q-tooltip>
+                    </q-btn>
+                  </template>
 
-                <!-- Quien firma (Responsable de Área o Supervisor con dependencia a cargo): la bandeja
-                     solo trae solicitudes con una casilla pendiente de su área -->
-                <template v-else-if="!esContratista">
-                  <!-- Botón Firmar / Dictamen Positivo -->
-                  <q-btn
-                    unelevated
-                    dense
-                    no-caps
-                    color="positive"
-                    icon="draw"
-                    label="Firmar"
-                    class="q-px-sm q-mr-xs"
-                    @click="seleccionarYFirmar(props.row)"
-                  >
-                    <q-tooltip>Firmar la casilla de su dependencia</q-tooltip>
-                  </q-btn>
+                  <!-- Quien firma (Responsable de Área o Supervisor con dependencia a cargo): la bandeja
+                       solo trae solicitudes con una casilla pendiente de su área -->
+                  <template v-else-if="!esContratista">
+                    <!-- Botón Firmar / Dictamen Positivo -->
+                    <q-btn
+                      unelevated
+                      dense
+                      no-caps
+                      color="positive"
+                      icon="draw"
+                      label="Firmar"
+                      class="q-px-sm btn-accion-principal"
+                      @click="seleccionarYFirmar(props.row)"
+                    >
+                      <q-tooltip>Firmar la casilla de su dependencia</q-tooltip>
+                    </q-btn>
 
-                  <!-- Botón Rechazar / Novedad con Observaciones o Bienes Faltantes -->
+                    <!-- Botón Rechazar / Novedad con Observaciones o Bienes Faltantes -->
+                    <q-btn
+                      flat
+                      dense
+                      color="negative"
+                      icon="report_problem"
+                      @click="abrirModalRechazo(props.row)"
+                      aria-label="Rechazar e indicar la novedad"
+                      class="btn-accion btn-accion--alerta"
+                    >
+                      <q-tooltip>Rechazar e indicar la novedad</q-tooltip>
+                    </q-btn>
+
+                    <!-- Botón Revisar Detalle e Inventario -->
+                    <q-btn
+                      flat
+                      dense
+                      color="positive"
+                      icon="inventory_2"
+                      @click="irADetalle(props.row)"
+                      aria-label="Ver los bienes del inventario"
+                      class="btn-accion btn-accion--ver"
+                    >
+                      <q-tooltip>Ver los bienes del inventario</q-tooltip>
+                    </q-btn>
+                  </template>
+
+                  <!-- Para Otros Roles (Supervisor / Administrador): Solo consulta de detalle -->
+                  <template v-else>
+                    <q-btn
+                      flat
+                      dense
+                      color="primary"
+                      icon="inventory_2"
+                      @click="irADetalle(props.row)"
+                      aria-label="Ver los bienes del inventario"
+                      class="btn-accion btn-accion--ver"
+                    >
+                      <q-tooltip>Ver los bienes del inventario</q-tooltip>
+                    </q-btn>
+                  </template>
+
+                  <!-- Ver el certificado GCCON-F-088 -->
                   <q-btn
                     flat
-                    round
                     dense
-                    color="negative"
-                    icon="report_problem"
-                    @click="abrirModalRechazo(props.row)"
+                    color="red-7"
+                    icon="description"
+                    @click="verPdfFila(props.row)"
+                    aria-label="Ver el formato GCCON-F-088"
+                    class="btn-accion btn-accion--ver"
                   >
-                    <q-tooltip>Rechazar e indicar la novedad</q-tooltip>
+                    <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
                   </q-btn>
-
-                  <!-- Botón Revisar Detalle e Inventario -->
-                  <q-btn
-                    flat
-                    round
-                    dense
-                    color="positive"
-                    icon="inventory_2"
-                    @click="irADetalle(props.row)"
-                  >
-                    <q-tooltip>Ver los bienes del inventario</q-tooltip>
-                  </q-btn>
-                </template>
-
-                <!-- Para Otros Roles (Supervisor / Administrador): Solo consulta de detalle -->
-                <template v-else>
-                  <q-btn
-                    flat
-                    round
-                    dense
-                    color="primary"
-                    icon="inventory_2"
-                    @click="irADetalle(props.row)"
-                  >
-                    <q-tooltip>Ver los bienes del inventario</q-tooltip>
-                  </q-btn>
-                </template>
-
-                <!-- Ver el certificado GCCON-F-088 -->
-                <q-btn
-                  flat
-                  round
-                  dense
-                  color="red-7"
-                  icon="description"
-                  @click="verPdfFila(props.row)"
-                >
-                  <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
-                </q-btn>
+                </div>
               </q-td>
             </template>
           </q-table>
@@ -253,17 +262,20 @@
               </q-td>
             </template>
             <template #body-cell-acciones="props">
-              <q-td :props="props" class="text-center">
-                <q-btn
-                  flat
-                  round
-                  dense
-                  color="red-7"
-                  icon="description"
-                  @click="verPdfFila(props.row)"
-                >
-                  <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
-                </q-btn>
+              <q-td :props="props">
+                <div class="acciones-fila">
+                  <q-btn
+                    flat
+                    dense
+                    color="red-7"
+                    icon="description"
+                    @click="verPdfFila(props.row)"
+                    aria-label="Ver el formato GCCON-F-088"
+                    class="btn-accion btn-accion--ver"
+                  >
+                    <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
+                  </q-btn>
+                </div>
               </q-td>
             </template>
           </q-table>

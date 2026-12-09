@@ -133,32 +133,50 @@
 
       <template #body-cell-acciones="props">
         <q-td :props="props">
-          <q-btn flat round dense color="primary" icon="edit" @click="editarDependencia(props.row)">
-            <q-tooltip>Editar dependencia y responsables</q-tooltip>
-          </q-btn>
+          <div class="acciones-fila">
+            <q-btn
+              flat
+              dense
+              color="primary"
+              icon="edit"
+              @click="editarDependencia(props.row)"
+              aria-label="Editar dependencia y responsables"
+              class="btn-accion btn-accion--editar"
+            >
+              <q-tooltip>Editar dependencia y responsables</q-tooltip>
+            </q-btn>
 
-          <q-btn
-            flat
-            round
-            dense
-            :color="
-              props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
-                ? 'positive'
-                : 'negative'
-            "
-            :icon="
-              props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
-                ? 'check_circle'
-                : 'domain_disabled'
-            "
-            @click="eliminarDependencia(props.row)"
-          >
-            <q-tooltip>{{
-              props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
-                ? `Activar dependencia: ${props.row.nombre || props.row.nombre_dependencia}`
-                : `Desactivar dependencia: ${props.row.nombre || props.row.nombre_dependencia}`
-            }}</q-tooltip>
-          </q-btn>
+            <q-btn
+              flat
+              dense
+              :color="
+                props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
+                  ? 'positive'
+                  : 'negative'
+              "
+              :icon="
+                props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
+                  ? 'check_circle'
+                  : 'domain_disabled'
+              "
+              :aria-label="`${
+                props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva' ? 'Activar' : 'Desactivar'
+              } dependencia`"
+              class="btn-accion"
+              :class="
+                props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
+                  ? 'btn-accion--ver'
+                  : 'btn-accion--alerta'
+              "
+              @click="eliminarDependencia(props.row)"
+            >
+              <q-tooltip>{{
+                props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'
+                  ? `Activar dependencia: ${props.row.nombre || props.row.nombre_dependencia}`
+                  : `Desactivar dependencia: ${props.row.nombre || props.row.nombre_dependencia}`
+              }}</q-tooltip>
+            </q-btn>
+          </div>
         </q-td>
       </template>
     </q-table>

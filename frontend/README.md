@@ -56,13 +56,20 @@ lleva a `/app/no-permisos`.
   - Fuera del horario de oficina (lunes a viernes, 8:00 a. m. – 6:00 p. m.) la solicitud queda en
     borrador y se avisa cuándo se puede enviar.
 - **Certificado GCCON-F-088** (`CertificadoPdfPage.vue`):
-  - *Editar Formato*: datos del encabezado (ciudad, regional, cédula, causal). Ciudad y regional
-    son San Gil / Santander por defecto. El contratista lo usa en Borrador o Rechazado; el
-    supervisor, su apoyo o el administrador, solo en Borrador. Las zonas clicables del formato
-    abren la edición solo a quien puede editar.
+  - *Editar Formato*: clasificación de la información, ciudad y causal de terminación. Ciudad y
+    regional son San Gil / Santander por defecto. Solo el contratista lo usa, en Borrador o
+    Rechazado; si algo está mal, la supervisión devuelve la solicitud. Las zonas clicables del
+    formato abren la edición solo a quien puede editar.
   - *Ajustar Plantilla*: el supervisor del contrato (o su apoyo de supervisión) o el administrador
-    eligen las dependencias que firman, solo con la solicitud en Borrador (en revisión queda fija;
-    para ajustarla se devuelve); el certificado se recarga al guardar.
+    eligen las dependencias que firman durante la revisión (`EnProceso`), antes de aprobar; al
+    aprobar queda fija. El certificado se recarga al guardar.
+  - Una solicitud devuelta muestra al contratista el aviso «Su supervisor devolvió la solicitud
+    para corrección» con el motivo. Si alguien abre una solicitud que no puede ver (por ejemplo,
+    un borrador ajeno), aparece «No puede ver esta solicitud» con el motivo y un botón para volver,
+    sin el formato ni sus acciones.
+  - «Almacén e Inventarios» es una fila fija del formato sin casilla de firma (se cumple con el
+    reporte de Mi Inventario anexo). Una casilla ya firmada admite la firma opcional de otro
+    responsable de la misma dependencia.
   - Los nombres de los responsables y de las dependencias se muestran como **texto** (sin
     `v-html`): los saltos de línea del nombre oficial de la dependencia se parten con `lineasDe()`.
   - El supervisor aprueba firmando la fila 14 ("+ firmar y aprobar") y firma las filas de las
@@ -71,7 +78,11 @@ lleva a `/app/no-permisos`.
 - **Plantillas** (`PlantillasPage.vue`): plantilla predeterminada del coordinador y configuración
   por contrato (usa el mismo `PlantillaContratoDialog`).
 - **Responsables** (`ResponsablesPage.vue`): el Administrador y el Supervisor crean Responsables de
-  Área; el Supervisor edita y desactiva solo los que él creó.
+  Área; el Supervisor edita y desactiva cualquiera, pero el correo, la contraseña y el rol solo de
+  los que él creó.
+- **Firmas** (`FirmasPage.vue`): bandeja de casillas pendientes de su área e historial. Si un
+  Responsable de Área no tiene dependencia asignada, la bandeja se lo indica en lugar de «Todo al
+  día».
 - **Supervisores** (`SupervisoresPage.vue`): asignación del **apoyo de supervisión** de cada
   coordinador.
 - **Reportes** (`ReportesPage.vue`): filtros, gráficas y exportación CSV (separador `;`, BOM y
@@ -81,7 +92,15 @@ lleva a `/app/no-permisos`.
 
 - Los datos del trámite (ciudad, regional, causal, identificación, firma, adjunto) se
   guardan en el **servidor**, no en `localStorage`.
-- Las solicitudes en `Borrador` solo le aparecen a su contratista (lo filtra el servidor).
+- Las solicitudes en `Borrador`, también las devueltas por el supervisor, solo le aparecen a su
+  contratista (lo filtra el servidor). El inicio del supervisor y del administrador ya no lista
+  devueltas.
+- **Acciones de las tablas:** los botones de cada fila van dentro de `.acciones-fila` y usan las
+  clases globales de `src/css/app.scss`: `.btn-accion` (solo icono, 36×36, esquina suave, se
+  eleva y toma un fondo de su color al pasar el cursor), `.btn-accion--<gesto>` (`editar`,
+  `devolver`, `plazo`, `apoyo`, `ver`, `alerta`) y `.btn-accion-principal` (botones con texto
+  como Aprobar, Enviar o Firmar). Respetan `prefers-reduced-motion`. Los botones de solo icono
+  llevan `aria-label`. Use las mismas clases en las tablas nuevas.
 - Los estados se muestran con nombre y color únicos (`utils/estados.js`).
 - Al hacer clic en una notificación se redirige al recurso correspondiente.
 - Cierre de sesión por inactividad (15 minutos).

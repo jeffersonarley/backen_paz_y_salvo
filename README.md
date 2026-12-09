@@ -16,7 +16,7 @@ y lo envía por correo.
 | **Correo** | Nodemailer (Gmail, contraseña de aplicación) |
 | **PDF** | PDFKit + QR (`backend/src/services/pdfService.js`) |
 | **Despliegue** | Vercel: función `api/index.js` + SPA estática `frontend/dist/spa` |
-| **Pruebas** | Jest + supertest: 390 pruebas unitarias y de integración |
+| **Pruebas** | Jest + supertest: 443 pruebas unitarias y de integración |
 
 ---
 
@@ -39,9 +39,9 @@ y lo envía por correo.
 
 | Rol | Crea | Puede hacer |
 |---|---|---|
-| **Contratista** | — | Registrar su solicitud (contrato, bienes y certificado de Mi Inventario); editarla en `Borrador` o tras una devolución o rechazo; enviarla a su supervisor; dar la firma final; descargar el PDF. Sus borradores **solo los ve él**. |
-| **Supervisor** (Coordinador) | Contratistas y Responsables de Área | Revisar las solicitudes de sus contratistas; **ajustar la plantilla** (qué dependencias firman y quién); **aprobar con su firma** (fila 14) o **devolver** con observaciones; ampliar el plazo. Si responde por una dependencia (p. ej. la entrega del carné), firma esa casilla con su misma cuenta. En **Mi perfil** elige su **apoyo de supervisión** y marca periodos de **no disponible**. **Edita y desactiva cualquier Responsable de Área**; en los que creó otra persona no cambia el correo, la contraseña ni el rol. |
-| **Responsable de Área** | — | Firmar o rechazar (con observación) la casilla de su(s) dependencia(s); consultar su historial. Si es **apoyo de supervisión** de un coordinador, también actúa por él (ver abajo). |
+| **Contratista** | — | Registrar su solicitud (contrato, bienes y certificado de Mi Inventario); editarla en `Borrador` o tras una devolución o rechazo; enviarla a su supervisor; dar la firma final; descargar el PDF. Sus borradores, **también los devueltos por el supervisor**, **solo los ve él**. |
+| **Supervisor** (Coordinador) | Contratistas y Responsables de Área | Revisar las solicitudes de sus contratistas; **ajustar la plantilla** (qué dependencias firman y quién) durante la revisión, antes de aprobar; **aprobar con su firma** (fila 14) o **devolver** con observaciones; ampliar el plazo. Si responde por una dependencia (p. ej. la entrega del carné), firma esa casilla con su misma cuenta. En **Mi perfil** elige su **apoyo de supervisión** y marca periodos de **no disponible**. **Edita y desactiva cualquier Responsable de Área**; en los que creó otra persona no cambia el correo, la contraseña ni el rol. |
+| **Responsable de Área** | — | Firmar o rechazar (con observación) la casilla de su(s) dependencia(s); agregar su firma (opcional) a una casilla de su dependencia que ya firmó otro responsable; consultar su historial. Si es **apoyo de supervisión** de un coordinador, también actúa por él (ver abajo). |
 | **Administrador** | Supervisores y Responsables de Área | Gestionar usuarios, dependencias y supervisores de los contratistas; ver todas las solicitudes enviadas, reportes y auditoría. **No crea solicitudes, no evalúa y no firma.** |
 
 Jerarquía de creación: `Administrador → (Supervisor | ResponsableArea)` y
@@ -59,8 +59,8 @@ desactivar a alguien con trabajo pendiente, el sistema avisa qué quedaría dete
  CONTRATISTA        SUPERVISOR / APOYO             DEPENDENCIAS                CONTRATISTA
  ───────────        ──────────────────             ────────────                ───────────
  Registra   ──► Borrador
- Envía      ──► EnProceso ──► Revisa (la plantilla ya no cambia)
-                              ├─ Devuelve ──► Borrador (con observaciones) ──► corrige y reenvía
+ Envía      ──► EnProceso ──► Revisa y ajusta la plantilla
+                              ├─ Devuelve ──► Borrador (con observaciones; solo lo ve el contratista) ──► corrige y reenvía
                               └─ Aprueba con su firma (fila 14)
                                      ──► Pendiente de Firmas ──► cada área firma su casilla
                                                                  └─ Rechaza ──► Rechazado ──► corrige y reenvía
@@ -70,9 +70,9 @@ desactivar a alguien con trabajo pendiente, el sistema avisa qué quedaría dete
 
 | Estado | Quién actúa | Qué puede hacer |
 |---|---|---|
-| `Borrador` | Contratista | Editar, adjuntar el certificado de Mi Inventario y enviar. Si fue devuelta, la ven también quien la supervisa y el administrador: es el **único estado en que se ajusta la plantilla** (qué dependencias firman y quién). |
-| `EnProceso` | Coordinador o su apoyo | Aprobar con firma o devolver. La plantilla queda **fija**: para cambiarla se devuelve la solicitud (vuelve a Borrador). El coordinador puede **pedírsela a su apoyo** o **retomarla**. |
-| `Pendiente de Firmas` | Responsables de cada dependencia | Firmar o rechazar con observación. El apoyo firma **en nombre del coordinador** las casillas de este cuando corresponde. |
+| `Borrador` | Contratista | Editar, adjuntar el certificado de Mi Inventario y enviar. **Solo la ve el contratista**, también cuando el supervisor la devolvió: el supervisor, su apoyo y el administrador la vuelven a ver cuando él la reenvía. |
+| `EnProceso` | Coordinador o su apoyo | **Ajustar la plantilla** (qué dependencias firman y quién; también el administrador), aprobar con firma o devolver. Al aprobar, las casillas se abren con esa plantilla y queda **fija**. El coordinador puede **pedírsela a su apoyo** o **retomarla**. |
+| `Pendiente de Firmas` | Responsables de cada dependencia | Firmar o rechazar con observación. Otro responsable de la misma dependencia puede agregar su firma (opcional) a la casilla ya firmada. El apoyo firma **en nombre del coordinador** las casillas de este cuando corresponde. El supervisor aún puede devolverla. |
 | `Rechazado` | Contratista | Corregir y reenviar. Las firmas de las áreas que ya aprobaron **se conservan**. |
 | `Pendiente de Firma del Contratista` | Contratista | Firmar para cerrar. |
 | `Finalizado` | — | PDF definitivo con firmas, códigos de verificación y QR; se envía por correo. |
@@ -87,7 +87,7 @@ La verificación pública de una firma es `GET /api/firmas/verificar/:hash` (no 
 del coordinador en sus solicitudes. Lo elige el propio coordinador en **Mi perfil → Apoyo de
 supervisión**, o lo asigna el administrador en **Supervisores**. El apoyo puede:
 
-- ver las solicitudes del coordinador, aprobarlas firmando la fila 14 o devolverlas (y ajustar la plantilla de las devueltas, en Borrador);
+- ver las solicitudes del coordinador, ajustar su plantilla durante la revisión, aprobarlas firmando la fila 14 o devolverlas;
 - ampliar el plazo;
 - recibir los avisos de solicitudes nuevas cuando el coordinador no está disponible.
 
@@ -157,7 +157,12 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   rol de un responsable solo los cambia quien lo creó o el administrador (con el correo se recupera
   la cuenta).
 - Al desactivar una dependencia con firmas pendientes, el sistema avisa: esas casillas aún se pueden
-  firmar, pero la dependencia ya no aparece en solicitudes nuevas.
+  firmar, pero la dependencia ya no aparece en solicitudes nuevas. Si se elimina una dependencia o un
+  responsable, las firmas ya hechas conservan el nombre del área y de quien firmó, y su código de
+  verificación sigue siendo válido.
+- **Almacén e Inventarios es una fila fija del formato**, no una dependencia: no tiene casilla de
+  firma (se cumple con el reporte de Mi Inventario anexo) y no se puede crear una dependencia con
+  ese nombre.
 - Contraseñas: mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo. La recuperación
   funciona con el correo o el número de documento, mediante un enlace con un código de un solo uso.
 
@@ -193,7 +198,7 @@ api/index.js                 Función serverless de Vercel (monta backend/src/ap
 backend/
   server.js                  Servidor local (puerto 3000)
   src/app.js                 Express: seguridad (Helmet, CORS, rate limit), rutas, Swagger
-  src/routes/                9 archivos, 55 rutas bajo /api (+ GET /health)
+  src/routes/                9 archivos, 56 rutas bajo /api (+ GET /health)
   src/controllers/           Lógica de cada módulo (contratos, supervisión, firmas, usuarios, disponibilidad…)
   src/models/                Esquemas Mongoose (Usuario, Contrato, TrazabilidadFirma, DependenciaArea…)
   src/services/              Correo, PDF, auditoría, avisos del trámite
@@ -266,7 +271,7 @@ node scripts/restaurarCatalogoDesdeRespaldo.js <carpeta-del-respaldo> [--confirm
 
 ```bash
 cd backend
-npm test                    # 390 pruebas (Jest + supertest); requiere MongoDB local en ejecución
+npm test                    # 443 pruebas (Jest + supertest); requiere MongoDB local en ejecución
 npm test -- tests/api.test.js -t "nombre de la prueba"   # una sola prueba
 
 cd frontend
@@ -276,6 +281,8 @@ npm run build               # genera frontend/dist/spa
 
 - Las pruebas usan la base local `pazysalvo_sena_test`. No use `npx jest` directamente: use `npm test`.
 - `tests/swagger.test.js` falla si una ruta de la API queda sin documentar.
+- `tests/permisos.test.js` prueba cada ruta protegida con los cuatro roles y sin sesión: un rol no
+  permitido recibe `403`, nunca datos ni un error del servidor.
 - El plan de pruebas funcional (casos por rol, pasos y resultado esperado) se entrega aparte,
   junto con los manuales (`Plan_Pruebas_GCCON-F-088.md`).
 
@@ -312,4 +319,4 @@ npx vercel --prod --yes
 | `Plan_Pruebas_GCCON-F-088.md` | Plan de pruebas estructurado (casos por módulo y rol). Se entrega aparte |
 | `backend/README.md` | API, modelos, variables de entorno, scripts y registro de cambios |
 | `frontend/README.md` | Estructura de la SPA, rutas y componentes |
-| `http://localhost:3000/api-docs` | Swagger: documentación interactiva de las 55 rutas |
+| `http://localhost:3000/api-docs` | Swagger: documentación interactiva de las 56 rutas |

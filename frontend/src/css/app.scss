@@ -195,3 +195,135 @@ body {
     }
   }
 }
+
+// Acciones de las filas de las tablas (Solicitudes, Firmas, usuarios, dependencias, plantillas):
+// alineadas con el mismo espacio y una respuesta suave al pasar el cursor.
+//   .acciones-fila          contenedor de los botones de la fila
+//   .btn-accion             botón de solo icono (flat): esquina suave, fondo de su color al pasar
+//   .btn-accion--<gesto>    gesto propio del icono (editar, devolver, plazo, apoyo, ver, alerta)
+//   .btn-accion-principal   botón con texto (Aprobar, Enviar, Firmar, Configurar...)
+.acciones-fila {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.btn-accion {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+  .q-icon {
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  &:not(.disabled):hover {
+    transform: translateY(-2px);
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+    box-shadow: 0 4px 10px color-mix(in srgb, currentColor 22%, transparent);
+    .q-icon {
+      transform: scale(1.12);
+    }
+  }
+  &:not(.disabled):active {
+    transform: translateY(0) scale(0.94);
+    box-shadow: none;
+  }
+  // Un gesto propio para cada acción
+  &--devolver:not(.disabled):hover .q-icon {
+    transform: rotate(-35deg) scale(1.1);
+  }
+  &--editar:not(.disabled):hover .q-icon {
+    transform: rotate(-12deg) scale(1.12);
+  }
+  &--plazo:not(.disabled):hover .q-icon {
+    transform: rotate(-15deg) scale(1.12);
+  }
+  &--apoyo:not(.disabled):hover .q-icon {
+    transform: translateY(-1px) scale(1.15);
+  }
+  &--ver:not(.disabled):hover .q-icon {
+    transform: translateY(-2px) scale(1.1);
+  }
+  &--alerta:not(.disabled):hover .q-icon {
+    animation: btn-accion-alerta 0.45s ease;
+  }
+}
+@keyframes btn-accion-alerta {
+  0%,
+  100% {
+    transform: scale(1.12) rotate(0);
+  }
+  25% {
+    transform: scale(1.12) rotate(-10deg);
+  }
+  75% {
+    transform: scale(1.12) rotate(10deg);
+  }
+}
+
+.btn-accion-principal {
+  border-radius: 10px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+  .q-btn__content {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .q-icon {
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  &:not(.disabled):hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    // La sombra toma el color del botón (relleno o contorno)
+    box-shadow: 0 6px 14px color-mix(in srgb, currentColor 30%, transparent);
+    .q-icon {
+      transform: scale(1.15) rotate(-8deg);
+    }
+  }
+  // En los botones con relleno el texto es blanco: la sombra usa el color de fondo
+  &.bg-positive:not(.disabled):hover {
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--q-positive) 35%, transparent);
+  }
+  &.bg-primary:not(.disabled):hover {
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--q-primary) 35%, transparent);
+  }
+  &.bg-orange-8:not(.disabled):hover {
+    box-shadow: 0 6px 14px rgba(239, 108, 0, 0.32);
+  }
+  &:not(.disabled):active {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
+}
+.btn-accion:focus-visible,
+.btn-accion-principal:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-accion,
+  .btn-accion-principal,
+  .btn-accion .q-icon,
+  .btn-accion-principal .q-icon {
+    transition: none;
+    animation: none !important;
+  }
+  .btn-accion:hover,
+  .btn-accion-principal:hover,
+  .btn-accion:hover .q-icon,
+  .btn-accion-principal:hover .q-icon {
+    transform: none !important;
+  }
+}

@@ -137,20 +137,32 @@
 
       <template #body-cell-acciones="props">
         <q-td :props="props" class="text-no-wrap">
-          <q-btn flat round dense color="primary" icon="edit" @click="editarContratista(props.row)">
-            <q-tooltip>Editar Contratista</q-tooltip>
-          </q-btn>
+          <div class="acciones-fila">
+            <q-btn
+              flat
+              dense
+              color="primary"
+              icon="edit"
+              @click="editarContratista(props.row)"
+              aria-label="Editar Contratista"
+              class="btn-accion btn-accion--editar"
+            >
+              <q-tooltip>Editar Contratista</q-tooltip>
+            </q-btn>
 
-          <q-btn
-            flat
-            round
-            dense
-            :color="props.row.activo ? 'negative' : 'positive'"
-            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
-            @click="eliminarContratista(props.row)"
-          >
-            <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} contratista</q-tooltip>
-          </q-btn>
+            <q-btn
+              flat
+              dense
+              :color="props.row.activo ? 'negative' : 'positive'"
+              :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
+              :class="props.row.activo ? 'btn-accion--alerta' : 'btn-accion--ver'"
+              :aria-label="`${props.row.activo ? 'Desactivar' : 'Activar'} contratista`"
+              @click="eliminarContratista(props.row)"
+              class="btn-accion"
+            >
+              <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} contratista</q-tooltip>
+            </q-btn>
+          </div>
         </q-td>
       </template>
     </q-table>

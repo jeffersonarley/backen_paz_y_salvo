@@ -281,7 +281,7 @@ const paths = {
     }),
     get: op({
       tag: 'Contratos', roles: ['Contratista', 'Supervisor', 'Administrador', 'ResponsableArea'], resumen: 'Listar contratos según el rol',
-      descripcion: 'Contratista: los suyos. Supervisor: los de sus contratistas y los de quien apoya. Responsable de Área: los de su dependencia. Administrador: todos.',
+      descripcion: 'Contratista: los suyos. Supervisor: los de sus contratistas y los de quien apoya. Responsable de Área: los de su dependencia. Administrador: todos. Los Borrador (también los devueltos) solo aparecen a su contratista.',
       respuestas: { 200: R.ok('Lista de contratos', { type: 'array', items: ref('Contrato') }) }
     })
   },
@@ -308,7 +308,7 @@ const paths = {
   '/api/contratos/{id}': {
     get: op({
       tag: 'Contratos', resumen: 'Detalle de un contrato',
-      descripcion: 'Solo si el usuario participa en el trámite (dueño, supervisor, área firmante o Administrador).',
+      descripcion: 'Solo si el usuario participa en el trámite (dueño, supervisor, área firmante o Administrador). Un Borrador, también el devuelto por el supervisor, solo lo ve su contratista (los demás: 403).',
       params: [pathId()],
       respuestas: { 200: R.ok('Contrato', ref('Contrato')), 403: R[403], 404: R[404] }
     }),
@@ -436,8 +436,8 @@ const paths = {
       respuestas: { 200: R.ok('Plantilla del contrato'), 403: R[403], 404: R[404] }
     }),
     put: op({
-      tag: 'Plantillas', roles: ['Supervisor', 'Administrador', 'ResponsableArea'], resumen: 'Elegir las áreas que firman (solo en Borrador)',
-      descripcion: 'Use una plantilla predefinida o PERSONALIZADA con la lista de filas. Solo con la solicitud en Borrador; en revisión, rechazada, en firmas o finalizada responde 409 (para ajustarla se devuelve la solicitud).',
+      tag: 'Plantillas', roles: ['Supervisor', 'Administrador', 'ResponsableArea'], resumen: 'Elegir las áreas que firman (en la revisión del supervisor)',
+      descripcion: 'Use una plantilla predefinida o PERSONALIZADA con la lista de filas. Solo con la solicitud en revisión (EnProceso), antes de aprobarla; en Borrador, Rechazado, en firmas o finalizada responde 409. Al aprobar, las casillas se abren con esta plantilla.',
       params: [pathId()],
       body: cuerpo(objeto({
         plantilla_tipo: { type: 'string', enum: PLANTILLAS },
@@ -451,7 +451,7 @@ const paths = {
   '/api/contratos/evaluar/{id}': {
     put: op({
       tag: 'Supervisión', roles: ['Supervisor', 'ResponsableArea'], resumen: 'Aprobar o devolver la solicitud (Flujo 3)',
-      descripcion: 'El Responsable de Área solo puede hacerlo como apoyo de supervisión. Al aprobar se requiere la firma y se abren las firmas de las áreas; al devolver se requieren observaciones.',
+      descripcion: 'El Responsable de Área solo puede hacerlo como apoyo de supervisión. Al aprobar (EnProceso) se requiere la firma y se abren las firmas de las áreas; al devolver (EnProceso o Pendiente de Firmas) se requieren observaciones, la solicitud vuelve a Borrador y solo la ve el contratista hasta que la reenvía.',
       params: [pathId()],
       body: cuerpo(objeto({
         aprobado: { type: 'boolean' },

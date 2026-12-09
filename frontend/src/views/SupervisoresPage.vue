@@ -114,20 +114,32 @@
 
       <template #body-cell-acciones="props">
         <q-td :props="props" style="white-space: nowrap">
-          <q-btn flat round dense color="primary" icon="edit" @click="editarSupervisor(props.row)">
-            <q-tooltip>Editar Supervisor</q-tooltip>
-          </q-btn>
+          <div class="acciones-fila">
+            <q-btn
+              flat
+              dense
+              color="primary"
+              icon="edit"
+              @click="editarSupervisor(props.row)"
+              aria-label="Editar Supervisor"
+              class="btn-accion btn-accion--editar"
+            >
+              <q-tooltip>Editar Supervisor</q-tooltip>
+            </q-btn>
 
-          <q-btn
-            flat
-            round
-            dense
-            :color="props.row.activo ? 'negative' : 'positive'"
-            :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
-            @click="eliminarSupervisor(props.row)"
-          >
-            <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} supervisor</q-tooltip>
-          </q-btn>
+            <q-btn
+              flat
+              dense
+              :color="props.row.activo ? 'negative' : 'positive'"
+              :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
+              :class="props.row.activo ? 'btn-accion--alerta' : 'btn-accion--ver'"
+              :aria-label="`${props.row.activo ? 'Desactivar' : 'Activar'} supervisor`"
+              @click="eliminarSupervisor(props.row)"
+              class="btn-accion"
+            >
+              <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} supervisor</q-tooltip>
+            </q-btn>
+          </div>
         </q-td>
       </template>
     </q-table>
