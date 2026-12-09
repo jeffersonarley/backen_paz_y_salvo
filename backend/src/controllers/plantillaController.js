@@ -34,6 +34,8 @@ exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
         tipoPlantilla: 'COMPLETA',
         supervisor,
         apoyoSupervision,
+        // Vista previa para solicitudes nuevas: solo responsables activos
+        soloActivos: true,
     });
 
     res.status(200).json({
@@ -48,7 +50,7 @@ exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
             id: dep._id,
             nombre: dep.nombre_dependencia,
             activo: dep.activo,
-            responsables: (dep.responsables_ids || []).map((r) => ({
+            responsables: (dep.responsables_ids || []).filter((r) => r.activo !== false).map((r) => ({
                 id: r._id,
                 nombre: r.nombre_completo,
                 correo: r.correo_institucional,
@@ -244,8 +246,8 @@ exports.actualizarPlantillaPredeterminada = asyncHandler(async (req, res) => {
 // Dependencias con sus responsables (para el Constructor de Plantillas)
 exports.listarDependenciasConResponsables = asyncHandler(async (req, res) => {
     const dependencias = await DependenciaArea.find()
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol')
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo')
         .sort({ nombre_dependencia: 1 });
 
     res.status(200).json(
@@ -253,7 +255,7 @@ exports.listarDependenciasConResponsables = asyncHandler(async (req, res) => {
             id: dep._id,
             nombre: dep.nombre_dependencia,
             activo: dep.activo,
-            responsable: dep.responsable_id
+            responsable: dep.responsable_id && dep.responsable_id.activo !== false
                 ? {
                     id: dep.responsable_id._id,
                     nombre: dep.responsable_id.nombre_completo,

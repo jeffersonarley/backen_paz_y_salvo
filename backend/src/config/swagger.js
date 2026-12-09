@@ -477,6 +477,19 @@ const paths = {
       respuestas: { 200: R.ok('Firma registrada'), 404: R[404], 409: R[409] }
     })
   },
+  '/api/firmas/adicional': {
+    post: op({
+      tag: 'Firmas', roles: ['ResponsableArea', 'Supervisor'], resumen: 'Agregar una firma opcional a una casilla ya firmada',
+      descripcion: 'Otro responsable de la misma dependencia agrega su firma junto a la que completó la casilla. '
+        + 'No cambia el avance del trámite. Solo mientras la solicitud espera firmas o la firma del contratista.',
+      body: cuerpo(objeto({
+        contratoId: idMongo('Contrato'),
+        dependencia_id: idMongo('Dependencia de la casilla'),
+        firma_base64: firmaPng
+      }, ['contratoId', 'dependencia_id', 'firma_base64'])),
+      respuestas: { 200: R.ok('Firma agregada'), 400: R[400], 403: R[403], 404: R[404], 409: R[409] }
+    })
+  },
   '/api/firmas/pendientes': {
     get: op({
       tag: 'Firmas', roles: ['ResponsableArea', 'Supervisor', 'Administrador'], resumen: 'Solicitudes pendientes de firma (RF-013)',

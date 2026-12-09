@@ -29,7 +29,7 @@ exports.descargarPdf = asyncHandler(async (req, res) => {
     }
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
-    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).select('+firma_imagen').populate('area_id', 'nombre_dependencia');
+    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).select('+firma_imagen +firmas_adicionales.firma_imagen').populate('area_id', 'nombre_dependencia');
     // Filas del formato (dependencias y responsables), antes de poblar al supervisor
     const { filas } = await obtenerPlantillaContrato(contrato);
 

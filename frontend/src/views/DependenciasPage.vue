@@ -99,6 +99,12 @@
               >
                 Superv.
               </span>
+              <q-badge
+                v-if="resp.activo === false"
+                color="grey-6"
+                class="q-ml-xs"
+                label="Inactivo"
+              />
 
               <q-tooltip
                 class="bg-dark text-white shadow-3 notranslate"
@@ -108,6 +114,9 @@
                 <div class="text-weight-bold notranslate" translate="no">{{ resp.nombre }}</div>
                 <div class="text-caption text-positive notranslate" translate="no">
                   {{ resp.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }}
+                </div>
+                <div v-if="resp.activo === false" class="text-caption text-orange-3">
+                  Cuenta desactivada: no puede firmar. Asigne otro responsable.
                 </div>
                 <div v-if="resp.correo" class="text-caption text-grey-4 notranslate" translate="no">
                   {{ resp.correo }}
@@ -249,6 +258,7 @@
               use-chips
               :options="opcionesResponsables"
               option-label="etiqueta"
+              :option-disable="(opt) => opt.activo === false"
               @update:model-value="onSeleccionarResponsables"
               :rules="[(val) => (val && val.length > 0) || 'Debe asignar al menos un responsable']"
               hint="Cada dependencia puede tener varios responsables (Supervisor o Responsable de Área); cualquiera de ellos puede firmar"
@@ -271,7 +281,7 @@
                   <span
                     class="text-weight-medium q-ml-xs user-chip-text notranslate"
                     translate="no"
-                    >{{ scope.opt.nombre }}</span
+                    >{{ scope.opt.nombre }}{{ scope.opt.activo === false ? ' (inactivo)' : '' }}</span
                   >
                   <q-icon
                     name="cancel"
@@ -300,6 +310,7 @@
                     <q-item-label caption>
                       {{ scope.opt.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área' }} —
                       {{ scope.opt.correo }}
+                      <span v-if="scope.opt.activo === false"> · Inactivo: no se puede asignar</span>
                     </q-item-label>
                   </q-item-section>
                 </q-item>
@@ -498,13 +509,15 @@ async function cargarResponsables() {
         vistos.add(id)
         const nombre = u.nombre_completo || u.nombre || 'Usuario'
         const correo = u.correo_institucional || u.correo || ''
+        const activo = u.activo !== false
         opciones.push({
           id,
           _id: id,
           nombre,
           correo,
           rol: u.rol,
-          etiqueta: `${nombre} — ${u.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'} (${correo || 'sin correo'})`,
+          activo,
+          etiqueta: `${nombre} — ${u.rol === 'Supervisor' ? 'Supervisor' : 'Responsable de Área'} (${correo || 'sin correo'})${activo ? '' : ' · inactivo'}`,
         })
       })
     } catch {

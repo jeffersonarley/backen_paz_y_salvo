@@ -195,7 +195,7 @@ async function cargarTrazabilidad(contratoIds, { conImagen = false } = {}) {
     }
 
     const trazas = await TrazabilidadFirma.find({ contrato_id: { $in: ids } })
-        .select(conImagen ? '+firma_imagen' : '')
+        .select(conImagen ? '+firma_imagen +firmas_adicionales.firma_imagen' : '')
         .populate('area_id', 'nombre_dependencia')
         .populate('usuario_id', 'nombre_completo correo_institucional')
         .sort({ createdAt: 1, _id: 1 })
@@ -1160,7 +1160,7 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
     });
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
-    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).select('+firma_imagen').populate('area_id', 'nombre_dependencia');
+    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).select('+firma_imagen +firmas_adicionales.firma_imagen').populate('area_id', 'nombre_dependencia');
     // Filas del formato (dependencias y responsables), con el contrato sin poblar
     const { filas } = await obtenerPlantillaContrato(contrato);
     const contratoPopulado = await Contrato.findById(contrato._id)

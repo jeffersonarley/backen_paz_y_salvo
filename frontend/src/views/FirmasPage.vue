@@ -587,6 +587,7 @@
             <div v-else-if="firmaComoArea" class="q-mt-lg column q-gutter-sm">
               <!-- Botón Firmar / Dictamen Positivo de Área -->
               <q-btn
+                v-if="casillaPendiente || !casillaParaAgregar"
                 color="positive"
                 icon="draw"
                 :label="
@@ -598,6 +599,15 @@
                 unelevated
                 class="full-width text-weight-bold"
                 @click="abrirModalFirma"
+              />
+              <q-btn
+                v-else
+                outline
+                color="positive"
+                icon="draw"
+                :label="textoFirmaAdicional"
+                class="full-width text-weight-bold"
+                @click="abrirFirmaAdicional"
               />
 
               <!-- Botón Rechazar con Observaciones / Novedad de Bienes -->
@@ -624,7 +634,16 @@
 
             <!-- Acciones para SUPERVISOR Y ADMINISTRADOR (Solo consulta y auditoría) -->
             <div v-else-if="esSupervisorOAdmin" class="q-mt-lg column q-gutter-sm">
-              <q-banner dense rounded class="bg-blue-1 text-primary text-caption q-mb-xs">
+              <q-btn
+                v-if="casillaParaAgregar"
+                outline
+                color="positive"
+                icon="draw"
+                :label="textoFirmaAdicional"
+                class="full-width text-weight-bold"
+                @click="abrirFirmaAdicional"
+              />
+              <q-banner v-else dense rounded class="bg-blue-1 text-primary text-caption q-mb-xs">
                 <template #avatar>
                   <q-icon name="verified_user" color="primary" />
                 </template>
@@ -649,17 +668,22 @@
     </div>
 
     <!-- Diálogo con Canvas para Dibujar y Capturar la Firma -->
-    <q-dialog v-model="dialogoFirma" persistent>
+    <q-dialog v-model="dialogoFirma" persistent @hide="firmaAdicional = false">
       <q-card style="width: 480px; max-width: 95vw">
         <q-card-section class="bg-primary text-white row items-center justify-between no-wrap">
           <div class="text-h6">
             <q-icon name="draw" class="q-mr-sm" />
-            Su firma
+            {{ firmaAdicional ? 'Su firma (opcional)' : 'Su firma' }}
           </div>
           <q-btn icon="close" flat round dense v-close-popup />
         </q-card-section>
 
         <q-card-section class="q-pa-md">
+          <div v-if="firmaAdicional" class="text-caption text-grey-8 q-mb-sm">
+            {{ casillaParaAgregar?.usuario_id?.nombre_completo || 'Otro responsable' }} ya firmó la
+            casilla de {{ casillaParaAgregar?.area_id?.nombre_dependencia || 'su dependencia' }}. Su
+            firma es opcional: queda junto a la anterior en el formato, con su propio código.
+          </div>
           <div class="text-caption text-grey-8 q-mb-sm">
             Dibújela en el recuadro, péguela con Ctrl + V o cargue una imagen PNG o JPEG (máximo
             512 KB). Queda registrada con un código de verificación y aparece en el formato.
@@ -898,6 +922,35 @@ const solicitudesParaBandeja = computed(() => {
 // Casillas pendientes y ya resueltas de las dependencias a cargo del usuario
 const bandejaPendientes = ref([])
 const historialFirmas = ref([])
+// Casillas ya resueltas tal como llegan del servidor (incluyen las firmas adicionales)
+const historialCrudo = ref([])
+
+// Casilla de su dependencia que ya firmó otro responsable: puede agregar su firma (opcional)
+// mientras la solicitud no esté emitida
+const firmaAdicional = ref(false)
+const casillaParaAgregar = computed(() => {
+  const id = String(solicitudActual.value?._id || '')
+  const yo = String(auth.usuario?.id || auth.usuario?._id || '')
+  if (!id || !yo || casillaPendiente.value) return null
+  return (
+    historialCrudo.value.find(
+      (t) =>
+        String(t.contrato_id?._id || t.contrato_id) === id &&
+        t.estado === 'Aprobado' &&
+        ['Pendiente de Firmas', 'Pendiente de Firma del Contratista'].includes(t.contrato_id?.estado) &&
+        String(t.usuario_id?._id || t.usuario_id) !== yo &&
+        !(t.firmas_adicionales || []).some((a) => String(a.usuario_id) === yo),
+    ) || null
+  )
+})
+const textoFirmaAdicional = computed(
+  () =>
+    `Agregar mi firma a ${casillaParaAgregar.value?.area_id?.nombre_dependencia || 'la casilla'} (opcional)`,
+)
+function abrirFirmaAdicional() {
+  firmaAdicional.value = true
+  dialogoFirma.value = true
+}
 const cargandoBandeja = ref(false)
 async function cargarBandeja() {
   if (esContratista.value) return
@@ -911,6 +964,7 @@ async function cargarBandeja() {
       pend.status === 'fulfilled' && Array.isArray(pend.value.data) ? pend.value.data : []
     const historial =
       hist.status === 'fulfilled' && Array.isArray(hist.value.data) ? hist.value.data : []
+    historialCrudo.value = historial
     historialFirmas.value = historial
       .filter((t) => ['Aprobado', 'Rechazado'].includes(t.estado) && t.contrato_id)
       .map((t) => ({
@@ -923,6 +977,8 @@ async function cargarBandeja() {
         firmadoPor:
           (t.usuario_id?.nombre_completo || t.nombre_firmante || '') +
           (t.nombre_en_nombre_de ? ` (en nombre de ${t.nombre_en_nombre_de})` : ''),
+        // Firmas opcionales de otros responsables de la dependencia
+        firmadoTambien: (t.firmas_adicionales || []).map((f) => f.nombre_firmante).filter(Boolean).join(', '),
         fecha: t.fecha_firma || t.updatedAt || null,
       }))
   } finally {
@@ -941,7 +997,12 @@ const columnasHistorial = [
   },
   { name: 'area', label: 'Dependencia', field: 'area', align: 'left', sortable: true },
   { name: 'resultado', label: 'Resultado', field: 'resultado', align: 'center' },
-  { name: 'firmadoPor', label: 'Firmó', field: 'firmadoPor', align: 'left' },
+  {
+    name: 'firmadoPor',
+    label: 'Firmó',
+    field: (row) => (row.firmadoTambien ? `${row.firmadoPor} · también ${row.firmadoTambien}` : row.firmadoPor),
+    align: 'left',
+  },
   {
     name: 'fecha',
     label: 'Fecha',
@@ -1324,7 +1385,9 @@ function solicitarConfirmacionFirma() {
     title: 'Confirmar firma',
     message: esContratista.value
       ? '¿Firma su paz y salvo? Con su firma termina el trámite.'
-      : '¿Firma la casilla de su dependencia? Con su firma certifica que el contratista está a paz y salvo con ella.',
+      : firmaAdicional.value
+        ? '¿Agrega su firma a la casilla? Es opcional y queda junto a la que ya está.'
+        : '¿Firma la casilla de su dependencia? Con su firma certifica que el contratista está a paz y salvo con ella.',
     ok: {
       label: 'Sí, firmar',
       color: 'positive',
@@ -1360,7 +1423,16 @@ async function confirmarFirma() {
   procesandoFirma.value = true
   try {
     let mensaje
-    if (firmaComoArea.value) {
+    if (firmaAdicional.value && casillaParaAgregar.value) {
+      await api.post('/firmas/adicional', {
+        contratoId,
+        dependencia_id: String(
+          casillaParaAgregar.value.area_id?._id || casillaParaAgregar.value.area_id,
+        ),
+        firma_base64: dataUrl.replace(/^data:image\/\w+;base64,/, ''),
+      })
+      mensaje = 'Su firma se agregó a la casilla.'
+    } else if (firmaComoArea.value) {
       // Dictamen de aprobación del área: firma e imagen quedan en el servidor
       const resp = await api.post('/firmas/procesar', {
         contratoId,

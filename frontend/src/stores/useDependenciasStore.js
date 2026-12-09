@@ -11,6 +11,8 @@ export const useDependenciasStore = defineStore('dependencias', () => {
     nombre: r?.nombre_completo || r?.nombre || 'Responsable',
     correo: r?.correo_institucional || r?.correo || '',
     rol: r?.rol || '',
+    // Cuenta desactivada: ya no puede firmar
+    activo: r?.activo !== false,
   })
 
   async function cargarDependencias() {

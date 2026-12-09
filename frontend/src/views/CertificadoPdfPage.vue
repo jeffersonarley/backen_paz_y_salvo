@@ -385,17 +385,37 @@
                   >Pendiente de aprobación del Supervisor</span
                 >
               </div>
-              <template v-else-if="firmasTabla[fila.id]">
-                <img
-                  :src="firmasTabla[fila.id]"
-                  :alt="'Firma ' + fila.nombres"
-                  class="img-firma-tabla"
-                />
+              <div v-else-if="firmasTabla[fila.id]" class="firmas-casilla">
+                <!-- La primera firma completa la casilla; otros responsables pueden agregar la suya -->
+                <div
+                  class="firmas-fila"
+                  :class="{ varias: (firmasExtraTabla[fila.id] || []).length > 0 }"
+                >
+                  <img
+                    :src="firmasTabla[fila.id]"
+                    :alt="'Firma ' + fila.nombres"
+                    class="img-firma-tabla"
+                  />
+                  <img
+                    v-for="(extra, i) in firmasExtraTabla[fila.id] || []"
+                    :key="'extra-' + i"
+                    :src="extra.img"
+                    :alt="'Firma ' + extra.nombre"
+                    class="img-firma-tabla"
+                  />
+                </div>
                 <!-- Firmó el apoyo de supervisión en nombre del coordinador responsable -->
                 <div v-if="firmasEnNombreDe[fila.id]" class="texto-firmante-apoyo">
                   {{ firmasEnNombreDe[fila.id] }}
                 </div>
-              </template>
+                <div
+                  v-if="puedeAgregarFirma(fila)"
+                  class="btn-firmar-fila no-print cursor-pointer"
+                  @click.stop="abrirFirmaAdicional(fila)"
+                >
+                  <span class="texto-firmar-fila">+ agregar mi firma (opcional)</span>
+                </div>
+              </div>
               <div
                 v-else-if="puedeFirmarFila(fila)"
                 class="btn-firmar-fila no-print cursor-pointer"
@@ -501,15 +521,24 @@
     </div>
 
     <!-- Diálogo para Pegar o Subir Firma directamente desde el Certificado -->
-    <q-dialog v-model="dialogoFirma" persistent @hide="filaParaFirmar = null">
+    <q-dialog
+      v-model="dialogoFirma"
+      persistent
+      @hide="
+        filaParaFirmar = null;
+        firmaAdicional = false
+      "
+    >
       <q-card style="width: 520px; max-width: 95vw">
         <q-card-section class="bg-primary text-white row items-center justify-between no-wrap">
           <div class="text-h6">
             <q-icon name="edit_note" class="q-mr-sm" />
             {{
-              suplenciaFirmando
-                ? `Firma en nombre de ${suplenciaFirmando}`
-                : firmandoFila
+              firmaAdicional
+                ? `Firma adicional: ${nombreFirmante}`
+                : suplenciaFirmando
+                  ? `Firma en nombre de ${suplenciaFirmando}`
+                  : firmandoFila
                   ? `Firma: ${nombreFirmante}`
                   : 'Firma del Contratista'
             }}
@@ -520,8 +549,10 @@
         <q-card-section class="q-pa-md">
           <div class="text-caption text-grey-8 q-mb-sm">
             {{
-              suplenciaFirmando
-                ? `Usted firma como apoyo de supervisión de ${suplenciaFirmando}, que no puede hacerlo. En el formato quedará la constancia. Dibújela, péguela con Ctrl + V o cárguela como imagen.`
+              firmaAdicional
+                ? 'La casilla ya está firmada, así que su firma es opcional: queda junto a la anterior en el formato. Dibújela, péguela con Ctrl + V o cárguela como imagen.'
+                : suplenciaFirmando
+                  ? `Usted firma como apoyo de supervisión de ${suplenciaFirmando}, que no puede hacerlo. En el formato quedará la constancia. Dibújela, péguela con Ctrl + V o cárguela como imagen.`
                 : firmandoFila
                   ? `Firma de ${nombreFirmante}. Dibújela, péguela con Ctrl + V o cárguela como imagen.`
                   : 'Dibuje su firma, péguela con Ctrl + V o cárguela como imagen. Aparecerá en este formato.'
@@ -856,6 +887,10 @@ const suplenciaFirmando = computed(() => {
 })
 
 const firmasTabla = ref({})
+// Firmas opcionales de otros responsables en una casilla ya firmada (por fila) y quiénes firmaron
+const firmasExtraTabla = ref({})
+const firmantesPorFila = ref({})
+const firmaAdicional = ref(false)
 
 const plantillaSeleccionada = ref('COMPLETA')
 
@@ -1217,6 +1252,29 @@ const puedeFirmarSupervision = computed(
 function abrirFirmaSupervision(fila) {
   if (!puedeFirmarSupervision.value) return
   filaParaFirmar.value = fila
+  dialogoFirma.value = true
+}
+
+// Otro responsable de la dependencia puede agregar su firma a una casilla ya firmada, hasta que
+// el contratista firme (con eso el paz y salvo queda emitido)
+function puedeAgregarFirma(fila) {
+  if (!fila?.dependencia_id || !firmasTabla.value[fila.id]) return false
+  if (!['Pendiente de Firmas', 'Pendiente de Firma del Contratista'].includes(datosSolicitud.value.estado))
+    return false
+  const rol = (auth.rolUsuario || '').toUpperCase()
+  if (rol !== 'RESPONSABLE_AREA' && rol !== 'SUPERVISOR') return false
+  const idUsuario = String(auth.usuario?.id || auth.usuario?._id || '')
+  if (!idUsuario) return false
+  const esResponsable = (fila.responsables || []).some(
+    (r) => String(r.id || r._id || '') === idUsuario,
+  )
+  return esResponsable && !(firmantesPorFila.value[fila.id] || []).includes(idUsuario)
+}
+
+function abrirFirmaAdicional(fila) {
+  if (!puedeAgregarFirma(fila)) return
+  filaParaFirmar.value = fila
+  firmaAdicional.value = true
   dialogoFirma.value = true
 }
 
@@ -1722,6 +1780,22 @@ async function guardarFirmaCertificado() {
           'Solicitud aprobada con su firma. Se habilitaron las firmas de las dependencias.',
         icon: 'verified',
       })
+    } else if (filaParaFirmar.value && firmaAdicional.value) {
+      // Firma opcional en una casilla que ya firmó otro responsable de la dependencia
+      const fila = filaParaFirmar.value
+      await api.post('/firmas/adicional', {
+        contratoId,
+        dependencia_id: fila.dependencia_id,
+        firma_base64: dataUrl.replace(/^data:image\/\w+;base64,/, ''),
+      })
+      filaParaFirmar.value = null
+      firmaAdicional.value = false
+      await recargarDesdeServidor()
+      $q.notify({
+        type: 'positive',
+        message: `Su firma se agregó a ${fila.dependenciaSimple}.`,
+        icon: 'verified',
+      })
     } else if (filaParaFirmar.value) {
       // Firma de un Responsable de Área en su casilla: solo se muestra si el servidor la registró
       const fila = filaParaFirmar.value
@@ -2144,6 +2218,27 @@ function aplicarFirmasDeAreas(trazabilidad) {
     if (texto) leyendas[fila.id] = texto
   })
   firmasEnNombreDe.value = leyendas
+
+  const extras = {}
+  const firmantes = {}
+  filasDependencias.value.forEach((fila) => {
+    if (!fila.dependencia_id) return
+    const t = trazabilidad.find(
+      (x) =>
+        x.estado === 'Aprobado' && String(x.area_id?._id || x.area_id) === String(fila.dependencia_id),
+    )
+    if (!t) return
+    const adicionales = Array.isArray(t.firmas_adicionales) ? t.firmas_adicionales : []
+    extras[fila.id] = adicionales
+      .filter((a) => a.firma_imagen)
+      .map((a) => ({ img: aDataUrl(a.firma_imagen), nombre: a.nombre_firmante || '' }))
+    firmantes[fila.id] = [
+      String(t.usuario_id?._id || t.usuario_id || ''),
+      ...adicionales.map((a) => String(a.usuario_id?._id || a.usuario_id || '')),
+    ]
+  })
+  firmasExtraTabla.value = extras
+  firmantesPorFila.value = firmantes
 }
 
 async function recargarDesdeServidor() {
@@ -2745,6 +2840,32 @@ function imprimir() {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Casilla con varias firmas: la primera y las opcionales, lado a lado */
+.firmas-casilla {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.firmas-fila {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+}
+
+/* Con varias firmas, cada una ocupa la misma caja (mismo ancho y alto) */
+.firmas-fila.varias .img-firma-tabla {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  max-width: none;
+  height: 34px;
+  object-fit: contain;
 }
 
 .img-firma-tabla {

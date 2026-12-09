@@ -1,5 +1,16 @@
 const mongoose = require('mongoose');
 
+// Firma opcional de otro responsable de la misma dependencia, después de la que completó la casilla.
+// No cambia el avance del trámite; queda en el certificado y en el PDF con su propio código.
+const firmaAdicionalSchema = new mongoose.Schema({
+    usuario_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Usuario', required: true },
+    nombre_firmante: { type: String, default: null },
+    // Igual que la firma principal: no se trae en los listados ('+firmas_adicionales.firma_imagen')
+    firma_imagen: { type: String, default: null, select: false },
+    hash_verificacion: { type: String, required: true },
+    fecha_firma: { type: Date, required: true }
+}, { _id: false });
+
 const trazabilidadFirmaSchema = new mongoose.Schema({
     contrato_id: {
         type: mongoose.Schema.Types.ObjectId,
@@ -57,6 +68,10 @@ const trazabilidadFirmaSchema = new mongoose.Schema({
     nombre_en_nombre_de: {
         type: String,
         default: null
+    },
+    firmas_adicionales: {
+        type: [firmaAdicionalSchema],
+        default: []
     }
 }, {
     timestamps: true,
@@ -68,5 +83,6 @@ trazabilidadFirmaSchema.index({ contrato_id: 1, area_id: 1 }, { unique: true });
 // Consultas frecuentes: pendientes/historial por área y verificación por hash
 trazabilidadFirmaSchema.index({ area_id: 1, estado: 1 });
 trazabilidadFirmaSchema.index({ hash_verificacion: 1 });
+trazabilidadFirmaSchema.index({ 'firmas_adicionales.hash_verificacion': 1 }, { sparse: true });
 
 module.exports = mongoose.model('TrazabilidadFirma', trazabilidadFirmaSchema);

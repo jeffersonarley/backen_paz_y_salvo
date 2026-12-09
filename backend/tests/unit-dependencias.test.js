@@ -161,7 +161,7 @@ describe('dependenciaController.obtenerDependencias', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.cuerpo).toEqual([expect.objectContaining({ nombre_dependencia: 'Dependencia Prueba', sin_firma: false })]);
-    expect(cadena.populate).toHaveBeenCalledWith('responsables_ids', 'nombre_completo correo_institucional rol');
+    expect(cadena.populate).toHaveBeenCalledWith('responsables_ids', 'nombre_completo correo_institucional rol activo');
   });
 
   test('marca Almacén como dependencia sin firma (se anexa el reporte de Mi Inventario)', async () => {

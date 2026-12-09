@@ -148,3 +148,26 @@ describe('generarPdf: fila de Almacén sin firma', () => {
     expect(texto).not.toContain('Responsable Almacén PRUEBA');
   });
 });
+
+describe('generarPdf: casilla con firma adicional', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  test('muestra a los dos firmantes en la fila y el código de la firma adicional en el anexo', async () => {
+    const pdf = await generarPdf({
+      contrato: { numero_contrato: 'CT-PDF-400', nombre_contratista: 'Contratista PRUEBA', estado: 'Finalizado' },
+      bienes: [],
+      firmas: [{
+        area_id: { _id: 'd9', nombre_dependencia: 'Biblioteca' },
+        estado: 'Aprobado',
+        hash_verificacion: 'a'.repeat(64),
+        firma_imagen: PNG,
+        nombre_firmante: 'Andrea PRUEBA',
+        firmas_adicionales: [{ nombre_firmante: 'Yudith PRUEBA', firma_imagen: PNG, hash_verificacion: 'b'.repeat(64), fecha_firma: new Date('2026-12-09T15:00:00Z') }],
+      }],
+      filas: [{ id_fila: 9, dependencia: 'BIBLIOTECA', dependencia_id: 'd9', nombres: ['Andrea PRUEBA', 'Yudith PRUEBA'], aplica: true }],
+    });
+    const texto = extraerTexto(pdf);
+    expect(texto).toContain('Andrea PRUEBA / Yudith PRUEBA');
+    expect(texto).toContain('Firma adicional');
+    expect(texto).toContain('b'.repeat(64));
+  });
+});

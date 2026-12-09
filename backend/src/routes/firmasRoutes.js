@@ -26,6 +26,15 @@ router.get('/verificar/:hash', validarHash, firmasController.verificarFirma);
 // Diagrama 4: procesar aprobación/rechazo de un área (solo ResponsableArea: el Administrador no firma)
 router.post('/procesar', verificarToken, verificarRol('ResponsableArea', 'Supervisor'), validarFirma, firmasController.procesarFirma);
 
+// Firma opcional de otro responsable en una casilla ya firmada de su dependencia
+const validarFirmaAdicional = [
+  body('contratoId').isString().bail().isMongoId().withMessage('contratoId debe ser un ObjectId válido.'),
+  body('dependencia_id').isString().bail().isMongoId().withMessage('dependencia_id debe ser un ObjectId válido.'),
+  body('firma_base64').isString().notEmpty().withMessage('Debe enviar su firma.'),
+  validarCampos
+];
+router.post('/adicional', verificarToken, verificarRol('ResponsableArea', 'Supervisor'), validarFirmaAdicional, firmasController.firmarAdicional);
+
 // RF-013: listar solicitudes pendientes y historial
 router.get('/pendientes', verificarToken, verificarRol('ResponsableArea', 'Supervisor', 'Administrador'), firmasController.listarPendientes);
 router.get('/historial', verificarToken, verificarRol('ResponsableArea', 'Supervisor', 'Administrador'), firmasController.listarHistorial);

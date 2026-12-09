@@ -1300,6 +1300,42 @@ describe('Flujo multi-área: brechas cerradas', () => {
     expect((await firmar(tokenRA)).status).toBe(409);
   });
 
+  test('otro responsable de la dependencia agrega su firma (opcional) a la casilla ya firmada', async () => {
+    const respC = await crearUsuario({ nombre_completo: 'Resp Gap C', correo_institucional: 'resp.gap.c@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'ResponsableArea', dependencia_id: biblioteca._id });
+    await DependenciaArea.updateOne({ _id: biblioteca._id }, { $push: { responsables_ids: respC._id } });
+    const tokenRC = (await login(respC.correo_institucional)).body.token;
+    const adicional = (token, dep = biblioteca._id) => request(app).post('/api/firmas/adicional').set(auth(token))
+      .send({ contratoId: id, dependencia_id: dep.toString(), firma_base64: PNG_1X1 });
+
+    // Quien no es de la dependencia no puede; quien ya firmó tampoco
+    expect((await adicional(tokenRB)).status).toBe(403);
+    const repetida = await adicional(tokenRA);
+    expect(repetida.status).toBe(409);
+    expect(repetida.body.mensaje).toMatch(/ya firmó/);
+    // Sin firma no se acepta
+    const sinFirma = await request(app).post('/api/firmas/adicional').set(auth(tokenRC))
+      .send({ contratoId: id, dependencia_id: biblioteca._id.toString() });
+    expect(sinFirma.status).toBe(400);
+
+    const ok = await adicional(tokenRC);
+    expect(ok.status).toBe(200);
+    expect((await adicional(tokenRC)).status).toBe(409);
+    // El trámite no cambia: la casilla ya estaba completa
+    expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firma del Contratista');
+
+    // El detalle trae la firma adicional con su imagen para el certificado
+    const detalle = await request(app).get(`/api/contratos/${id}`).set(auth(tokenRC));
+    const casilla = detalle.body.trazabilidad.find((t) => String(t.area_id?._id || t.area_id) === String(biblioteca._id));
+    expect(casilla.firmas_adicionales).toHaveLength(1);
+    expect(casilla.firmas_adicionales[0]).toMatchObject({ nombre_firmante: 'Resp Gap C' });
+    expect(casilla.firmas_adicionales[0].firma_imagen).toBeTruthy();
+
+    // Su código se verifica públicamente
+    const verif = await request(app).get(`/api/firmas/verificar/${ok.body.hash_verificacion}`);
+    expect(verif.status).toBe(200);
+    expect(verif.body).toMatchObject({ valido: true, firmado_por: 'Resp Gap C', area: 'Biblioteca Gap' });
+  });
+
   test('el contratista cierra; su supervisor descarga el PDF y la firma del contratista se verifica públicamente', async () => {
     const firma = await request(app).put(`/api/contratos/${id}/firma-contratista`).set(auth(tokenC)).send({ firma_contratista: PNG_1X1 });
     expect(firma.status).toBe(200);
@@ -1317,6 +1353,12 @@ describe('Flujo multi-área: brechas cerradas', () => {
     const otroSupervisor = await crearUsuario({ nombre_completo: 'Sup Ajeno Gap', correo_institucional: 'sup.ajeno.gap@institucion.edu.co', password_hash: await bcrypt.hash(PASS, 8), rol: 'Supervisor' });
     const tokenOtro = (await login(otroSupervisor.correo_institucional)).body.token;
     expect((await request(app).get(`/api/contratos/${id}/pdf`).set(auth(tokenOtro))).status).toBe(403);
+
+    // Emitido el paz y salvo ya no se agregan firmas
+    const tarde = await request(app).post('/api/firmas/adicional').set(auth(tokenRB))
+      .send({ contratoId: id, dependencia_id: tesoreria._id.toString(), firma_base64: PNG_1X1 });
+    expect(tarde.status).toBe(409);
+    expect(tarde.body.mensaje).toMatch(/ya fue emitido/);
   });
 
   test('crear un usuario con una dependencia inexistente no deja el usuario creado (404)', async () => {

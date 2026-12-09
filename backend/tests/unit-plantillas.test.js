@@ -3,9 +3,11 @@ process.env.JWT_SECRET = 'secreto_de_pruebas_unitarias_con_mas_de_32_caracteres'
 
 jest.mock('../src/models/DependenciaArea');
 jest.mock('../src/models/Usuario');
+jest.mock('../src/models/TrazabilidadFirma');
 
 const DependenciaArea = require('../src/models/DependenciaArea');
 const Usuario = require('../src/models/Usuario');
+const TrazabilidadFirma = require('../src/models/TrazabilidadFirma');
 const { FILAS_GCCON, TEMPLATAS, normalizar } = require('../src/constants/plantillas');
 const {
   obtenerDependenciasConResponsables,
@@ -78,8 +80,8 @@ describe('plantillaService.obtenerDependenciasConResponsables', () => {
     const resultado = await obtenerDependenciasConResponsables();
 
     expect(DependenciaArea.find).toHaveBeenCalledTimes(1);
-    expect(cadena.populate).toHaveBeenCalledWith('responsable_id', 'nombre_completo correo_institucional rol');
-    expect(cadena.populate).toHaveBeenCalledWith('responsables_ids', 'nombre_completo correo_institucional rol');
+    expect(cadena.populate).toHaveBeenCalledWith('responsable_id', 'nombre_completo correo_institucional rol activo');
+    expect(cadena.populate).toHaveBeenCalledWith('responsables_ids', 'nombre_completo correo_institucional rol activo');
     expect(sort).toHaveBeenCalledWith({ nombre_dependencia: 1 });
     expect(resultado).toBe(dependencias);
   });
@@ -149,6 +151,39 @@ describe('plantillaService.construirFilas', () => {
     expect(filaTic.aplica).toBe(false);
     expect(filaTic.marca).toBe('N/A');
     expect(filaTic.responsables).toEqual([]);
+  });
+
+  test('una dependencia desactivada que ya tiene casillero en la solicitud sigue en el formato', () => {
+    const filas = construirFilas({
+      dependencias: [{ ...dependenciaTic, activo: false }],
+      idsConCasillero: new Set(['dep-tic']),
+    });
+
+    const filaTic = filas.find((f) => f.id_fila === 1);
+    expect(filaTic).toMatchObject({ aplica: true, marca: 'X', dependencia_id: 'dep-tic' });
+    expect(filaTic.nombres).toEqual(['Franklin']);
+  });
+
+  test('en solicitudes nuevas (soloActivos) no figuran responsables, supervisor ni apoyo inactivos', () => {
+    const dependencia = {
+      ...dependenciaTic,
+      responsables_ids: [
+        { _id: 'u-tic', nombre_completo: 'Franklin', rol: 'ResponsableArea', activo: false },
+        { _id: 'u-tic2', nombre_completo: 'Diana', rol: 'ResponsableArea', activo: true },
+      ],
+      responsable_id: null,
+    };
+    const supervisor = { _id: 'sup', nombre_completo: 'Carlos', rol: 'Supervisor', activo: false };
+    const apoyo = { _id: 'apo', nombre_completo: 'Nelson', rol: 'ResponsableArea', activo: true };
+
+    const nuevas = construirFilas({ dependencias: [dependencia], supervisor, apoyoSupervision: apoyo, soloActivos: true });
+    expect(nuevas.find((f) => f.id_fila === 1).nombres).toEqual(['Diana']);
+    expect(nuevas.find((f) => f.id_fila === 14).nombres).toEqual(['Nelson']);
+
+    // Con las firmas abiertas se conservan todos (el formato queda fijo)
+    const abiertas = construirFilas({ dependencias: [dependencia], supervisor, apoyoSupervision: apoyo });
+    expect(abiertas.find((f) => f.id_fila === 1).nombres).toEqual(['Franklin', 'Diana']);
+    expect(abiertas.find((f) => f.id_fila === 14).nombres).toEqual(['Carlos', 'Nelson']);
   });
 
   test('la fila 14 la firma el supervisor y su apoyo de supervisión', () => {
@@ -239,6 +274,29 @@ describe('plantillaService.obtenerPlantillaContrato', () => {
 
     expect(resultado.tipo).toBe('INSTRUCTORES');
     expect(resultado.filas).toHaveLength(14);
+  });
+
+  test('con las firmas abiertas, una dependencia desactivada después sigue en el formato', async () => {
+    DependenciaArea.find.mockReturnValue(cadenaConsulta([
+      {
+        _id: 'dep-bib',
+        nombre_dependencia: 'Biblioteca',
+        activo: false,
+        responsables_ids: [{ _id: 'u-bib', nombre_completo: 'Andrea', rol: 'ResponsableArea', activo: true }],
+      },
+    ]));
+    Usuario.findById.mockResolvedValue(null);
+    TrazabilidadFirma.find.mockReturnValue({ select: jest.fn().mockResolvedValue([{ area_id: 'dep-bib' }]) });
+
+    const enFirmas = await obtenerPlantillaContrato({ _id: 'c1', estado: 'Finalizado', plantilla_firmantes: [] });
+    expect(TrazabilidadFirma.find).toHaveBeenCalledWith({ contrato_id: 'c1', estado: { $ne: 'Cancelado' } });
+    expect(enFirmas.filas.find((f) => f.id_fila === 9)).toMatchObject({ aplica: true, nombres: ['Andrea'] });
+
+    // En Borrador no se consultan casillas: la dependencia inactiva no aplica
+    TrazabilidadFirma.find.mockClear();
+    const borrador = await obtenerPlantillaContrato({ _id: 'c2', estado: 'Borrador', plantilla_firmantes: [] });
+    expect(TrazabilidadFirma.find).not.toHaveBeenCalled();
+    expect(borrador.filas.find((f) => f.id_fila === 9).aplica).toBe(false);
   });
 
   test('carga el supervisor y su apoyo para la fila 14', async () => {

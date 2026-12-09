@@ -216,6 +216,7 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
     const dependencia = String(fila.dependencia || fila.dependencia_nombre || '').replace(/<br\s*\/?>/gi, '\n');
     let nombres = (Array.isArray(fila.nombres) ? fila.nombres : [fila.nombres]).filter(Boolean).join(' / ');
     let imagen = null;
+    let imagenesExtra = [];
     let nota = '';
     if (esSupervision) {
       // Fila 14: la firma con que el supervisor (o su apoyo) aprobó la solicitud
@@ -234,6 +235,12 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
         imagen = decodificarImagen(firma.firma_imagen);
         if (firma.nombre_firmante) nombres = firma.nombre_firmante;
         if (firma.nombre_en_nombre_de) nota = `En nombre de ${firma.nombre_en_nombre_de}`;
+        // Firmas opcionales de otros responsables de la misma dependencia
+        const adicionales = firma.firmas_adicionales || [];
+        if (adicionales.length) {
+          nombres = [nombres, ...adicionales.map((a) => a.nombre_firmante).filter(Boolean)].join(' / ');
+          imagenesExtra = adicionales.map((a) => decodificarImagen(a.firma_imagen)).filter(Boolean);
+        }
       }
     }
     if (!aplica) nombres = 'No aplica';
@@ -276,13 +283,16 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
     }
     doc.fillColor('#000000');
     celda(M + colDep + colMarca + colNombre, y, colFirma, h);
-    if (imagen) {
+    // Varias firmas en la misma casilla: se reparten el ancho de la celda
+    const imagenes = [imagen, ...imagenesExtra].filter(Boolean);
+    const anchoCada = (colFirma - 8) / Math.max(1, imagenes.length);
+    imagenes.forEach((img, i) => {
       try {
-        doc.image(imagen, M + colDep + colMarca + colNombre + 4, y + 3, { fit: [colFirma - 8, h - 6], align: 'center', valign: 'center' });
+        doc.image(img, M + colDep + colMarca + colNombre + 4 + i * anchoCada, y + 3, { fit: [anchoCada - 2, h - 6], align: 'center', valign: 'center' });
       } catch {
         /* una imagen dañada no detiene el documento */
       }
-    }
+    });
     y += h;
   }
 
@@ -379,6 +389,10 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
     const fecha = f.fecha_firma ? ` — ${fechaDMY(f.fecha_firma)}` : '';
     const codigo = f.hash_verificacion ? ` — Código: ${f.hash_verificacion}` : '';
     lineaFirma(`${area} — ${f.estado || 'Pendiente'}${quien}${enNombre}${fecha}${codigo}`);
+    (f.firmas_adicionales || []).forEach((a) => {
+      const fechaA = a.fecha_firma ? ` — ${fechaDMY(a.fecha_firma)}` : '';
+      lineaFirma(`${area} — Firma adicional — ${a.nombre_firmante || ''}${fechaA} — Código: ${a.hash_verificacion}`);
+    });
   });
   if (contrato.hash_firma_contratista) {
     lineaFirma(`Contratista — ${contrato.nombre_contratista || ''} — Código: ${contrato.hash_firma_contratista}`);

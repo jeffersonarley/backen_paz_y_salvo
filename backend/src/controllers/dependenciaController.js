@@ -140,8 +140,8 @@ exports.crearDependencia = asyncHandler(async (req, res) => {
     });
 
     const dependencia = await DependenciaArea.findById(nueva._id)
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol');
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo');
 
     res.status(201).json({ mensaje: 'Dependencia creada exitosamente.', dependencia });
 });
@@ -149,8 +149,8 @@ exports.crearDependencia = asyncHandler(async (req, res) => {
 // RF-012: Listar dependencias
 exports.obtenerDependencias = asyncHandler(async (req, res) => {
     const dependencias = await DependenciaArea.find()
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol')
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo')
         .sort({ nombre_dependencia: 1 });
     // Marca las dependencias que no firman (Almacén: se anexa el reporte de Mi Inventario)
     const idsSinFirma = new Set(
@@ -201,8 +201,8 @@ exports.actualizarDependencia = asyncHandler(async (req, res) => {
     });
 
     const actualizada = await DependenciaArea.findById(dependencia._id)
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol');
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo');
 
     const aviso = activo === false ? await avisoFirmasPendientes(dependencia._id) : null;
     res.status(200).json({ mensaje: 'Dependencia actualizada exitosamente.', dependencia: actualizada, ...(aviso ? { aviso } : {}) });
@@ -240,8 +240,8 @@ exports.asignarResponsable = asyncHandler(async (req, res) => {
     });
 
     const actualizada = await DependenciaArea.findById(dependencia._id)
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol');
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo');
 
     res.status(200).json({
         mensaje: 'Responsable asignado a la dependencia exitosamente.',
@@ -282,8 +282,8 @@ exports.actualizarResponsables = asyncHandler(async (req, res) => {
     });
 
     const actualizada = await DependenciaArea.findById(dependencia._id)
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol');
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo');
 
     // Sin responsables nadie podría firmar las casillas pendientes de esta dependencia
     let aviso;
@@ -321,8 +321,8 @@ exports.toggleEstado = asyncHandler(async (req, res) => {
     });
 
     const actualizada = await DependenciaArea.findById(dependencia._id)
-        .populate('responsable_id', 'nombre_completo correo_institucional rol')
-        .populate('responsables_ids', 'nombre_completo correo_institucional rol');
+        .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
+        .populate('responsables_ids', 'nombre_completo correo_institucional rol activo');
 
     const aviso = actualizada.activo ? null : await avisoFirmasPendientes(dependencia._id);
     res.status(200).json({

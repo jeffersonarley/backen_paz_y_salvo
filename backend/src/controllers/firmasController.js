@@ -406,6 +406,33 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
 
     const traz = await TrazabilidadFirma.findOne({ hash_verificacion: hash, estado: 'Aprobado' })
         .populate('area_id', 'nombre_dependencia');
+    // Firma adicional (opcional) de otro responsable de la misma dependencia
+    const conAdicional = traz ? null : await TrazabilidadFirma.findOne({ 'firmas_adicionales.hash_verificacion': hash })
+        .populate('area_id', 'nombre_dependencia');
+    if (conAdicional) {
+        const adicional = conAdicional.firmas_adicionales.find((f) => f.hash_verificacion === hash);
+        const contratoAd = await Contrato.findById(conAdicional.contrato_id);
+        if (!contratoAd) {
+            return res.status(404).json({ valido: false, mensaje: 'El contrato asociado ya no existe.' });
+        }
+        const bienesAd = await BienEntregado.find({ contrato_id: contratoAd._id });
+        const validoAd = hashCoincide(hash, generarHashFirma({
+            contrato: contratoAd,
+            bienes: bienesAd,
+            area_id: conAdicional.area_id?._id || conAdicional.area_id,
+            usuario_id: adicional.usuario_id,
+            fecha_firma: adicional.fecha_firma
+        }));
+        return res.status(200).json({
+            valido: validoAd,
+            mensaje: validoAd ? 'La firma es auténtica y el contenido no ha sido alterado.' : 'El contenido del contrato cambió después de la firma.',
+            numero_contrato: contratoAd.numero_contrato,
+            area: conAdicional.area_id?.nombre_dependencia || null,
+            firmado_por: adicional.nombre_firmante || null,
+            fecha_firma: adicional.fecha_firma,
+            estado_contrato: contratoAd.estado
+        });
+    }
     if (!traz) {
         // Firma del supervisor (fila 14, al aprobar la solicitud)
         const aprobadoSup = await Contrato.findOne({ hash_firma_supervisor: hash })
@@ -563,6 +590,92 @@ exports.listarHistorial = asyncHandler(async (req, res) => {
         .populate({ path: 'usuario_id', model: 'Usuario', select: 'nombre_completo' });
 
     res.status(200).json(historial);
+});
+
+// Estados en que otro responsable puede agregar su firma a una casilla ya firmada. Cuando el
+// contratista firma, el paz y salvo queda emitido y ya no cambia.
+const ESTADOS_FIRMA_ADICIONAL = ['Pendiente de Firmas', 'Pendiente de Firma del Contratista'];
+
+// Firma opcional: la casilla ya la completó un responsable y otro de la misma dependencia agrega
+// la suya. No cambia el avance del trámite; queda en el certificado con su propio código.
+exports.firmarAdicional = asyncHandler(async (req, res) => {
+    const { contratoId, dependencia_id, firma_base64 } = req.body;
+    const usuarioId = String(req.usuario.id);
+
+    const contrato = await Contrato.findById(contratoId);
+    if (!contrato) {
+        throw new AppError('Contrato no encontrado.', 404);
+    }
+    if (!ESTADOS_FIRMA_ADICIONAL.includes(contrato.estado)) {
+        throw new AppError(
+            contrato.estado === 'Finalizado'
+                ? 'El paz y salvo ya fue emitido: no se pueden agregar firmas.'
+                : `No se pueden agregar firmas en este estado (${contrato.estado}).`,
+            409
+        );
+    }
+
+    const traz = await TrazabilidadFirma.findOne({ contrato_id: contrato._id, area_id: dependencia_id });
+    if (!traz) {
+        throw new AppError('Esta dependencia no tiene casilla de firma en la solicitud.', 404);
+    }
+    if (traz.estado !== 'Aprobado') {
+        throw new AppError('La casilla aún no está firmada: fírmela primero desde sus firmas pendientes.', 409);
+    }
+
+    // Solo otro responsable de la misma dependencia (a cargo hoy o autorizado al abrir la casilla)
+    const idsDependencias = (await obtenerIdsDependenciasVinculadas(usuarioId, req.usuario?.dependencia_id)).map(String);
+    const autorizados = (traz.firmantes_autorizados || []).map(String);
+    if (!idsDependencias.includes(String(traz.area_id)) && !autorizados.includes(usuarioId)) {
+        throw new AppError('Acceso denegado. Esta casilla no corresponde a su dependencia.', 403);
+    }
+    const yaFirmo = String(traz.usuario_id) === usuarioId
+        || (traz.firmas_adicionales || []).some((f) => String(f.usuario_id) === usuarioId);
+    if (yaFirmo) {
+        throw new AppError('Usted ya firmó esta casilla.', 409);
+    }
+    if (!firma_base64) {
+        throw new AppError('Debe enviar su firma.', 400);
+    }
+    const firmaImagen = decodificarFirma(firma_base64).toString('base64');
+
+    const bienes = await BienEntregado.find({ contrato_id: contrato._id });
+    const fechaFirma = new Date();
+    const hash = generarHashFirma({ contrato, bienes, area_id: traz.area_id, usuario_id: usuarioId, fecha_firma: fechaFirma });
+
+    // Atómico: si firma dos veces a la vez (o la casilla cambió), solo una prospera
+    const actualizada = await TrazabilidadFirma.findOneAndUpdate(
+        {
+            _id: traz._id,
+            estado: 'Aprobado',
+            usuario_id: { $ne: usuarioId },
+            'firmas_adicionales.usuario_id': { $ne: usuarioId }
+        },
+        {
+            $push: {
+                firmas_adicionales: {
+                    usuario_id: usuarioId,
+                    nombre_firmante: nombreFirmante(req),
+                    firma_imagen: firmaImagen,
+                    hash_verificacion: hash,
+                    fecha_firma: fechaFirma
+                }
+            }
+        },
+        { returnDocument: 'after' }
+    );
+    if (!actualizada) {
+        throw new AppError('Usted ya firmó esta casilla.', 409);
+    }
+
+    await registrar({
+        usuario_id: usuarioId,
+        accion: 'FIRMA_ADICIONAL',
+        entidad_afectada: 'trazabilidad_firmas',
+        detalles: { contrato_id: contrato._id, area_id: traz.area_id, hash_verificacion: hash }
+    });
+
+    res.status(200).json({ mensaje: 'Su firma se agregó a la casilla.', hash_verificacion: hash });
 });
 
 // Para el detalle de la solicitud: casillas que el usuario puede firmar en nombre de un coordinador

@@ -666,6 +666,39 @@ function alSeleccionarArchivo(e) {
 }
 
 /* =================== EXPORTACIÓN BASE64 =================== */
+// Quita el espacio en blanco alrededor del trazo: así cada firma llena su casilla en el formato
+// (antes un trazo pequeño quedaba diminuto dentro de todo el lienzo)
+function recortarEspacioVacio(origen) {
+  const ctx = origen.getContext('2d')
+  const { width, height } = origen
+  const datos = ctx.getImageData(0, 0, width, height).data
+  let minX = width
+  let minY = height
+  let maxX = -1
+  let maxY = -1
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (datos[(y * width + x) * 4 + 3] > 10) {
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+    }
+  }
+  if (maxX < 0) return origen
+  const margen = 8
+  const x0 = Math.max(0, minX - margen)
+  const y0 = Math.max(0, minY - margen)
+  const ancho = Math.min(width, maxX + margen + 1) - x0
+  const alto = Math.min(height, maxY + margen + 1) - y0
+  const recorte = document.createElement('canvas')
+  recorte.width = ancho
+  recorte.height = alto
+  recorte.getContext('2d').drawImage(origen, x0, y0, ancho, alto, 0, 0, ancho, alto)
+  return recorte
+}
+
 function exportarBase64() {
   if (imagenOriginal.value && imgElement) {
     const exportCanvas = document.createElement('canvas')
@@ -703,7 +736,7 @@ function exportarBase64() {
 
   // Sin trazo dibujado ni imagen cargada no hay firma que exportar.
   if (canvasRef.value && tieneTrazo.value) {
-    return canvasRef.value.toDataURL('image/png')
+    return recortarEspacioVacio(canvasRef.value).toDataURL('image/png')
   }
 
   return ''
