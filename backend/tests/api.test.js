@@ -1156,7 +1156,7 @@ describe('Cambio de contraseña obligatorio (T14)', () => {
 // Brechas del flujo multi-rol (escenarios E2E con todos los responsables)
 // ---------------------------------------------------------------------------
 describe('Flujo multi-área: brechas cerradas', () => {
-  let tokenC, tokenS, tokenRA, tokenRB, tesoreria, biblioteca, almacen, depSupervision, respA, respB, id;
+  let tokenC, tokenS, tokenRA, tokenRB, tesoreria, biblioteca, siga, almacen, depSupervision, respA, respB, id;
   const auth = (t) => ({ Authorization: `Bearer ${t}` });
   const firmar = (token, extra = {}) => request(app).post('/api/firmas/procesar').set(auth(token))
     .send({ contratoId: id, accion: 'Aprobar', firma_base64: PNG_1X1, ...extra });
@@ -1168,9 +1168,11 @@ describe('Flujo multi-área: brechas cerradas', () => {
     // respA responde por DOS dependencias; respB por una
     tesoreria = await DependenciaArea.create({ nombre_dependencia: 'Tesoreria Gap', activo: true, responsable_id: respA._id, responsables_ids: [respA._id] });
     biblioteca = await DependenciaArea.create({ nombre_dependencia: 'Biblioteca Gap', activo: true, responsable_id: respA._id, responsables_ids: [respA._id] });
+    siga = await DependenciaArea.create({ nombre_dependencia: 'Lider SIGA Gap', activo: true, responsable_id: respB._id, responsables_ids: [respB._id] });
+    // Almacén no firma (fila con la instrucción de Miinventario), aunque tenga responsable
     almacen = await DependenciaArea.create({ nombre_dependencia: 'Almacen Gap', activo: true, responsable_id: respB._id, responsables_ids: [respB._id] });
     await Usuario.updateOne({ _id: respA._id }, { $set: { dependencia_id: tesoreria._id } });
-    await Usuario.updateOne({ _id: respB._id }, { $set: { dependencia_id: almacen._id } });
+    await Usuario.updateOne({ _id: respB._id }, { $set: { dependencia_id: siga._id } });
     // Dependencia propia del supervisor (fila 14): solo la "firma" un Supervisor
     depSupervision = await DependenciaArea.create({ nombre_dependencia: 'Supervisor Test - Supervision', activo: true, responsable_id: supervisor._id, responsables_ids: [supervisor._id] });
 
@@ -1182,7 +1184,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
     tokenRB = (await login(respB.correo_institucional)).body.token;
 
     const res = await request(app).post('/api/contratos/nuevo').set(auth(tokenC)).send({
-      numero: 'CT-GAP-1', telefono: '3000000000', dependencia: almacen._id.toString(),
+      numero: 'CT-GAP-1', telefono: '3000000000', dependencia: siga._id.toString(),
       bienes: [{ descripcion: 'Portatil', codigo_inventario: 'INV-GAP-1' }]
     });
     expect(res.status).toBe(201);
@@ -1193,7 +1195,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
   afterAll(async () => {
     // No alterar otros bloques: estas dependencias coinciden con filas del formato
     await DependenciaArea.updateMany(
-      { _id: { $in: [tesoreria._id, biblioteca._id, almacen._id, depSupervision._id] } },
+      { _id: { $in: [tesoreria._id, biblioteca._id, siga._id, almacen._id, depSupervision._id] } },
       { $set: { activo: false } }
     );
   });
@@ -1251,7 +1253,9 @@ describe('Flujo multi-área: brechas cerradas', () => {
     expect(res.status).toBe(200);
     const areas = (await TrazabilidadFirma.find({ contrato_id: id })).map((t) => String(t.area_id));
     expect(areas).not.toContain(String(depSupervision._id));
-    expect(areas.sort()).toEqual([tesoreria._id, biblioteca._id, almacen._id].map(String).sort());
+    expect(areas.sort()).toEqual([tesoreria._id, biblioteca._id, siga._id].map(String).sort());
+    // Almacén no abre casillero: se cumple con el reporte de Miinventario anexo
+    expect(areas).not.toContain(String(almacen._id));
   });
 
   test('el contratista no puede firmar mientras faltan firmas de áreas (409)', async () => {
@@ -1273,8 +1277,12 @@ describe('Flujo multi-área: brechas cerradas', () => {
     // Sin la plantilla el certificado no puede ubicar la firma en su fila (antes respondía 403)
     const plantilla = await request(app).get(`/api/contratos/${id}/plantilla`).set(auth(tokenRB));
     expect(plantilla.status).toBe(200);
-    const fila = plantilla.body.filas.find((f) => String(f.dependencia_id) === String(almacen._id));
+    const fila = plantilla.body.filas.find((f) => String(f.dependencia_id) === String(siga._id));
     expect(fila && fila.aplica).toBe(true);
+    // La fila de Almacén aplica pero no tiene firma: lleva la instrucción de Miinventario
+    const filaAlmacen = plantilla.body.filas.find((f) => f.id_fila === 4);
+    expect(filaAlmacen).toMatchObject({ aplica: true, sin_firma: true });
+    expect(filaAlmacen.instruccion).toMatch(/miinventario\.sena\.edu\.co/);
   });
 
   test('un responsable con dos dependencias firma ambas sin indicar cuál; con la última pasa al contratista', async () => {
@@ -1838,7 +1846,7 @@ describe('Certificado de Mi Inventario', () => {
     expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenC))).body.contrato.tiene_adjunto).toBe(true);
   });
 
-  test('el responsable con casillero (Almacén) descarga el certificado; uno ajeno no (403)', async () => {
+  test('el responsable con casillero descarga el certificado de Mi Inventario; uno ajeno no (403)', async () => {
     expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
     const propio = await request(app).get(`/api/contratos/${id}/adjunto`).set(auth(tokenR));
     expect(propio.status).toBe(200);

@@ -8,7 +8,7 @@ const routes = [
         path: '',
         name: 'login',
         component: () => import('@/views/LoginPage.vue'),
-        meta: { titulo: 'Iniciar Sesión', publica: true },
+        meta: { titulo: 'Iniciar sesión', publica: true },
       },
     ],
   },
@@ -76,7 +76,7 @@ const routes = [
         path: 'responsables',
         name: 'responsables',
         component: () => import('@/views/ResponsablesPage.vue'),
-        meta: { titulo: 'Responsables de Área', roles: ['ADMINISTRADOR', 'SUPERVISOR'] },
+        meta: { titulo: 'Responsables de área', roles: ['ADMINISTRADOR', 'SUPERVISOR'] },
       },
       {
         path: 'auditoria',
@@ -101,7 +101,7 @@ const routes = [
         name: 'plantillas',
         component: () => import('@/views/PlantillasPage.vue'),
         meta: {
-          titulo: 'Plantillas GCCON-F-088',
+          titulo: 'Plantillas',
           roles: ['ADMINISTRADOR', 'SUPERVISOR'],
         },
       },
@@ -110,7 +110,7 @@ const routes = [
         name: 'solicitudes',
         component: () => import('@/views/SolicitudesPage.vue'),
         meta: {
-          titulo: 'Solicitudes GCCON-F-088',
+          titulo: 'Solicitudes',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
         },
       },
@@ -119,7 +119,7 @@ const routes = [
         name: 'nueva-solicitud',
         component: () => import('@/views/NuevaSolicitudPage.vue'),
         meta: {
-          titulo: 'Nueva Solicitud GCCON-F-088',
+          titulo: 'Nueva solicitud',
           // Solo el contratista radica solicitudes (el backend rechaza a los demás roles con 403)
           roles: ['CONTRATISTA'],
         },
@@ -129,7 +129,7 @@ const routes = [
         name: 'certificado-pdf',
         component: () => import('@/views/CertificadoPdfPage.vue'),
         meta: {
-          titulo: 'Certificado GCCON-F-088',
+          titulo: 'Certificado',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
         },
       },
@@ -138,7 +138,7 @@ const routes = [
         name: 'firmas',
         component: () => import('@/views/FirmasPage.vue'),
         meta: {
-          titulo: 'Gestionar Firmas',
+          titulo: 'Firmas',
           roles: ['RESPONSABLE_AREA', 'SUPERVISOR'],
         },
       },
@@ -147,7 +147,7 @@ const routes = [
         name: 'perfil',
         component: () => import('@/views/PerfilPage.vue'),
         meta: {
-          titulo: 'Perfil',
+          titulo: 'Mi perfil',
           roles: ['ADMINISTRADOR', 'SUPERVISOR', 'CONTRATISTA', 'RESPONSABLE_AREA'],
         },
       },
@@ -156,7 +156,7 @@ const routes = [
         name: 'reportes',
         component: () => import('@/views/ReportesPage.vue'),
         meta: {
-          titulo: 'Reportes y Métricas',
+          titulo: 'Reportes',
           roles: ['ADMINISTRADOR', 'SUPERVISOR'],
         },
       },
@@ -187,7 +187,7 @@ const routes = [
     path: '/recuperar',
     name: 'recuperar',
     component: () => import('@/views/RecuperarPage.vue'),
-    meta: { titulo: 'Recuperar Contraseña', publica: true },
+    meta: { titulo: 'Recuperar contraseña', publica: true },
   },
 
   // Ruta pública para restablecer contraseña con token
@@ -195,7 +195,7 @@ const routes = [
     path: '/restablecer',
     name: 'restablecer',
     component: () => import('@/views/RestablecerPage.vue'),
-    meta: { titulo: 'Restablecer Contraseña', publica: true },
+    meta: { titulo: 'Restablecer contraseña', publica: true },
   },
 
   // Ruta de cambio de contraseña obligatorio (M-16): el primer ingreso la exige
@@ -203,7 +203,7 @@ const routes = [
     path: '/cambiar-password',
     name: 'cambiar-password',
     component: () => import('@/views/CambiarPasswordPage.vue'),
-    meta: { titulo: 'Cambiar Contraseña', publica: true },
+    meta: { titulo: 'Cambiar contraseña', publica: true },
   },
 
   // Captura de rutas no encontradas

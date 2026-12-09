@@ -11,6 +11,13 @@ body {
   background-color: var(--sena-bg);
 }
 
+// Botones y pestañas con mayúscula inicial (Quasar los pone en MAYÚSCULAS por defecto
+// y unos botones salían así y otros no)
+.q-btn,
+.q-tab {
+  text-transform: none;
+}
+
 // Fondo sutil de rayas diagonales (estilo mockup SENA)
 .sena-gradient-bg {
   background:

@@ -5,14 +5,14 @@
       <div>
         <div class="text-h4 text-primary text-weight-bold">Dependencias</div>
         <div class="text-subtitle2 text-grey-7">
-          Gestión de áreas responsables del formato GCCON-F-088
+          Áreas que firman el formato GCCON-F-088 y sus responsables
         </div>
       </div>
 
       <q-btn
         color="positive"
         icon="add"
-        label="Nueva Dependencia"
+        label="Nueva dependencia"
         unelevated
         @click="nuevaDependencia"
       />
@@ -37,7 +37,7 @@
     <!-- Tabla de Dependencias -->
     <q-table
       class="tabla-movil"
-      title="Listado de Dependencias"
+      title="Listado de dependencias"
       :rows="store.dependencias"
       :columns="columns"
       :filter="filtro"
@@ -119,13 +119,17 @@
             <q-icon name="person_off" size="14px" class="q-mr-xs text-grey-4" />
             Sin responsables asignados
           </div>
+          <div v-if="props.row.sinFirma" class="text-caption text-grey-7 q-mt-xs row items-center no-wrap">
+            <q-icon name="info" size="14px" class="q-mr-xs" color="teal" />
+            No firma: el contratista anexa el reporte de Mi Inventario
+          </div>
         </q-td>
       </template>
 
       <template #body-cell-acciones="props">
         <q-td :props="props">
           <q-btn flat round dense color="primary" icon="edit" @click="editarDependencia(props.row)">
-            <q-tooltip>Editar Dependencia y Responsables</q-tooltip>
+            <q-tooltip>Editar dependencia y responsables</q-tooltip>
           </q-btn>
 
           <q-btn
@@ -159,7 +163,7 @@
       <q-card style="width: 540px; max-width: 95vw">
         <q-card-section class="row items-center justify-between no-wrap">
           <div class="text-h6 text-primary text-weight-bold">
-            {{ editando ? 'Editar Dependencia' : 'Nueva Dependencia' }}
+            {{ editando ? 'Editar dependencia' : 'Nueva dependencia' }}
           </div>
           <q-btn icon="close" flat round dense v-close-popup @click="cancelar" />
         </q-card-section>
@@ -181,7 +185,7 @@
 
             <q-input
               v-model="dependencia.codigo"
-              label="Código de la Dependencia *"
+              label="Código de la dependencia *"
               outlined
               dense
               :disable="editando"
@@ -195,7 +199,7 @@
             <!-- Nombre de la Dependencia con sugerencias estándar -->
             <q-select
               v-model="dependencia.nombre"
-              label="Nombre de la Dependencia *"
+              label="Nombre de la dependencia *"
               outlined
               dense
               use-input
@@ -238,7 +242,7 @@
             <!-- Responsables: pueden ser varios por dependencia -->
             <q-select
               v-model="responsablesSeleccionados"
-              label="Responsables de la Dependencia *"
+              label="Responsables de la dependencia *"
               outlined
               dense
               multiple
@@ -305,7 +309,7 @@
             <q-select
               v-model="dependencia.estado"
               :options="['Activa', 'Inactiva']"
-              label="Estado de la Dependencia"
+              label="Estado de la dependencia"
               outlined
               dense
             >
@@ -326,7 +330,7 @@
               unelevated
               type="submit"
               color="positive"
-              :label="editando ? 'Actualizar Dependencia' : 'Guardar Dependencia'"
+              :label="editando ? 'Guardar cambios' : 'Crear dependencia'"
             />
           </q-card-actions>
         </q-form>
@@ -344,7 +348,7 @@
             class="q-mr-sm"
           />
           <span class="text-h6">
-            {{ esInactivaSeleccionada ? 'Activar Dependencia' : 'Desactivar Dependencia' }}
+            {{ esInactivaSeleccionada ? 'Activar dependencia' : 'Desactivar dependencia' }}
           </span>
         </q-card-section>
 
@@ -366,7 +370,7 @@
           <q-btn
             unelevated
             :color="esInactivaSeleccionada ? 'positive' : 'negative'"
-            :label="esInactivaSeleccionada ? 'Activar Dependencia' : 'Desactivar Dependencia'"
+            :label="esInactivaSeleccionada ? 'Activar' : 'Desactivar'"
             @click="confirmarEliminar"
           />
         </q-card-actions>

@@ -119,8 +119,8 @@
         <div class="form-ayuda">
           <q-icon name="info_outline" size="18px" />
           <span>
-            Las cuentas las crea el administrador o su supervisor. Si no tiene acceso, solicítelo a su
-            coordinador.
+            Las cuentas las crea el administrador o su supervisor. Si no tiene acceso, pídalo a su
+            supervisor o al administrador.
           </span>
         </div>
       </div>

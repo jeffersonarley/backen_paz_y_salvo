@@ -4,14 +4,14 @@
     <div class="row items-center justify-between q-mb-lg">
       <div>
         <div class="text-h4 text-primary text-weight-bold">Solicitudes</div>
-        <div class="text-subtitle2 text-grey-7">Gestión de formatos GCCON-F-088</div>
+        <div class="text-subtitle2 text-grey-7">Solicitudes de paz y salvo (formato GCCON-F-088)</div>
       </div>
 
       <q-btn
         v-if="esContratista"
         color="positive"
         icon="add"
-        label="Nueva Solicitud"
+        label="Nueva solicitud"
         unelevated
         @click="router.push({ name: 'nueva-solicitud' })"
       />
@@ -38,14 +38,14 @@
       class="tabla-movil"
       :title="
         esContratista
-          ? 'Mis Solicitudes de Paz y Salvo'
+          ? 'Mis solicitudes de paz y salvo'
           : esSupervisor
-            ? 'Solicitudes bajo mi Supervisión'
+            ? 'Solicitudes de mis contratistas'
             : esResponsableArea
-              ? 'Solicitudes en Evaluación / Firma de Dependencias'
+              ? 'Solicitudes con casillas de su área'
               : esAdmin
-                ? 'Todas las Solicitudes (Administración)'
-                : 'Listado de Solicitudes Paz y Salvo'
+                ? 'Todas las solicitudes'
+                : 'Solicitudes de paz y salvo'
       "
       :rows="rows"
       :columns="columns"
@@ -821,7 +821,7 @@
             unelevated
             color="primary"
             icon="picture_as_pdf"
-            label="Ver Certificado GCCON-F-088"
+            label="Ver certificado GCCON-F-088"
             @click="verCertificado(solicitudSeleccionadaNovedad)"
             v-close-popup
           />
@@ -848,7 +848,7 @@
             unelevated
             color="positive"
             icon="task_alt"
-            label="Firmar y aprobar"
+            label="Aprobar y firmar"
             :loading="evaluandoId === filaAprobar?._id"
             @click="confirmarAprobacion"
           />
@@ -1612,23 +1612,21 @@ function irAFirmar(fila) {
     $q.notify({
       type: 'warning',
       message:
-        'La evaluación y firma de dependencias está reservada exclusivamente para los Responsables de Área.',
+        'Las casillas de las dependencias las firman sus responsables.',
       icon: 'lock',
     })
     return
   }
   if (fila.estado === 'Rechazado') {
     $q.dialog({
-      title: 'Firma No Habilitada',
-      message: `Esta solicitud se encuentra en estado RECHAZADO por las dependencias.
+      title: 'Solicitud rechazada',
+      message: `Una dependencia rechazó esta solicitud y no se puede firmar hasta que el contratista la corrija y la vuelva a enviar.
 
-Motivo: "${fila.observacionRechazo || fila.observaciones_supervisor || 'Presenta novedades o bienes pendientes por subsanar.'}"
-
-¿Desea ingresar a la pantalla de detalle para revisar las observaciones reportadas?`,
+Motivo: "${fila.observacionRechazo || fila.observaciones_supervisor || 'Presenta novedades o bienes pendientes por subsanar.'}"`,
       color: 'negative',
       icon: 'block',
       ok: {
-        label: 'Ver detalle y novedades',
+        label: 'Ver detalle',
         color: 'negative',
         unelevated: true,
       },

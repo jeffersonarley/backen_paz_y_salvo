@@ -2,6 +2,10 @@
 // Las filas se relacionan con las dependencias reales de la base de datos para que
 // los nombres de los responsables y las dependencias cambien sin tocar el código.
 
+// Texto de la fila de Almacén en el formato oficial
+const INSTRUCCION_MIINVENTARIO =
+    'Generar reporte de https://miinventario.sena.edu.co/Inicio.aspx y anexar al formato, garantizando que no tiene elementos a su cargo.';
+
 const FILAS_GCCON = [
     {
         id: 1,
@@ -27,6 +31,10 @@ const FILAS_GCCON = [
         dependencia: 'ALMACÉN E INVENTARIOS',
         dependenciaSimple: 'Almacén e Inventarios',
         alias: ['almacen', 'inventarios'],
+        // No tiene casilla de firma: el contratista anexa el reporte de Miinventario y el
+        // supervisor lo verifica al aprobar (así lo trae el formato oficial)
+        sinFirma: true,
+        instruccion: INSTRUCCION_MIINVENTARIO,
     },
     {
         id: 5,
@@ -131,4 +139,4 @@ const normalizar = (valor) =>
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
 
-module.exports = { FILAS_GCCON, TEMPLATAS, normalizar };
+module.exports = { FILAS_GCCON, TEMPLATAS, normalizar, INSTRUCCION_MIINVENTARIO };

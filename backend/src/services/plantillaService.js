@@ -135,6 +135,9 @@ function construirFilas({
             nombres,
             aplica,
             marca: aplica ? 'X' : 'N/A',
+            // Fila sin casilla de firma (Almacén): muestra la instrucción en lugar de firmante y firma
+            sin_firma: filaBase.sinFirma === true,
+            instruccion: filaBase.instruccion || null,
         };
     });
 }
@@ -175,6 +178,7 @@ async function obtenerPlantillaContrato(contrato, opciones = {}) {
 
 module.exports = {
     obtenerDependenciasConResponsables,
+    buscarDependenciaParaFila,
     responsablesDeDependencia,
     construirFilas,
     obtenerPlantillaContrato,

@@ -7,7 +7,7 @@
           <q-btn icon="arrow_back" flat round dense color="grey-8" to="/app" class="q-mr-sm" />
           <div>
             <h5 class="text-h5 text-weight-bold q-my-none text-positive">
-              Nueva Solicitud de Paz y Salvo
+              Nueva solicitud de paz y salvo
             </h5>
             <div class="text-caption text-grey-7">
               Diligencie la información requerida para el formato GCCON-F-088
@@ -20,7 +20,7 @@
           <q-form greedy @submit.prevent="guardarSolicitud" class="q-gutter-y-sm">
             <!-- Datos del Contrato -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs">
-              1. Información del Contrato
+              1. Información del contrato
             </div>
 
             <q-banner dense rounded class="bg-blue-1 text-primary q-my-xs text-caption">
@@ -72,7 +72,7 @@
                   outlined
                   dense
                   readonly
-                  label="Nombre del Contratista"
+                  label="Nombre del contratista"
                   hint="Tomado de su cuenta"
                 >
                   <template #prepend>
@@ -123,7 +123,7 @@
                   dense
                   type="tel"
                   maxlength="15"
-                  label="Teléfono de Contacto *"
+                  label="Teléfono de contacto *"
                   hint="Mínimo 10 dígitos, solo números"
                   :rules="reglasTelefono"
                 >
@@ -160,7 +160,7 @@
               dense
               type="textarea"
               rows="3"
-              label="Objeto Contractual *"
+              label="Objeto contractual *"
               placeholder="Descripción breve del objeto del contrato"
               :rules="[(val) => !!val || 'El objeto contractual es obligatorio']"
             />
@@ -226,7 +226,7 @@
                   outlined
                   dense
                   readonly
-                  label="Fecha de Inicio *"
+                  label="Fecha de inicio *"
                   stack-label
                   hint="Desde hoy, en días hábiles (lunes a viernes no festivos)"
                   :rules="reglasFechaInicio"
@@ -261,7 +261,7 @@
                   outlined
                   dense
                   readonly
-                  label="Fecha de Terminación *"
+                  label="Fecha de terminación *"
                   stack-label
                   :hint="hintFechaFin"
                   :rules="reglasFechaFin"
@@ -294,7 +294,7 @@
 
             <!-- Inventario de Bienes -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              2. Inventario de Bienes a Cargo
+              2. Inventario de bienes a cargo
             </div>
             <q-banner dense rounded class="bg-blue-1 text-primary q-my-xs text-caption">
               <template #avatar>
@@ -315,7 +315,7 @@
 
             <!-- Asignación de Supervisor -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              3. Asignación de Supervisión
+              3. Supervisión
             </div>
 
             <!-- El backend asigna el supervisor que creó la cuenta del contratista
@@ -324,12 +324,12 @@
               <template #avatar>
                 <q-icon name="supervisor_account" color="primary" />
               </template>
-              Su solicitud será evaluada por el supervisor asignado a su cuenta (quien la creó).
+              La revisa el supervisor asignado a su cuenta.
             </q-banner>
 
             <!-- Plantilla de Formato GCCON-F-088: la asigna el Supervisor (Coordinador) -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              4. Plantilla de Dependencias (GCCON-F-088)
+              4. Dependencias que firman
             </div>
 
             <q-banner dense rounded class="bg-blue-1 text-primary">
@@ -345,7 +345,7 @@
 
             <!-- Documentos adjuntos -->
             <div class="text-subtitle1 text-weight-bold text-grey-8 border-bottom q-pb-xs q-mt-lg">
-              5. Soportes Requeridos
+              5. Soportes requeridos
             </div>
 
             <q-banner rounded class="bg-blue-1 text-blue-10 q-mt-sm q-mb-sm">
@@ -390,7 +390,7 @@
                 type="submit"
                 color="positive"
                 icon="save"
-                label="Registrar Solicitud"
+                label="Registrar solicitud"
                 unelevated
                 :loading="cargando"
               />

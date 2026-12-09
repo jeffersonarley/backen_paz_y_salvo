@@ -137,7 +137,11 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     // Las dependencias que firman son las de la plantilla aplicada por el Supervisor
     // (si el contrato no tiene plantilla guardada, se usan todas las dependencias activas).
     const plantilla = await obtenerPlantillaContrato(contrato);
-    const dependenciasFirmantes = plantilla.filas.filter((fila) => fila.aplica);
+    // Las filas sin casilla de firma (Almacén: se cumple con el reporte de Miinventario anexo) no abren casillero
+    const dependenciasFirmantes = plantilla.filas.filter((fila) => fila.aplica && !fila.sin_firma);
+    const idsSinFirma = plantilla.filas
+        .filter((fila) => fila.sin_firma && fila.dependencia_id)
+        .map((fila) => fila.dependencia_id);
 
     if (dependenciasFirmantes.length === 0) {
         throw new AppError('La plantilla del contrato no tiene dependencias aplicables para firmar.', 409);
@@ -150,7 +154,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
 
     const areasActivas = idsDependencias.length
         ? await DependenciaArea.find({ _id: { $in: idsDependencias }, activo: true })
-        : await DependenciaArea.find({ activo: true });
+        : await DependenciaArea.find({ activo: true, _id: { $nin: idsSinFirma } });
 
     if (areasActivas.length === 0) {
         // Sin áreas no habría quién firme y el contrato quedaría "Pendiente de Firmas" para siempre

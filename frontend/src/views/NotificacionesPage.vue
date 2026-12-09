@@ -3,18 +3,18 @@
     <div class="row items-center justify-between q-mb-lg">
       <div>
         <div class="row items-center q-gutter-x-sm">
-          <div class="text-h4 text-weight-bold text-grey-9">Notificaciones del Sistema</div>
+          <div class="text-h4 text-weight-bold text-grey-9">Notificaciones</div>
           <q-badge
             v-if="notifStore.totalNoLeidas > 0"
             color="red-7"
             class="text-body2 text-weight-bold q-px-sm q-py-xs"
             rounded
           >
-            {{ notifStore.totalNoLeidas }} nuevas
+            {{ notifStore.totalNoLeidas }} {{ notifStore.totalNoLeidas === 1 ? 'nueva' : 'nuevas' }}
           </q-badge>
         </div>
         <div class="text-subtitle1 text-grey-7 q-mt-xs">
-          Trámites, firmas y novedades activas para: <strong>{{ rolLegible }}</strong>
+          Avisos de solicitudes, firmas y novedades que le corresponden
         </div>
       </div>
       <div class="row items-center q-gutter-x-sm">
@@ -24,7 +24,7 @@
           dense
           color="primary"
           icon="done_all"
-          label="Marcar leídas"
+          label="Marcar todas como leídas"
           @click="notifStore.marcarTodasLeidas"
           class="q-px-sm"
         >
@@ -115,23 +115,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/authStore'
 import { useNotificacionesStore } from '../stores/useNotificacionesStore'
 
-const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
 const router = useRouter()
-
-const rolLegible = computed(() => {
-  const r = (auth.rolUsuario || '').toUpperCase()
-  if (r === 'ADMINISTRADOR') return 'Administrador General'
-  if (r === 'SUPERVISOR') return `Supervisor (${auth.usuario?.nombre || 'General'})`
-  if (r === 'RESPONSABLE_AREA') return `Responsable de Área (${auth.usuario?.dependencia || auth.usuario?.nombre || ''})`
-  if (r === 'CONTRATISTA') return `Contratista (${auth.usuario?.nombre || 'General'})`
-  return 'Usuario'
-})
 
 onMounted(() => {
   notifStore.cargarNotificaciones()

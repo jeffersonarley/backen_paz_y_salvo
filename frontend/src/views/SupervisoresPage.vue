@@ -12,7 +12,7 @@
         <q-btn
           color="positive"
           icon="add"
-          label="Nuevo Supervisor"
+          label="Nuevo supervisor"
           unelevated
           @click="nuevoSupervisor"
         />
@@ -46,7 +46,7 @@
     <!-- Tabla de Supervisores -->
     <q-table
       class="tabla-movil"
-      title="Listado de Supervisores"
+      title="Listado de supervisores"
       :rows="filasVisibles"
       :columns="columns"
       :filter="filtro"
@@ -74,7 +74,7 @@
         <q-td :props="props">
           <div v-if="props.row.dependencias?.length" class="column items-start q-gutter-y-xs">
             <q-badge
-              v-for="(dep, i) in props.row.dependencias"
+              v-for="dep in props.row.dependencias"
               :key="dep.id"
               :color="dep.activo ? 'blue-1' : 'grey-3'"
               :text-color="dep.activo ? 'primary' : 'grey-7'"
@@ -82,9 +82,6 @@
             >
               <q-icon name="apartment" class="q-mr-xs" />
               {{ dep.nombre }}
-              <span v-if="i === 0 && props.row.dependencias.length > 1" class="q-ml-xs text-weight-regular"
-                >(principal)</span
-              >
               <span v-if="!dep.activo" class="q-ml-xs text-weight-regular">(inactiva)</span>
             </q-badge>
           </div>
@@ -140,7 +137,7 @@
       <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-center justify-between no-wrap">
           <div class="text-h6 text-primary text-weight-bold">
-            {{ editando ? 'Editar Supervisor' : 'Nuevo Supervisor' }}
+            {{ editando ? 'Editar supervisor' : 'Nuevo supervisor' }}
           </div>
           <q-btn icon="close" flat round dense v-close-popup @click="cancelar" />
         </q-card-section>
@@ -151,7 +148,7 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="supervisor.documento"
-              label="Documento de Identidad *"
+              label="Documento de identidad *"
               outlined
               dense
               :rules="reglasDocumento()"
@@ -162,7 +159,7 @@
 
             <q-input
               v-model="supervisor.nombre"
-              label="Nombre Completo *"
+              label="Nombre completo *"
               outlined
               dense
               :rules="reglasNombre"
@@ -171,7 +168,7 @@
 
             <q-input
               v-model="supervisor.correo"
-              label="Correo Electrónico *"
+              label="Correo electrónico *"
               outlined
               dense
               type="email"
@@ -181,7 +178,7 @@
 
             <q-input
               v-model="supervisor.telefono"
-              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
+              :label="editando ? 'Teléfono de contacto' : 'Teléfono de contacto *'"
               outlined
               dense
               :rules="reglasTelefono(() => !editando)"
@@ -203,7 +200,7 @@
               outlined
               dense
               :rules="[(val) => (Array.isArray(val) && val.length > 0) || 'Elija al menos una dependencia']"
-              hint="Puede elegir varias; la primera es la principal"
+              hint="Puede elegir varias"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -215,7 +212,7 @@
               :options="opcionesApoyoSinSiMismo"
               option-label="label"
               option-value="value"
-              label="Asignación de apoyo de supervisión"
+              label="Apoyo de supervisión"
               outlined
               dense
               clearable
@@ -230,7 +227,7 @@
 
             <q-input
               v-model="supervisor.password"
-              :label="editando ? 'Nueva Contraseña (Opcional)' : 'Contraseña *'"
+              :label="editando ? 'Nueva contraseña (opcional)' : 'Contraseña *'"
               :type="mostrarPassword ? 'text' : 'password'"
               outlined
               dense
@@ -466,7 +463,7 @@ const columns = [
   },
   {
     name: 'apoyo_supervision',
-    label: 'Apoyo de Supervisión',
+    label: 'Apoyo de supervisión',
     field: 'apoyo_supervision',
     align: 'left',
     sortable: true,

@@ -4,7 +4,7 @@
     <div class="row items-center justify-between q-mb-lg">
       <div>
         <div class="text-h4 text-primary text-weight-bold">
-          {{ esContratista ? 'Seguimiento de Paz y Salvo y Firma' : 'Aprobaciones y Firmas' }}
+          {{ esContratista ? 'Seguimiento de su paz y salvo' : 'Firmas de las áreas' }}
         </div>
         <div class="text-subtitle2 text-grey-7">
           {{ esContratista ? 'Avance de las firmas de su paz y salvo' : 'Casillas de las dependencias a su cargo' }}
@@ -25,7 +25,7 @@
           v-if="solicitudActual?.tieneCertificado"
           color="teal"
           icon="inventory_2"
-          label="Certificado Mi Inventario"
+          label="Certificado de Mi Inventario"
           unelevated
           @click="verCertificadoInventario"
         />
@@ -33,7 +33,7 @@
           v-if="solicitudActual"
           color="red-7"
           icon="picture_as_pdf"
-          label="Ver / Descargar PDF"
+          label="Ver certificado"
           unelevated
           @click="imprimirCertificado"
         />
@@ -45,7 +45,7 @@
       <q-card flat bordered class="q-pa-md q-mb-lg">
         <q-card-section>
           <div class="text-h6 text-primary text-weight-bold q-mb-xs">
-            {{ esContratista ? 'Mis Solicitudes de Paz y Salvo' : 'Firmas pendientes de su área' }}
+            {{ esContratista ? 'Mis solicitudes de paz y salvo' : 'Firmas pendientes de su área' }}
           </div>
           <div class="text-caption text-grey-7 q-mb-md">
             {{
@@ -318,7 +318,7 @@
 
             <div class="row q-col-gutter-sm text-body2">
               <div class="col-12 col-sm-6">
-                <strong>Número de Solicitud:</strong>
+                <strong>Número de solicitud:</strong>
                 {{
                   solicitudActual.numeroSolicitud ||
                   solicitudActual.solicitud ||
@@ -327,7 +327,7 @@
                 }}
               </div>
               <div class="col-12 col-sm-6">
-                <strong>Número de Contrato:</strong>
+                <strong>Número de contrato:</strong>
                 {{ solicitudActual.numeroContrato || solicitudActual.contrato }}
               </div>
               <div class="col-12 col-sm-6">
@@ -374,9 +374,9 @@
               <div class="row items-center justify-between q-mb-xs">
                 <div class="text-subtitle1 text-weight-bold text-primary">
                   <q-icon name="inventory_2" class="q-mr-xs" />
-                  Inventario de Bienes Asignados al Contratista
+                  Inventario de bienes del contratista
                 </div>
-                <q-badge color="primary">{{ listaBienes.length }} Elementos</q-badge>
+                <q-badge color="primary">{{ listaBienes.length }} {{ listaBienes.length === 1 ? 'elemento' : 'elementos' }}</q-badge>
               </div>
               <div class="text-caption text-grey-7 q-mb-sm">
                 Verifique físicamente la devolución de cada elemento antes de otorgar el paz y
@@ -420,7 +420,7 @@
       <div class="col-12 col-md-4">
         <q-card flat bordered class="q-pa-md">
           <q-card-section>
-            <div class="text-h6 text-primary text-weight-bold">Estado de Firmas</div>
+            <div class="text-h6 text-primary text-weight-bold">Estado de las firmas</div>
             <div class="text-caption text-grey-7 q-mb-sm">Aprobación por responsables de área</div>
             <q-separator class="q-mb-md" />
 
@@ -434,7 +434,7 @@
                   />
                 </q-item-section>
                 <q-item-section>
-                  <q-item-label class="text-weight-bold">Supervisor de Contrato</q-item-label>
+                  <q-item-label class="text-weight-bold">Supervisor del contrato</q-item-label>
                   <q-item-label caption>
                     {{
                       supervisorAprobo
@@ -466,7 +466,7 @@
                   />
                 </q-item-section>
                 <q-item-section>
-                  <q-item-label class="text-weight-bold">Responsables de Área</q-item-label>
+                  <q-item-label class="text-weight-bold">Responsables de área</q-item-label>
                   <q-item-label caption>
                     {{
                       areasCompletas
@@ -506,7 +506,7 @@
                   />
                 </q-item-section>
                 <q-item-section>
-                  <q-item-label class="text-weight-bold">Firma del Contratista</q-item-label>
+                  <q-item-label class="text-weight-bold">Firma del contratista</q-item-label>
                   <q-item-label caption>
                     {{
                       solicitudActual.estado === 'Finalizado'
@@ -515,7 +515,7 @@
                           ? 'Firma bloqueada por novedades'
                           : solicitudActual.estado === 'Pendiente de Firma del Contratista'
                             ? 'Habilitada: Proceda a firmar'
-                            : 'Pendiente visto bueno de áreas'
+                            : 'Cuando firmen todas las áreas'
                     }}
                   </q-item-label>
                 </q-item-section>
@@ -563,9 +563,9 @@
                 :icon="solicitudActual.estado === 'Finalizado' ? 'verified' : 'lock'"
                 :label="
                   solicitudActual.estado === 'Rechazado'
-                    ? 'Firma Retenida por Novedades'
+                    ? 'Firma retenida: una dependencia la rechazó'
                     : solicitudActual.estado === 'Finalizado'
-                      ? 'Paz y Salvo Cerrado'
+                      ? 'Paz y salvo cerrado'
                       : 'Disponible cuando firmen todas las dependencias'
                 "
                 unelevated
@@ -577,7 +577,7 @@
                 outline
                 color="red-7"
                 icon="picture_as_pdf"
-                label="Ver / Descargar PDF Oficial"
+                label="Ver certificado"
                 class="full-width"
                 @click="imprimirCertificado"
               />
@@ -591,7 +591,7 @@
                 icon="draw"
                 :label="
                   casillaPendiente
-                    ? 'Aprobar y Firmar Paz y Salvo del Área'
+                    ? 'Aprobar y firmar por el área'
                     : 'Su área no tiene firmas pendientes en esta solicitud'
                 "
                 :disable="!casillaPendiente"
@@ -605,7 +605,7 @@
                 outline
                 color="negative"
                 icon="report_problem"
-                label="Rechazar / Novedad de Bienes"
+                label="Rechazar con observación"
                 class="full-width text-weight-bold"
                 :disable="!casillaPendiente"
                 @click="abrirModalRechazo(solicitudActual)"
@@ -616,7 +616,7 @@
                 outline
                 color="red-7"
                 icon="picture_as_pdf"
-                label="Ver Certificado PDF"
+                label="Ver certificado"
                 class="full-width"
                 @click="imprimirCertificado"
               />
@@ -629,8 +629,8 @@
                   <q-icon name="verified_user" color="primary" />
                 </template>
                 <div>
-                  <strong>Vista de Supervisión y Control:</strong> La firma de paz y salvo
-                  corresponde exclusivamente al Responsable de Área asignado.
+                  <strong>Solo consulta:</strong> en esta solicitud no hay casillas a su cargo;
+                  las firman los responsables de cada dependencia.
                 </div>
               </q-banner>
 
@@ -638,7 +638,7 @@
                 outline
                 color="red-7"
                 icon="picture_as_pdf"
-                label="Ver / Descargar Certificado PDF"
+                label="Ver certificado"
                 class="full-width text-weight-bold"
                 @click="imprimirCertificado"
               />
@@ -796,7 +796,7 @@
             unelevated
             color="negative"
             icon="send"
-            label="Confirmar y Emitir Dictamen de Rechazo"
+            label="Rechazar casilla"
             :loading="guardandoRechazo"
             @click="confirmarDictamenRechazo"
           />
@@ -977,7 +977,7 @@ const opcionesMotivos = [
 const columnasBandeja = [
   {
     name: 'solicitud',
-    label: 'Código Solicitud',
+    label: 'Código de solicitud',
     field: (row) => row.numeroSolicitud || row.solicitud || row.codigo || '—',
     align: 'left',
   },
@@ -1012,18 +1012,18 @@ const columnasBienes = [
   },
   {
     name: 'descripcion',
-    label: 'Descripción del Bien',
+    label: 'Descripción del bien',
     field: (row) => row.descripcion || row.nombre || '—',
     align: 'left',
   },
   { name: 'cantidad', label: 'Cantidad', field: (row) => row.cantidad || 1, align: 'center' },
   {
     name: 'estado_bien',
-    label: 'Estado Físico',
+    label: 'Estado físico',
     field: (row) => row.estado_bien || 'Bueno',
     align: 'center',
   },
-  { name: 'estado_entrega', label: 'Estado Devolución', field: 'estado_entrega', align: 'center' },
+  { name: 'estado_entrega', label: 'Estado de devolución', field: 'estado_entrega', align: 'center' },
 ]
 
 // Obtener el código enviado por query params: /app/firmas?codigo=SOL-2026-001

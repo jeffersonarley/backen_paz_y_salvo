@@ -272,7 +272,7 @@ const menuBase = [
   },
   {
     name: 'responsables',
-    label: 'Responsables de Área',
+    label: 'Responsables de área',
     to: { name: 'responsables' },
     icon: 'how_to_reg',
     exact: false,
@@ -347,15 +347,15 @@ const menuItems = computed(() => {
 function cerrarSesion() {
   $q.dialog({
     title: 'Cerrar sesión',
-    message: '¿Está seguro que desea cerrar la sesión?',
+    message: '¿Desea cerrar la sesión?',
     cancel: {
-      label: 'CANCELAR',
+      label: 'Cancelar',
       flat: true,
       textColor: 'primary',
       noCaps: false,
     },
     ok: {
-      label: 'OK',
+      label: 'Cerrar sesión',
       unelevated: true,
       color: 'green-1',
       textColor: 'primary',

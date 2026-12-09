@@ -240,6 +240,22 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
 
     doc.font('Helvetica').fontSize(6.5);
     const altoDep = doc.heightOfString(dependencia, { width: colDep - 6 });
+    // Fila sin casilla de firma (Almacén): la instrucción ocupa nombres y firma, como en el formato oficial
+    if (aplica && fila.sin_firma && fila.instruccion) {
+      doc.font('Helvetica-Bold').fontSize(7);
+      const altoInstr = doc.heightOfString(fila.instruccion, { width: colNombre + colFirma - 8 });
+      const hInstr = Math.max(22, altoDep + 6, altoInstr + 8);
+      if (y + hInstr > limite()) {
+        doc.addPage();
+        y = M;
+        encabezadoTabla();
+      }
+      celda(M, y, colDep, hInstr, dependencia, { tam: 6.5 });
+      celda(M + colDep, y, colMarca, hInstr, 'X', { tam: 8, alinear: 'center' });
+      celda(M + colDep + colMarca, y, colNombre + colFirma, hInstr, fila.instruccion, { negrita: true, tam: 7, alinear: 'center' });
+      y += hInstr;
+      continue;
+    }
     doc.font('Helvetica-Bold').fontSize(7.5);
     const altoNombre = doc.heightOfString(nombres || ' ', { width: colNombre - 6 }) + (nota ? 9 : 0);
     const h = Math.max(22, altoDep + 6, altoNombre + 6);

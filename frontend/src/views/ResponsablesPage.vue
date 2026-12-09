@@ -3,7 +3,7 @@
     <!-- Encabezado -->
     <div class="row wrap items-center justify-between q-col-gutter-md q-mb-lg">
       <div class="col-12 col-md">
-        <div class="text-h4 text-primary text-weight-bold">Responsables de Área</div>
+        <div class="text-h4 text-primary text-weight-bold">Responsables de área</div>
         <div class="text-subtitle2 text-grey-7">
           Personas que revisan y firman el paz y salvo en nombre de cada dependencia
         </div>
@@ -16,7 +16,7 @@
         <q-btn
           color="positive"
           icon="add"
-          label="Nuevo Responsable"
+          label="Nuevo responsable"
           unelevated
           @click="nuevoResponsable"
         />
@@ -49,7 +49,7 @@
 
     <q-table
       class="tabla-movil"
-      title="Listado de Responsables de Área"
+      title="Listado de responsables de área"
       :rows="filasVisibles"
       :columns="columnas"
       :filter="filtro"
@@ -150,7 +150,7 @@
       <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-center justify-between no-wrap">
           <div class="text-h6 text-primary text-weight-bold">
-            {{ editando ? 'Editar Responsable de Área' : 'Nuevo Responsable de Área' }}
+            {{ editando ? 'Editar responsable de área' : 'Nuevo responsable de área' }}
           </div>
           <q-btn icon="close" flat round dense @click="cancelar" :disable="guardando" />
         </q-card-section>
@@ -161,7 +161,7 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="form.documento"
-              label="Documento de Identidad *"
+              label="Documento de identidad *"
               outlined
               dense
               mask="##########"
@@ -172,7 +172,7 @@
 
             <q-input
               v-model="form.nombre"
-              label="Nombre Completo *"
+              label="Nombre completo *"
               outlined
               dense
               maxlength="100"
@@ -181,7 +181,7 @@
 
             <q-input
               v-model="form.correo"
-              label="Correo Electrónico *"
+              label="Correo electrónico *"
               outlined
               dense
               type="email"
@@ -193,7 +193,7 @@
 
             <q-input
               v-model="form.telefono"
-              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
+              :label="editando ? 'Teléfono de contacto' : 'Teléfono de contacto *'"
               outlined
               dense
               type="tel"
@@ -215,7 +215,7 @@
               outlined
               dense
               :rules="[(val) => (Array.isArray(val) && val.length > 0) || 'Elija al menos una dependencia']"
-              hint="Puede elegir varias; la primera es la principal"
+              hint="Puede elegir varias"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -225,7 +225,7 @@
             <q-input
               v-if="!soloDatosBasicos"
               v-model="form.password"
-              :label="editando ? 'Nueva Contraseña (Opcional)' : 'Contraseña *'"
+              :label="editando ? 'Nueva contraseña (opcional)' : 'Contraseña *'"
               :type="mostrarPassword ? 'text' : 'password'"
               outlined
               dense

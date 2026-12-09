@@ -5,6 +5,8 @@ const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
+const { FILAS_GCCON } = require('../constants/plantillas');
+const { buscarDependenciaParaFila } = require('../services/plantillaService');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -150,7 +152,19 @@ exports.obtenerDependencias = asyncHandler(async (req, res) => {
         .populate('responsable_id', 'nombre_completo correo_institucional rol')
         .populate('responsables_ids', 'nombre_completo correo_institucional rol')
         .sort({ nombre_dependencia: 1 });
-    res.status(200).json(dependencias);
+    // Marca las dependencias que no firman (Almacén: se anexa el reporte de Mi Inventario)
+    const idsSinFirma = new Set(
+        FILAS_GCCON.filter((fila) => fila.sinFirma)
+            .map((fila) => buscarDependenciaParaFila(fila, dependencias))
+            .filter(Boolean)
+            .map((dep) => String(dep._id))
+    );
+    res.status(200).json(
+        dependencias.map((dep) => ({
+            ...(typeof dep.toObject === 'function' ? dep.toObject() : dep),
+            sin_firma: idsSinFirma.has(String(dep._id)),
+        }))
+    );
 });
 
 // Al desactivar: las casillas ya abiertas siguen firmándose; ya no aparece en solicitudes nuevas

@@ -2,7 +2,7 @@
   <q-page class="q-pa-lg">
     <div class="row wrap items-end justify-between q-col-gutter-md q-mb-md">
       <div class="col-12 col-md">
-        <div class="text-h4 text-primary text-weight-bold">Plantillas de Paz y Salvo</div>
+        <div class="text-h4 text-primary text-weight-bold">Plantillas de paz y salvo</div>
         <div class="text-subtitle2 text-grey-7">
           Defina qué dependencias firman cada contrato GCCON-F-088 y quiénes son los responsables
         </div>

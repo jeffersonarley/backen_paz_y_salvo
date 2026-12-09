@@ -133,3 +133,18 @@ describe('generarPdf: filas del formato, firmas, QR y sello', () => {
     expect(extraerTexto(pdf).split('VERIFICACIÓN DE AUTENTICIDAD').length - 1).toBe(1);
   });
 });
+
+describe('generarPdf: fila de Almacén sin firma', () => {
+  test('muestra la instrucción de Miinventario en lugar de firmante y firma', async () => {
+    const instruccion = 'Generar reporte de https://miinventario.sena.edu.co/Inicio.aspx y anexar al formato, garantizando que no tiene elementos a su cargo.';
+    const pdf = await generarPdf({
+      contrato: { numero_contrato: 'CT-PDF-300', nombre_contratista: 'Contratista PRUEBA', estado: 'Finalizado' },
+      bienes: [],
+      firmas: [],
+      filas: [{ id_fila: 4, dependencia: 'ALMACÉN E INVENTARIOS', dependencia_id: 'd4', nombres: ['Responsable Almacén PRUEBA'], aplica: true, sin_firma: true, instruccion }],
+    });
+    const texto = extraerTexto(pdf);
+    expect(texto).toContain('miinventario.sena.edu.co/Inicio.aspx');
+    expect(texto).not.toContain('Responsable Almacén PRUEBA');
+  });
+});

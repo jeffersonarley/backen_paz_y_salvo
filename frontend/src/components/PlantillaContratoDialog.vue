@@ -67,8 +67,13 @@
 
           <template #body-cell-encargado="props">
             <q-td :props="props">
+              <!-- Almacén no firma: el contratista anexa el reporte de Miinventario -->
+              <div v-if="props.row.sin_firma" class="text-caption text-grey-7 row items-center no-wrap">
+                <q-icon name="inventory_2" size="14px" class="q-mr-xs" />
+                Sin firma: se anexa el reporte de Miinventario
+              </div>
               <div
-                v-if="props.row.encargados && props.row.encargados.length"
+                v-else-if="props.row.encargados && props.row.encargados.length"
                 class="column q-gutter-y-xs"
               >
                 <div
@@ -121,7 +126,9 @@
 
           <template #body-cell-responsables="props">
             <q-td :props="props">
+              <span v-if="props.row.sin_firma" class="text-caption text-grey-6">Sin firmantes</span>
               <q-select
+                v-else
                 v-model="props.row.responsables"
                 :options="opcionesUsuarios"
                 option-label="etiqueta"
@@ -184,7 +191,7 @@
           unelevated
           color="positive"
           icon="save"
-          label="Guardar Plantilla y Firmantes"
+          label="Guardar plantilla y firmantes"
           @click="guardarPlantilla"
           :loading="guardando"
           :disable="cargando"
@@ -219,7 +226,7 @@ const opcionesUsuarios = ref([])
 let usuariosCargados = false
 
 const columnasFilas = [
-  { name: 'aplica', label: 'Firma Requerida', field: 'aplica', align: 'center' },
+  { name: 'aplica', label: 'Firma requerida', field: 'aplica', align: 'center' },
   { name: 'dependenciaSimple', label: 'Dependencia GCCON-F-088', field: 'dependenciaSimple', align: 'left' },
   { name: 'encargado', label: 'Responsable al frente (Firma autorizada)', field: 'encargado', align: 'left' },
   { name: 'responsables', label: 'Editar persona encargada', field: 'responsables', align: 'left' },

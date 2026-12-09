@@ -32,7 +32,7 @@
           dense
           color="primary"
           icon="edit_note"
-          label="Editar Formato"
+          label="Editar formato"
           class="q-px-md text-weight-bold"
           v-if="puedeEditarFormato"
           @click="abrirModalEditarDatos"
@@ -47,7 +47,7 @@
           dense
           color="primary"
           icon="fact_check"
-          label="Ajustar Plantilla"
+          label="Ajustar plantilla"
           class="q-px-md text-weight-bold"
           v-if="puedeAjustarPlantilla"
           @click="dialogoPlantilla = true"
@@ -316,13 +316,20 @@
             <div class="td-marca" :class="{ 'td-marca-na': fila.aplica === false }">
               {{ fila.aplica === false ? 'N/A' : fila.marca || 'X' }}
             </div>
-            <div class="td-nombres" :class="{ 'td-nombres-na': fila.aplica === false }">
+            <!-- Almacén: sin firma; el contratista anexa el reporte de Miinventario (formato oficial) -->
+            <div v-if="esFilaInstruccion(fila)" class="td-instruccion">{{ fila.instruccion }}</div>
+            <div
+              v-if="!esFilaInstruccion(fila)"
+              class="td-nombres"
+              :class="{ 'td-nombres-na': fila.aplica === false }"
+            >
               <span v-if="fila.aplica === false" class="texto-na-detalle">
                 No Aplica — Trámite no requerido para este contrato
               </span>
               <span v-else>{{ fila.nombres }}</span>
             </div>
             <div
+              v-if="!esFilaInstruccion(fila)"
               class="td-firma"
               :class="{
                 'cursor-pointer': fila.aplica !== false,
@@ -544,7 +551,7 @@
         >
           <div class="text-h6 text-weight-bold">
             <q-icon name="edit_document" class="q-mr-sm" />
-            Editar Información del Certificado GCCON-F-088
+            Editar datos del formato GCCON-F-088
           </div>
           <q-btn icon="close" flat round dense v-close-popup />
         </q-card-section>
@@ -588,7 +595,7 @@
               <q-input
                 v-model="formularioEdicion.contratista"
                 readonly
-                label="Nombres y Apellidos del Contratista *"
+                label="Nombres y apellidos del contratista *"
                 outlined
                 dense
               >
@@ -650,7 +657,7 @@
               <q-input
                 v-model="formularioEdicion.fecha"
                 readonly
-                label="Fecha de Expedición *"
+                label="Fecha de expedición *"
                 outlined
                 dense
               >
@@ -666,7 +673,7 @@
             <q-input
               v-model="formularioEdicion.direccion"
               readonly
-              label="Dirección u Oficina donde se ejecutó el contrato *"
+              label="Dirección u oficina donde se ejecutó el contrato *"
               outlined
               dense
               hint="La dependencia de su solicitud"
@@ -714,7 +721,7 @@
             <q-select
               v-model="formularioEdicion.responsable"
               :options="opcionesFirmantesSupervisor"
-              label="Supervisor Asignado al Contrato *"
+              label="Supervisor del contrato *"
               outlined
               dense
               use-input
@@ -783,7 +790,7 @@
           <q-btn
             unelevated
             icon="save"
-            label="Guardar y Actualizar Formato"
+            label="Guardar cambios"
             color="positive"
             @click="guardarDatosFormato"
           />
@@ -911,9 +918,15 @@ function normalizarFilasPlantilla(filas) {
       marca: fila.aplica !== false ? fila.marca || 'X' : 'N/A',
       nombres,
       responsables,
+      sin_firma: fila.sin_firma === true,
+      instruccion: fila.instruccion || '',
     }
   })
 }
+
+// Texto de la fila de Almacén (igual que en el servidor: backend/src/constants/plantillas.js)
+const INSTRUCCION_MIINVENTARIO =
+  'Generar reporte de https://miinventario.sena.edu.co/Inicio.aspx y anexar al formato, garantizando que no tiene elementos a su cargo.'
 
 // Respaldo mínimo: las 14 filas oficiales (sin responsables) cuando la API no responde
 const filasRespaldo = [
@@ -929,7 +942,13 @@ const filasRespaldo = [
       'ENTREGA CARNÉ (Al Supervisor del Contrato en las Regionales y Centros de Formación)<br>SECRETARÍA GENERAL',
     dependenciaSimple: 'Entrega Carné (Al Supervisor del Contrato) / Secretaría General',
   },
-  { id: 4, dependencia: 'ALMACÉN E INVENTARIOS', dependenciaSimple: 'Almacén e Inventarios' },
+  {
+    id: 4,
+    dependencia: 'ALMACÉN E INVENTARIOS',
+    dependenciaSimple: 'Almacén e Inventarios',
+    sin_firma: true,
+    instruccion: INSTRUCCION_MIINVENTARIO,
+  },
   {
     id: 5,
     dependencia: 'SERVICIOS GENERALES, ADQUISICIONES<br>(Administración de edificio; Contratación)',
@@ -1053,13 +1072,13 @@ function abrirModalFirma() {
   filaParaFirmar.value = null
   if (datosSolicitud.value.estado === 'Rechazado') {
     $q.dialog({
-      title: 'Firma No Habilitada',
-      message: `No es posible firmar este certificado de paz y salvo porque la solicitud se encuentra en estado RECHAZADO por las dependencias.
+      title: 'Solicitud rechazada',
+      message: `Una dependencia rechazó la solicitud, por eso todavía no se puede firmar.
 
-Motivo de rechazo / novedades:
+Motivo:
 "${datosSolicitud.value.observacionRechazo || 'Presenta novedades o bienes pendientes por subsanar ante las dependencias.'}"
 
-Para poder firmar, debe devolver o subsanar los requerimientos y solicitar la reactivación a los responsables de área.`,
+Corrija lo indicado y vuelva a enviar la solicitud a su supervisor desde Solicitudes.`,
       color: 'negative',
       icon: 'block',
       ok: {
@@ -1097,6 +1116,11 @@ function normalizarTexto(txt) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim()
+}
+
+// Fila sin casilla de firma (Almacén): muestra la instrucción en lugar de firmante y firma
+function esFilaInstruccion(fila) {
+  return fila?.sin_firma === true && fila.aplica !== false
 }
 
 // Fila 14 (Supervisor de Contrato): se cumple con la aprobación del supervisor, no se firma aparte
@@ -1612,8 +1636,8 @@ function abrirModalFirmaFila(fila) {
   }
   if (datosSolicitud.value.estado === 'Rechazado') {
     $q.dialog({
-      title: 'Firma No Habilitada',
-      message: 'No es posible firmar dependencias en una solicitud que se encuentra rechazada.',
+      title: 'Solicitud rechazada',
+      message: 'Una dependencia rechazó esta solicitud. No se pueden firmar casillas hasta que el contratista la corrija y la vuelva a enviar.',
       color: 'negative',
       icon: 'block',
     })
@@ -2699,6 +2723,19 @@ function imprimir() {
   display: flex;
   align-items: center;
   font-size: 7.2px;
+  line-height: 1.2;
+}
+
+/* Ocupa las columnas de nombres y firma (fila de Almacén) */
+.td-instruccion {
+  grid-column: 3 / 5;
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 7.2px;
+  font-weight: bold;
   line-height: 1.2;
 }
 

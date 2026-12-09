@@ -16,7 +16,7 @@
         <q-btn
           color="positive"
           icon="add"
-          label="Nuevo Contratista"
+          label="Nuevo contratista"
           unelevated
           @click="nuevoContratista"
         />
@@ -50,7 +50,7 @@
     <!-- Tabla de Contratistas -->
     <q-table
       class="tabla-movil"
-      title="Listado de Contratistas"
+      title="Listado de contratistas"
       :rows="filasVisibles"
       :columns="columnasVisibles"
       :filter="filtro"
@@ -160,7 +160,7 @@
       <q-card style="width: 560px; max-width: 95vw">
         <q-card-section class="row items-center justify-between no-wrap">
           <div class="text-h6 text-primary text-weight-bold">
-            {{ editando ? 'Editar Contratista' : 'Nuevo Contratista' }}
+            {{ editando ? 'Editar contratista' : 'Nuevo contratista' }}
           </div>
           <q-btn icon="close" flat round dense v-close-popup @click="cancelar" />
         </q-card-section>
@@ -171,7 +171,7 @@
           <q-card-section class="q-gutter-y-sm">
             <q-input
               v-model="contratista.documento"
-              label="Documento de Identidad *"
+              label="Documento de identidad *"
               outlined
               dense
               :rules="reglasDocumento()"
@@ -182,7 +182,7 @@
 
             <q-input
               v-model="contratista.nombre"
-              label="Nombre Completo *"
+              label="Nombre completo *"
               outlined
               dense
               :rules="reglasNombre"
@@ -225,7 +225,7 @@
                 <q-select
                   v-model="contratista.supervisor_id"
                   :options="opcionesSupervisores"
-                  label="Supervisor Asignado *"
+                  label="Supervisor asignado *"
                   outlined
                   dense
                   emit-value
@@ -262,7 +262,7 @@
 
             <q-input
               v-model="contratista.correo"
-              label="Correo Electrónico *"
+              label="Correo electrónico *"
               outlined
               dense
               type="email"
@@ -272,7 +272,7 @@
 
             <q-input
               v-model="contratista.telefono"
-              :label="editando ? 'Teléfono de Contacto' : 'Teléfono de Contacto *'"
+              :label="editando ? 'Teléfono de contacto' : 'Teléfono de contacto *'"
               outlined
               dense
               :rules="reglasTelefono(() => !editando)"
@@ -283,7 +283,7 @@
 
             <q-input
               v-model="contratista.password"
-              :label="editando ? 'Nueva Contraseña (Opcional)' : 'Contraseña de Acceso *'"
+              :label="editando ? 'Nueva contraseña (opcional)' : 'Contraseña de acceso *'"
               :type="mostrarPassword ? 'text' : 'password'"
               outlined
               dense
@@ -536,7 +536,7 @@ const columns = [
   },
   {
     name: 'numeroContrato',
-    label: 'Última Solicitud',
+    label: 'Última solicitud',
     field: (row) => ultimaSolicitud(row)?.numero_contrato || '',
     align: 'left',
     sortable: true,
