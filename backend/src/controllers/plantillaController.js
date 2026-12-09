@@ -12,7 +12,7 @@ const {
 } = require('../services/plantillaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
-const { ESTADOS_PLANTILLA_EDITABLE, ESTADOS_DEVOLVIBLES } = require('../utils/flujo');
+const { ESTADOS_PLANTILLA_EDITABLE, ESTADOS_DEVOLVIBLES, exigirQueNoSeaBorrador } = require('../utils/flujo');
 const { actuaComoSupervisor, esApoyoDelSupervisor } = require('../utils/apoyoSupervision');
 
 const usuarioIdActual = (req) => req.usuario?.id;
@@ -81,6 +81,7 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     if (rol === 'Contratista' && String(contrato.usuario) !== String(usuarioId)) {
         throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
+    exigirQueNoSeaBorrador(contrato, rol);
     // El Supervisor ve la plantilla de sus contratos; la de otros solo si tiene casillero en ellos
     // (cuando además responde por una dependencia del formato).
     // El coordinador asignado y su apoyo de supervisión la ven siempre
@@ -129,16 +130,16 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     if (rol !== 'Administrador' && !puedeSupervisar) {
         throw new AppError('Acceso denegado. Solo el Supervisor o el Administrador puede configurar la plantilla.', 403);
     }
-    // Solo en Borrador: enviada a revisión la plantilla queda fija (si hay que ajustarla, se
-    // devuelve la solicitud). Al aprobar, las casillas se abren con la plantilla vigente.
+    // Solo durante la revisión del supervisor: al aprobar, las casillas se abren con la plantilla
+    // vigente y queda fija. En Borrador o Rechazado la solicitud está en manos del contratista.
     if (!ESTADOS_PLANTILLA_EDITABLE.includes(contrato.estado)) {
-        const motivo = ESTADOS_DEVOLVIBLES.includes(contrato.estado)
-            ? 'Si necesita ajustarla, devuelva la solicitud al contratista: vuelve a Borrador.'
-            : contrato.estado === 'Rechazado'
-                ? 'El contratista debe corregirla y reenviarla; si hay que ajustar la plantilla, devuélvala desde la revisión.'
+        const motivo = ['Borrador', 'Rechazado'].includes(contrato.estado)
+            ? 'La solicitud está en manos del contratista: podrá ajustarla cuando él la corrija y la envíe a revisión.'
+            : ESTADOS_DEVOLVIBLES.includes(contrato.estado)
+                ? 'Si necesita ajustarla, devuelva la solicitud al contratista; cuando la reenvíe, ajústela antes de aprobar.'
                 : 'El trámite ya avanzó y las firmas se calcularon con esta plantilla.';
         throw new AppError(
-            `La plantilla solo se puede cambiar con la solicitud en Borrador (estado actual: "${contrato.estado}"). ${motivo}`,
+            `La plantilla solo se puede cambiar mientras la solicitud está en revisión del supervisor (estado actual: "${contrato.estado}"). ${motivo}`,
             409
         );
     }

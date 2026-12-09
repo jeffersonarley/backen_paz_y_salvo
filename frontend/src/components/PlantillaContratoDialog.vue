@@ -231,14 +231,11 @@ const columnasFilas = [
   { name: 'encargado', label: 'Responsable al frente (Firma autorizada)', field: 'encargado', align: 'left' },
   { name: 'responsables', label: 'Editar persona encargada', field: 'responsables', align: 'left' },
 ]
-// La plantilla solo se cambia en Borrador: el aviso explica qué hacer según el estado
+// La plantilla se cambia durante la revisión del supervisor: el aviso explica qué hacer según el estado
 const textoSoloLectura = computed(() => {
   const estado = props.contrato?.estado
-  if (estado === 'EnProceso') {
-    return 'La solicitud está en revisión: la plantilla y los firmantes solo se cambian en Borrador. Si hay que ajustarlos, devuelva la solicitud al contratista.'
-  }
   if (estado === 'Rechazado') {
-    return 'Un área rechazó la solicitud: el contratista debe corregirla y reenviarla. La plantilla solo se cambia en Borrador.'
+    return 'Un área rechazó la solicitud: el contratista debe corregirla y reenviarla. La plantilla se ajusta cuando vuelva a su revisión, antes de aprobarla.'
   }
   return 'La solicitud ya fue aprobada por el supervisor: la plantilla y los firmantes solo se pueden consultar.'
 })

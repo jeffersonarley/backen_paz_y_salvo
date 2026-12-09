@@ -505,7 +505,7 @@ const perfil = computed(() => {
     ...base,
     funciones: [
       ...base.funciones,
-      `Como apoyo de supervisión de ${apoyaA.value.join(' y ')}, revisa las solicitudes de sus contratistas: las aprueba firmando la fila 14 o las devuelve con una observación (la plantilla solo se ajusta en Borrador).`,
+      `Como apoyo de supervisión de ${apoyaA.value.join(' y ')}, revisa las solicitudes de sus contratistas: las aprueba firmando la fila 14 o las devuelve con una observación (la plantilla se ajusta durante la revisión, antes de aprobar).`,
     ],
   }
 })
@@ -769,9 +769,10 @@ const bandeja = computed(() => {
           to: { name: 'firmas', query: { codigo: c._id } },
         }
       })
-    // Devueltas por usted (o su apoyo) y rechazadas por un área: esperan la corrección del contratista
+    // Rechazadas por un área: esperan la corrección del contratista (las devueltas por el
+    // supervisor vuelven a Borrador y solo las ve el contratista hasta que las reenvía)
     const detenidos = contratos.value
-      .filter((c) => c.estado === 'Rechazado' || esDevuelto(c))
+      .filter((c) => c.estado === 'Rechazado')
       .map((c) => {
         const area = (c.trazabilidad || []).find((t) => t.estado === 'Rechazado')?.area
         return {
@@ -779,9 +780,7 @@ const bandeja = computed(() => {
           icono: 'report',
           color: 'negative',
           titulo: c.nombre_contratista || 'Contratista',
-          detalle: `Contrato ${c.numero_contrato} · ${
-            esDevuelto(c) ? 'devuelta para corrección' : `rechazada${area ? ` por ${area}` : ' por un área'}`
-          } · esperando al contratista`,
+          detalle: `Contrato ${c.numero_contrato} · rechazada${area ? ` por ${area}` : ' por un área'} · esperando al contratista`,
           accion: 'Ver',
           to: { name: 'certificado-pdf', query: { codigo: c._id } },
         }
@@ -798,27 +797,27 @@ const bandeja = computed(() => {
     }))
     return {
       titulo: 'Requieren su atención',
-      subtitulo: 'Solicitudes por aprobar, casillas por firmar, devueltas o rechazadas y trámites en firmas de áreas.',
+      subtitulo: 'Solicitudes por aprobar, casillas por firmar, rechazadas y trámites en firmas de áreas.',
       vacio: 'No hay solicitudes pendientes de revisión.',
       verTodo: { label: 'Ver solicitudes', to: { name: 'solicitudes' } },
       items: [...revisar, ...porFirmar, ...detenidos, ...enFirmas].slice(0, 8),
     }
   }
 
-  // Administrador: trámites detenidos (rechazados o devueltos) y los que esperan firmas
+  // Administrador: trámites detenidos (rechazados por un área) y los que esperan firmas
   const atencion = contratos.value
-    .filter((c) => c.estado === 'Rechazado' || esDevuelto(c) || c.estado === 'Pendiente de Firmas')
+    .filter((c) => c.estado === 'Rechazado' || c.estado === 'Pendiente de Firmas')
     .slice(0, 8)
     .map((c) => {
       const f = firmasAreas(c)
-      const detenido = c.estado === 'Rechazado' || esDevuelto(c)
+      const detenido = c.estado === 'Rechazado'
       return {
         id: c._id,
         icono: detenido ? 'report' : 'groups',
         color: detenido ? 'negative' : 'warning',
         titulo: c.nombre_contratista || 'Contratista',
         detalle: `Contrato ${c.numero_contrato} · ${
-          c.estado === 'Rechazado' ? 'rechazado por un área' : esDevuelto(c) ? 'devuelto al contratista' : `${f.firmadas} de ${f.total} áreas firmaron`
+          detenido ? 'rechazado por un área' : `${f.firmadas} de ${f.total} áreas firmaron`
         } · Supervisor: ${c.supervisor?.nombre_completo || 'sin asignar'}`,
         accion: 'Ver',
         to: { name: 'certificado-pdf', query: { codigo: c._id } },
@@ -826,7 +825,7 @@ const bandeja = computed(() => {
     })
   return {
     titulo: 'Trámites que requieren seguimiento',
-    subtitulo: 'Solicitudes rechazadas, devueltas o en firmas de áreas.',
+    subtitulo: 'Solicitudes rechazadas o en firmas de áreas.',
     vacio: 'No hay trámites detenidos.',
     verTodo: { label: 'Ver solicitudes', to: { name: 'solicitudes' } },
     items: atencion,

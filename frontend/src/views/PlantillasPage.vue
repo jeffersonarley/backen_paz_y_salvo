@@ -37,8 +37,8 @@
       <div class="text-caption">
         La plantilla define qué dependencias firman el paz y salvo y quiénes son los responsables
         autorizados. Las solicitudes nuevas toman la plantilla seleccionada arriba; la de cada
-        contrato solo se ajusta mientras está en Borrador. Si una solicitud en revisión necesita
-        otra plantilla, devuélvala al contratista y ajústela antes de que la reenvíe.
+        contrato se ajusta mientras está en su revisión, antes de aprobarla. Al aprobar, las
+        casillas de firma se abren con esa plantilla y queda fija.
       </div>
     </q-banner>
 
@@ -136,16 +136,14 @@ const soloLectura = ref(false)
 const plantillaPredeterminada = ref('COMPLETA')
 const guardandoPredeterminada = ref(false)
 
-// Igual que el servidor (utils/flujo.js): la plantilla solo se ajusta en Borrador. Enviada a
-// revisión queda fija; para cambiarla, el supervisor devuelve la solicitud.
-const ESTADOS_EDITABLES = ['Borrador']
+// Igual que el servidor (utils/flujo.js): la plantilla se ajusta durante la revisión del
+// supervisor, antes de aprobar. Al aprobar, las casillas se abren con ella y queda fija.
+const ESTADOS_EDITABLES = ['EnProceso']
 const motivoSoloLectura = (contrato) =>
-  contrato.estado === 'EnProceso'
-    ? 'En revisión: la plantilla solo se cambia en Borrador. Para ajustarla, devuelva la solicitud'
-    : contrato.estado === 'Rechazado'
-      ? 'Rechazada por un área: el contratista debe corregirla y reenviarla'
-      : 'La solicitud ya fue aprobada: la plantilla solo se puede consultar'
-const esEditable = (contrato) => ESTADOS_EDITABLES.includes(contrato.estado || 'Borrador')
+  contrato.estado === 'Rechazado'
+    ? 'Rechazada por un área: el contratista debe corregirla y reenviarla'
+    : 'La solicitud ya fue aprobada: la plantilla solo se puede consultar'
+const esEditable = (contrato) => ESTADOS_EDITABLES.includes(contrato.estado)
 
 const columns = [
   { name: 'numero_contrato', label: 'Contrato', field: (row) => row.numero_contrato || row.numeroContrato, align: 'left', sortable: true },

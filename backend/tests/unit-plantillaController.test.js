@@ -180,8 +180,8 @@ describe('plantillaController.actualizarPlantilla', () => {
   });
 
   test.each([
-    ['EnProceso', /devuelva la solicitud/i],
-    ['Rechazado', /corregirla y reenviarla/i],
+    ['Borrador', /en manos del contratista/i],
+    ['Rechazado', /en manos del contratista/i],
     ['Pendiente de Firmas', /devuelva la solicitud/i],
     ['Finalizado', /trámite ya avanzó/i],
   ])('no permite cambiar la plantilla en %s (409)', async (estado, motivo) => {
@@ -194,13 +194,13 @@ describe('plantillaController.actualizarPlantilla', () => {
     );
 
     expect(error.statusCode).toBe(409);
-    expect(error.message).toMatch(/solo se puede cambiar con la solicitud en Borrador/);
+    expect(error.message).toMatch(/solo se puede cambiar mientras la solicitud está en revisión del supervisor/);
     expect(error.message).toMatch(motivo);
     expect(contrato.save).not.toHaveBeenCalled();
   });
 
   test('rechaza una plantilla inexistente', async () => {
-    Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO });
+    Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO });
 
     const error = await ejecutarEsperandoError(
       controlador.actualizarPlantilla,
@@ -212,7 +212,7 @@ describe('plantillaController.actualizarPlantilla', () => {
   });
 
   test('normaliza y guarda la plantilla con sus firmantes', async () => {
-    const contrato = { _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO, plantilla_tipo: 'COMPLETA', save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: 'COMPLETA', save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     Usuario.find.mockResolvedValue([usuarioSimulado({ _id: ID_RESPONSABLE, nombre_completo: 'Franklin' })]);
 
@@ -250,7 +250,7 @@ describe('plantillaController.actualizarPlantilla', () => {
   });
 
   test('descarta los identificadores de firmante que no son válidos', async () => {
-    const contrato = { _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     Usuario.find.mockResolvedValue([]);
 

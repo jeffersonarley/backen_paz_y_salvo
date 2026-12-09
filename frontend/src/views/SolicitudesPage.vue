@@ -225,178 +225,186 @@
 
       <!-- Columna de Acciones -->
       <template #body-cell-acciones="props">
-        <q-td :props="props" class="q-gutter-xs text-center">
-          <!-- Firmar solo mientras la solicitud está en firmas de las dependencias -->
-          <q-btn
-            v-if="puedeFirmar && props.row.estado === 'Pendiente de Firmas'"
-            unelevated
-            dense
-            no-caps
-            color="positive"
-            icon="draw"
-            label="Firmar"
-            class="q-px-sm"
-            @click="irAFirmar(props.row)"
-          >
-            <q-tooltip>Firmar la casilla de su dependencia</q-tooltip>
-          </q-btn>
+        <q-td :props="props">
+          <div class="acciones-fila">
+            <!-- Firmar solo mientras la solicitud está en firmas de las dependencias -->
+            <q-btn
+              v-if="puedeFirmar && props.row.estado === 'Pendiente de Firmas'"
+              unelevated
+              dense
+              no-caps
+              color="positive"
+              icon="draw"
+              label="Firmar"
+              class="q-px-sm btn-accion-principal"
+              @click="irAFirmar(props.row)"
+            >
+              <q-tooltip>Firmar la casilla de su dependencia</q-tooltip>
+            </q-btn>
 
-          <!-- Último paso del trámite: el contratista firma y cierra su paz y salvo -->
-          <q-btn
-            v-if="esContratista && props.row.estado === 'Pendiente de Firma del Contratista'"
-            unelevated
-            dense
-            no-caps
-            color="positive"
-            icon="draw"
-            label="Firmar"
-            class="q-px-sm"
-            @click="firmarComoContratista(props.row)"
-          >
-            <q-tooltip>Todas las dependencias firmaron: firme para cerrar su paz y salvo</q-tooltip>
-          </q-btn>
+            <!-- Último paso del trámite: el contratista firma y cierra su paz y salvo -->
+            <q-btn
+              v-if="esContratista && props.row.estado === 'Pendiente de Firma del Contratista'"
+              unelevated
+              dense
+              no-caps
+              color="positive"
+              icon="draw"
+              label="Firmar"
+              class="q-px-sm btn-accion-principal"
+              @click="firmarComoContratista(props.row)"
+            >
+              <q-tooltip>Todas las dependencias firmaron: firme para cerrar su paz y salvo</q-tooltip>
+            </q-btn>
 
-          <q-btn
-            flat
-            round
-            dense
-            color="red-7"
-            icon="picture_as_pdf"
-            @click="verCertificado(props.row)"
-          >
-            <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
-          </q-btn>
-
-          <q-btn
-            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
-            flat
-            round
-            dense
-            color="primary"
-            icon="edit"
-            @click="editarSolicitud(props.row)"
-          >
-            <q-tooltip>Editar los datos y el inventario</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado) && !props.row.tieneCertificado"
-            unelevated
-            dense
-            no-caps
-            color="orange-8"
-            icon="inventory_2"
-            label="Adjuntar certificado"
-            class="q-px-sm"
-            @click="abrirCertificado(props.row)"
-          >
-            <q-tooltip>Falta el certificado de Mi Inventario: adjúntelo para poder enviar</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-else-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
-            flat
-            round
-            dense
-            color="teal"
-            icon="inventory_2"
-            @click="abrirCertificado(props.row)"
-          >
-            <q-tooltip>Certificado de Mi Inventario adjunto (clic para reemplazarlo)</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-else-if="props.row.tieneCertificado"
-            flat
-            round
-            dense
-            color="teal"
-            icon="inventory_2"
-            @click="verCertificadoInventario(props.row)"
-          >
-            <q-tooltip>Ver certificado de Mi Inventario</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado) && props.row.tieneCertificado"
-            unelevated
-            dense
-            no-caps
-            color="positive"
-            icon="send"
-            label="Enviar"
-            class="q-px-sm"
-            :loading="enviandoId === props.row._id"
-            @click="enviarSolicitud(props.row)"
-          >
-            <q-tooltip>Enviar a revisión de su supervisor</q-tooltip>
-          </q-btn>
-
-          <!-- Evaluación del Supervisor (manual 5.1) -->
-          <q-btn
-            v-if="esMiContrato(props.row) && ESTADOS_EVALUABLES.includes(props.row.estado)"
-            unelevated
-            dense
-            no-caps
-            color="positive"
-            icon="task_alt"
-            label="Aprobar"
-            class="q-px-sm"
-            :loading="evaluandoId === props.row._id"
-            @click="aprobarSolicitud(props.row)"
-          >
-            <q-tooltip>Aprobar y firmar como supervisor: pasa a las firmas de las dependencias</q-tooltip>
-          </q-btn>
-          <q-btn
-            v-if="esMiContrato(props.row) && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
-            flat
-            round
-            dense
-            color="negative"
-            icon="undo"
-            :loading="evaluandoId === props.row._id"
-            @click="devolverSolicitud(props.row)"
-          >
-            <q-tooltip>Devolver al contratista con una observación para que corrija</q-tooltip>
-          </q-btn>
-
-          <!-- El coordinador no puede atenderla: se la pide a su apoyo de supervisión, o la retoma -->
-          <q-btn
-            v-if="puedePedirApoyo(props.row)"
-            flat
-            round
-            dense
-            :color="props.row.atencionApoyo ? 'grey-7' : 'deep-orange'"
-            :icon="props.row.atencionApoyo ? 'assignment_return' : 'support_agent'"
-            :loading="pidiendoApoyoId === props.row._id"
-            @click="props.row.atencionApoyo ? retomarSolicitud(props.row) : pedirApoyo(props.row)"
-          >
-            <q-tooltip>{{
-              props.row.atencionApoyo
-                ? 'Retomarla: ya no se la pide a su apoyo de supervisión'
-                : 'No puedo atenderla: pedirle a mi apoyo de supervisión que la revise'
-            }}</q-tooltip>
-          </q-btn>
-
-          <!-- Ampliar la fecha de terminación (supervisor, su apoyo o administrador) -->
-          <!-- El tooltip va en el contenedor: un botón deshabilitado no recibe el mouse -->
-          <span v-if="puedeAmpliarPlazo(props.row)" class="inline-block">
             <q-btn
               flat
-              round
               dense
-              :color="plazoVencido(props.row) ? 'negative' : 'deep-orange'"
-              icon="event_repeat"
-              :aria-label="
+              color="red-7"
+              icon="picture_as_pdf"
+              class="btn-accion"
+              aria-label="Ver el formato GCCON-F-088"
+              @click="verCertificado(props.row)"
+            >
+              <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
+            </q-btn>
+
+            <q-btn
+              v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
+              flat
+              dense
+              color="primary"
+              icon="edit"
+              class="btn-accion btn-accion--editar"
+              aria-label="Editar la solicitud"
+              @click="editarSolicitud(props.row)"
+            >
+              <q-tooltip>Editar los datos y el inventario</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado) && !props.row.tieneCertificado"
+              unelevated
+              dense
+              no-caps
+              color="orange-8"
+              icon="inventory_2"
+              label="Adjuntar certificado"
+              class="q-px-sm btn-accion-principal"
+              @click="abrirCertificado(props.row)"
+            >
+              <q-tooltip>Falta el certificado de Mi Inventario: adjúntelo para poder enviar</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-else-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
+              flat
+              dense
+              color="teal"
+                          icon="inventory_2"
+              class="btn-accion btn-accion--inventario"
+              aria-label="Certificado de Mi Inventario"
+  @click="abrirCertificado(props.row)"
+            >
+              <q-tooltip>Certificado de Mi Inventario adjunto (clic para reemplazarlo)</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-else-if="props.row.tieneCertificado"
+              flat
+              dense
+              color="teal"
+                          icon="inventory_2"
+              class="btn-accion btn-accion--inventario"
+              aria-label="Certificado de Mi Inventario"
+  @click="verCertificadoInventario(props.row)"
+            >
+              <q-tooltip>Ver certificado de Mi Inventario</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado) && props.row.tieneCertificado"
+              unelevated
+              dense
+              no-caps
+              color="positive"
+              icon="send"
+              label="Enviar"
+              class="q-px-sm btn-accion-principal"
+              :loading="enviandoId === props.row._id"
+              @click="enviarSolicitud(props.row)"
+            >
+              <q-tooltip>Enviar a revisión de su supervisor</q-tooltip>
+            </q-btn>
+
+            <!-- Evaluación del Supervisor (manual 5.1) -->
+            <q-btn
+              v-if="esMiContrato(props.row) && ESTADOS_EVALUABLES.includes(props.row.estado)"
+              unelevated
+              dense
+              no-caps
+              color="positive"
+              icon="task_alt"
+              label="Aprobar"
+              class="q-px-sm btn-accion-principal"
+              :loading="evaluandoId === props.row._id"
+              @click="aprobarSolicitud(props.row)"
+            >
+              <q-tooltip>Aprobar y firmar como supervisor: pasa a las firmas de las dependencias</q-tooltip>
+            </q-btn>
+            <q-btn
+              v-if="esMiContrato(props.row) && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
+              flat
+              dense
+              color="negative"
+              icon="undo"
+              class="btn-accion btn-accion--devolver"
+              aria-label="Devolver al contratista"
+              :loading="evaluandoId === props.row._id"
+              @click="devolverSolicitud(props.row)"
+            >
+              <q-tooltip>Devolver al contratista con una observación para que corrija</q-tooltip>
+            </q-btn>
+
+            <!-- El coordinador no puede atenderla: se la pide a su apoyo de supervisión, o la retoma -->
+            <q-btn
+              v-if="puedePedirApoyo(props.row)"
+              flat
+              dense
+              :color="props.row.atencionApoyo ? 'grey-7' : 'deep-orange'"
+              :icon="props.row.atencionApoyo ? 'assignment_return' : 'support_agent'"
+              class="btn-accion btn-accion--apoyo"
+              :aria-label="props.row.atencionApoyo ? 'Retomar la solicitud' : 'Pedir apoyo de supervisión'"
+              :loading="pidiendoApoyoId === props.row._id"
+              @click="props.row.atencionApoyo ? retomarSolicitud(props.row) : pedirApoyo(props.row)"
+            >
+              <q-tooltip>{{
+                props.row.atencionApoyo
+                  ? 'Retomarla: ya no se la pide a su apoyo de supervisión'
+                  : 'No puedo atenderla: pedirle a mi apoyo de supervisión que la revise'
+              }}</q-tooltip>
+            </q-btn>
+
+            <!-- Ampliar la fecha de terminación (supervisor, su apoyo o administrador) -->
+            <!-- El tooltip va en el contenedor: un botón deshabilitado no recibe el mouse -->
+            <span v-if="puedeAmpliarPlazo(props.row)" class="inline-block">
+              <q-btn
+                flat
+                dense
+                :color="plazoVencido(props.row) ? 'negative' : 'deep-orange'"
+                icon="event_repeat"
+                class="btn-accion btn-accion--plazo"
+                :aria-label="
+                  hayFechaParaAmpliar(props.row)
+                    ? 'Ampliar el plazo'
+                    : 'No se puede ampliar el plazo por ahora'
+                "
+                :disable="!hayFechaParaAmpliar(props.row)"
+                @click="abrirAmpliarPlazo(props.row)"
+              />
+              <q-tooltip>{{
                 hayFechaParaAmpliar(props.row)
-                  ? 'Ampliar el plazo'
-                  : 'No se puede ampliar el plazo por ahora'
-              "
-              :disable="!hayFechaParaAmpliar(props.row)"
-              @click="abrirAmpliarPlazo(props.row)"
-            />
-            <q-tooltip>{{
-              hayFechaParaAmpliar(props.row)
-                ? 'Ampliar el plazo (fecha de terminación)'
-                : 'Su terminación ya llega al máximo permitido (un mes desde hoy): no se puede ampliar más por ahora'
-            }}</q-tooltip>
-          </span>
+                  ? 'Ampliar el plazo (fecha de terminación)'
+                  : 'Su terminación ya llega al máximo permitido (un mes desde hoy): no se puede ampliar más por ahora'
+              }}</q-tooltip>
+            </span>
+          </div>
         </q-td>
       </template>
     </q-table>
@@ -1275,7 +1283,8 @@ const columns = [
     name: 'acciones',
     label: 'Acciones',
     field: 'acciones',
-    align: 'center',
+    // A la izquierda: el formato y el inventario quedan en la misma posición en todas las filas
+    align: 'left',
   },
 ]
 
@@ -1421,7 +1430,7 @@ async function verCertificadoInventario(fila) {
 function devolverSolicitud(fila) {
   $q.dialog({
     title: 'Devolver al contratista',
-    message: `Indique el motivo. La solicitud del contrato ${fila.numeroContrato} volverá a Borrador para que el contratista la corrija.`,
+    message: `Indique el motivo. La solicitud del contrato ${fila.numeroContrato} volverá a Borrador para que el contratista la corrija. Mientras tanto solo él la ve: volverá a su revisión cuando la reenvíe.`,
     prompt: {
       model: '',
       type: 'textarea',
@@ -1780,6 +1789,109 @@ function limpiarFormulario() {
 </script>
 
 <style scoped>
+/* Acciones de cada solicitud: alineadas, con el mismo espacio y una respuesta suave al cursor */
+.acciones-fila {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.btn-accion {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease;
+}
+.btn-accion :deep(.q-icon) {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.btn-accion:not(.disabled):hover {
+  transform: translateY(-2px);
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+  box-shadow: 0 4px 10px color-mix(in srgb, currentColor 22%, transparent);
+}
+.btn-accion:not(.disabled):hover :deep(.q-icon) {
+  transform: scale(1.12);
+}
+.btn-accion:not(.disabled):active {
+  transform: translateY(0) scale(0.94);
+  box-shadow: none;
+}
+/* Un gesto propio para cada acción */
+.btn-accion--devolver:not(.disabled):hover :deep(.q-icon) {
+  transform: rotate(-35deg) scale(1.1);
+}
+.btn-accion--editar:not(.disabled):hover :deep(.q-icon) {
+  transform: rotate(-12deg) scale(1.12);
+}
+.btn-accion--plazo:not(.disabled):hover :deep(.q-icon) {
+  transform: rotate(-15deg) scale(1.12);
+}
+.btn-accion--apoyo:not(.disabled):hover :deep(.q-icon) {
+  transform: translateY(-1px) scale(1.15);
+}
+.btn-accion--inventario:not(.disabled):hover :deep(.q-icon) {
+  transform: translateY(-2px) scale(1.1);
+}
+
+.btn-accion-principal {
+  border-radius: 10px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    filter 0.18s ease;
+}
+.btn-accion-principal :deep(.q-btn__content) {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.btn-accion-principal :deep(.q-icon) {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.btn-accion-principal:not(.disabled):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow: 0 6px 14px rgba(37, 132, 59, 0.32);
+}
+.btn-accion-principal.bg-orange-8:not(.disabled):hover {
+  box-shadow: 0 6px 14px rgba(239, 108, 0, 0.32);
+}
+.btn-accion-principal:not(.disabled):hover :deep(.q-icon) {
+  transform: scale(1.15) rotate(-8deg);
+}
+.btn-accion-principal:not(.disabled):active {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+}
+.btn-accion:focus-visible,
+.btn-accion-principal:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-accion,
+  .btn-accion-principal,
+  .btn-accion :deep(.q-icon),
+  .btn-accion-principal :deep(.q-icon) {
+    transition: none;
+  }
+  .btn-accion:hover,
+  .btn-accion-principal:hover,
+  .btn-accion:hover :deep(.q-icon),
+  .btn-accion-principal:hover :deep(.q-icon) {
+    transform: none !important;
+  }
+}
+
 .dialogo-editar {
   width: 720px;
   max-width: 95vw;

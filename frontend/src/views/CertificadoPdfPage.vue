@@ -41,7 +41,7 @@
         </q-btn>
 
         <!-- Botón Ajustar plantilla (dependencias que firman): supervisor del contrato o administrador,
-             solo en Borrador (enviada a revisión queda fija; para ajustarla se devuelve) -->
+             durante la revisión, antes de aprobar (al aprobar queda fija) -->
         <q-btn
           outline
           dense
@@ -82,7 +82,7 @@
     </div>
 
     <template v-else>
-    <!-- Devuelta por el supervisor: queda en manos del contratista hasta que la corrija y reenvíe -->
+    <!-- Devuelta por el supervisor: solo la ve el contratista hasta que la corrija y la reenvíe -->
     <div
       v-if="datosSolicitud.estado === 'Borrador' && datosSolicitud.observacionRechazo"
       class="no-print q-mb-md"
@@ -91,10 +91,11 @@
         <template #avatar>
           <q-icon name="undo" color="orange-10" size="28px" />
         </template>
-        <div class="text-weight-bold">Devuelta al contratista para corrección</div>
+        <div class="text-weight-bold">Su supervisor devolvió la solicitud para corrección</div>
         <div class="text-body2 q-mt-xs">{{ datosSolicitud.observacionRechazo }}</div>
         <div class="text-caption q-mt-xs">
-          Cuando el contratista la corrija y la reenvíe, volverá a revisión del supervisor.
+          Corríjala con «Editar formato» o desde Solicitudes y vuelva a enviarla: regresará a la
+          revisión de su supervisor.
         </div>
       </q-banner>
     </div>
@@ -390,7 +391,7 @@
                     datosSolicitud.estado === 'Borrador' && datosSolicitud.observacionRechazo
                   "
                   class="texto-pendiente-fila"
-                  >Devuelta al contratista para corrección</span
+                  >Devuelta por el supervisor para corrección</span
                 >
                 <span v-else class="texto-pendiente-fila"
                   >Pendiente de aprobación del Supervisor</span
@@ -2078,14 +2079,13 @@ const puedeEditarFormato = computed(() => {
   return ['Borrador', 'Rechazado'].includes(datosSolicitud.value.estado || 'Borrador')
 })
 
-// Ajustar plantilla: mismas reglas que el servidor (Supervisor del contrato o Administrador, solo en Borrador)
+// Ajustar plantilla: mismas reglas que el servidor (Supervisor del contrato o Administrador, en revisión)
 const dialogoPlantilla = ref(false)
 const puedeAjustarPlantilla = computed(() => {
   if (!contratoActualId.value) return false
-  const estado = datosSolicitud.value.estado || 'Borrador'
   const autorizado = auth.rolUsuario === 'ADMINISTRADOR' || esSupervisorDelContrato.value
-  // Igual que el servidor: la plantilla solo se cambia en Borrador (enviada a revisión queda fija)
-  return autorizado && estado === 'Borrador'
+  // Igual que el servidor: se ajusta en la revisión del supervisor; al aprobar queda fija
+  return autorizado && datosSolicitud.value.estado === 'EnProceso'
 })
 const contratoParaPlantilla = computed(() => ({
   _id: contratoActualId.value,

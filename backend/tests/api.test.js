@@ -1218,8 +1218,8 @@ describe('Flujo multi-área: brechas cerradas', () => {
 
   test('la plantilla guarda como texto plano los nombres escritos a mano (sin HTML) y descarta filas fuera de 1-14', async () => {
     const antes = (await Contrato.findById(id).lean()).plantilla_firmantes;
-    // La plantilla solo se cambia en Borrador: se pone en Borrador solo para esta prueba
-    await Contrato.updateOne({ _id: id }, { $set: { estado: 'Borrador' } });
+    // La plantilla se cambia durante la revisión del supervisor (la solicitud está en EnProceso)
+    expect((await Contrato.findById(id)).estado).toBe('EnProceso');
     try {
       const res = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
         plantilla_tipo: 'PERSONALIZADA',
@@ -1240,15 +1240,13 @@ describe('Flujo multi-área: brechas cerradas', () => {
   });
 
   test('la dependencia propia del supervisor (fila 14) no abre un casillero imposible de firmar', async () => {
-    // En revisión la plantilla está fija: se devuelve, se ajusta en Borrador y el contratista reenvía
-    const devolver = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: false, observaciones_supervisor: 'Ajuste de plantilla' });
-    expect(devolver.status).toBe(200);
+    // En revisión, antes de aprobar, el supervisor ajusta la plantilla
+    expect((await Contrato.findById(id)).estado).toBe('EnProceso');
     const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
       plantilla_tipo: 'PERSONALIZADA',
       filas: [{ id_fila: 14, dependencia_id: depSupervision._id.toString(), aplica: true, responsables: [supervisor._id.toString()] }]
     });
     expect(plantilla.status).toBe(200);
-    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
     const res = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(res.status).toBe(200);
     const areas = (await TrazabilidadFirma.find({ contrato_id: id })).map((t) => String(t.area_id));
@@ -1920,13 +1918,13 @@ describe('Supervisor que también es responsable de una dependencia', () => {
       bienes: [{ descripcion: 'Monitor', codigo_inventario: 'INV-DUAL-1' }]
     });
     id = res.body.contrato._id;
-    // Fila 3 (Secretaría General) a cargo del Supervisor "dual" (la plantilla se ajusta en Borrador)
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
+    // Fila 3 (Secretaría General) a cargo del Supervisor "dual" (la plantilla se ajusta en la revisión, antes de aprobar)
     const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
       plantilla_tipo: 'PERSONALIZADA',
       filas: [{ id_fila: 3, dependencia_id: depDual._id.toString(), aplica: true, responsables: [dual._id.toString()] }]
     });
     expect(plantilla.status).toBe(200);
-    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
   });
 
   afterAll(async () => {
@@ -2214,8 +2212,8 @@ describe('Apoyo de supervisión', () => {
     const devuelta = await evaluar(tokenApoyo, { aprobado: false, observaciones_supervisor: 'Corregir el inventario PRUEBA' });
     expect(devuelta.status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Borrador');
-    // Devuelta: el apoyo la sigue viendo para seguimiento, pero no puede evaluarla hasta que se reenvíe
-    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenApoyo))).status).toBe(200);
+    // Devuelta: vuelve a Borrador y solo la ve el contratista hasta que la reenvíe
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenApoyo))).status).toBe(403);
     expect((await evaluar(tokenApoyo, { aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(409);
 
     expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
@@ -2727,6 +2725,7 @@ describe('Seguimiento de devueltas y firmas que se conservan tras un rechazo', (
     });
     expect(res.status).toBe(201);
     id = res.body.contrato._id;
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
     const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
       plantilla_tipo: 'PERSONALIZADA',
       filas: [
@@ -2735,7 +2734,6 @@ describe('Seguimiento de devueltas y firmas que se conservan tras un rechazo', (
       ]
     });
     expect(plantilla.status).toBe(200);
-    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
     const ap = await aprobar();
     expect(ap.body.mensaje).toMatch(/aprobada con su firma/i);
   });
@@ -2788,17 +2786,34 @@ describe('Seguimiento de devueltas y firmas que se conservan tras un rechazo', (
     expect(await TrazabilidadFirma.countDocuments({ contrato_id: id })).toBe(2);
   });
 
-  test('la solicitud devuelta la sigue viendo su supervisor, pero no las áreas', async () => {
+  test('la solicitud devuelta solo la ve el contratista: ni su supervisor, ni el admin, ni las áreas', async () => {
     const devolver = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS))
       .send({ aprobado: false, observaciones_supervisor: 'Revise el inventario PRUEBA' });
     expect(devolver.status).toBe(200);
     expect((await Contrato.findById(id)).estado).toBe('Borrador');
 
     const lista = await request(app).get('/api/contratos').set(auth(tokenS));
-    expect(lista.body.some((c) => String(c._id) === String(id))).toBe(true);
-    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenS))).status).toBe(200);
-    // Solo seguimiento: no se puede aprobar hasta que el contratista la reenvíe
+    expect(lista.body.some((c) => String(c._id) === String(id))).toBe(false);
+    const detalle = await request(app).get(`/api/contratos/${id}`).set(auth(tokenS));
+    expect(detalle.status).toBe(403);
+    expect(detalle.body.mensaje).toMatch(/solo el contratista/i);
+    for (const ruta of ['plantilla', 'observaciones', 'adjunto']) {
+      expect((await request(app).get(`/api/contratos/${id}/${ruta}`).set(auth(tokenS))).status).toBe(403);
+    }
+    // Tampoco se aprueba ni se cambia la plantilla hasta que el contratista la reenvíe
     expect((await aprobar()).status).toBe(409);
+    expect((await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({ plantilla_tipo: 'COMPLETA' })).status).toBe(409);
+
+    const tokenAdmin = (await login(admin.correo_institucional)).body.token;
+    const listaAdmin = await request(app).get('/api/contratos').set(auth(tokenAdmin));
+    expect(listaAdmin.body.some((c) => String(c._id) === String(id))).toBe(false);
+    expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenAdmin))).status).toBe(403);
+
+    // El contratista sí la ve, con el motivo de la devolución
+    const propia = await request(app).get(`/api/contratos/${id}`).set(auth(tokenC));
+    expect(propia.status).toBe(200);
+    expect(propia.body.contrato.observaciones_supervisor).toBe('Revise el inventario PRUEBA');
+    expect((await request(app).get(`/api/contratos/${id}/observaciones`).set(auth(tokenC))).status).toBe(200);
 
     // Las áreas no ven un borrador aunque hayan tenido casilla en él
     const listaA = await request(app).get('/api/contratos').set(auth(tokenA));
@@ -2806,7 +2821,7 @@ describe('Seguimiento de devueltas y firmas que se conservan tras un rechazo', (
     expect((await request(app).get(`/api/contratos/${id}`).set(auth(tokenA))).status).toBe(403);
   });
 
-  test('la plantilla solo cambia en Borrador: devuelta se ajusta y al aprobar las casillas siguen la nueva', async () => {
+  test('la plantilla se ajusta en la revisión: devuelta y reenviada, al aprobar las casillas siguen la nueva', async () => {
     const soloB = {
       plantilla_tipo: 'PERSONALIZADA',
       filas: [{ id_fila: 2, dependencia_id: String(depB._id), aplica: true, responsables: [String(respB._id)] }]
@@ -2814,16 +2829,16 @@ describe('Seguimiento de devueltas y firmas que se conservan tras un rechazo', (
     const cambiar = (token) => request(app).put(`/api/contratos/${id}/plantilla`).set(auth(token)).send(soloB);
     const tokenAdmin = (await login(admin.correo_institucional)).body.token;
 
-    // Devuelta (Borrador): el supervisor ajusta la plantilla
+    // Devuelta (Borrador): está en manos del contratista, nadie más la cambia
     expect((await Contrato.findById(id)).estado).toBe('Borrador');
-    expect((await cambiar(tokenS)).status).toBe(200);
+    const enBorrador = await cambiar(tokenS);
+    expect(enBorrador.status).toBe(409);
+    expect(enBorrador.body.mensaje).toMatch(/en manos del contratista/i);
 
-    // En revisión queda fija, también para el administrador
+    // Reenviada: en la revisión el supervisor (o el administrador) la ajusta antes de aprobar
     expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
-    const enRevision = await cambiar(tokenS);
-    expect(enRevision.status).toBe(409);
-    expect(enRevision.body.mensaje).toMatch(/devuelva la solicitud/i);
-    expect((await cambiar(tokenAdmin)).status).toBe(409);
+    expect((await cambiar(tokenAdmin)).status).toBe(200);
+    expect((await cambiar(tokenS)).status).toBe(200);
 
     // Al aprobar, se quita la casilla del área que salió de la plantilla
     expect((await aprobar()).status).toBe(200);
@@ -2835,7 +2850,7 @@ describe('Seguimiento de devueltas y firmas que se conservan tras un rechazo', (
     expect((await firmar(tokenB, depB, { accion: 'Rechazar', observacion_rechazo: 'Novedad PRUEBA' })).status).toBe(200);
     const rechazada = await cambiar(tokenS);
     expect(rechazada.status).toBe(409);
-    expect(rechazada.body.mensaje).toMatch(/corregirla y reenviarla/i);
+    expect(rechazada.body.mensaje).toMatch(/en manos del contratista/i);
   });
 
   test('un borrador que nunca se envió sigue siendo privado del contratista', async () => {
@@ -3044,6 +3059,7 @@ describe('Casillas del coordinador firmadas por su apoyo de supervisión', () =>
     });
     expect(res.status).toBe(201);
     const id = res.body.contrato._id;
+    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
     const plantilla = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
       plantilla_tipo: 'PERSONALIZADA',
       filas: [
@@ -3052,7 +3068,6 @@ describe('Casillas del coordinador firmadas por su apoyo de supervisión', () =>
       ]
     });
     expect(plantilla.status).toBe(200);
-    expect((await enviarConCertificado(id, tokenC)).status).toBe(200);
     const aprobar = await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenS)).send({ aprobado: true, firma_supervisor: PNG_1X1 });
     expect(aprobar.status).toBe(200);
     return id;
@@ -3170,6 +3185,7 @@ describe('Casillas del coordinador firmadas por su apoyo de supervisión', () =>
     });
     expect(res.status).toBe(201);
     const id = res.body.contrato._id;
+    expect((await enviarConCertificado(id, tokenOtroCont)).status).toBe(200);
     expect((await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenOtroSup)).send({
       plantilla_tipo: 'PERSONALIZADA',
       filas: [
@@ -3177,7 +3193,6 @@ describe('Casillas del coordinador firmadas por su apoyo de supervisión', () =>
         { id_fila: 3, dependencia_id: String(depK._id), aplica: true, responsables: [String(sup._id)] }
       ]
     })).status).toBe(200);
-    expect((await enviarConCertificado(id, tokenOtroCont)).status).toBe(200);
     expect((await request(app).put(`/api/contratos/evaluar/${id}`).set(auth(tokenOtroSup)).send({ aprobado: true, firma_supervisor: PNG_1X1 })).status).toBe(200);
 
     // Sin ausencia: no es suya

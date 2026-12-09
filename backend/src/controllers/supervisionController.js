@@ -122,7 +122,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         });
 
         return res.status(200).json({
-            mensaje: 'Solicitud devuelta al contratista para corrección.',
+            mensaje: 'Solicitud devuelta al contratista para corrección. Volverá a verla cuando él la corrija y la reenvíe.',
             contrato: actualizado
         });
     }

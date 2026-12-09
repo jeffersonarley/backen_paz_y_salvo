@@ -282,7 +282,7 @@ describe('casos de borde de usuarioController', () => {
 
 describe('casos de borde de plantillaController', () => {
   test('actualizarPlantilla enlaza la dependencia existente con la fila', async () => {
-    const contrato = { _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     const plantillaService = require('../src/services/plantillaService');
     plantillaService.obtenerDependenciasConResponsables.mockResolvedValue([
@@ -305,7 +305,7 @@ describe('casos de borde de plantillaController', () => {
   });
 
   test('actualizarPlantilla ignora una dependencia que no existe en la base', async () => {
-    const contrato = { _id: ID_CONTRATO, estado: 'Borrador', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
 
     const { res } = await ejecutar(

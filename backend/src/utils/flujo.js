@@ -17,9 +17,10 @@ const ESTADOS_EDITABLES_CONTRATISTA = ['Borrador', 'Rechazado'];
 // de un contratista, estas solicitudes pasan al nuevo.
 const ESTADOS_ANTES_DE_APROBAR = ['Borrador', 'EnProceso', 'Rechazado'];
 
-// La plantilla (qué dependencias firman y quién) solo se cambia en Borrador. Una vez enviada a
-// revisión queda fija: si hay que ajustarla, el supervisor devuelve la solicitud (vuelve a Borrador).
-const ESTADOS_PLANTILLA_EDITABLE = ['Borrador'];
+// La plantilla (qué dependencias firman y quién) la ajusta el supervisor mientras revisa la
+// solicitud, antes de aprobarla: al aprobar, las casillas se abren con ella y queda fija. En
+// Borrador la solicitud es privada del contratista (ni el supervisor la ve).
+const ESTADOS_PLANTILLA_EDITABLE = ['EnProceso'];
 
 // El supervisor solo aprueba lo que el contratista le envió
 const ESTADOS_APROBABLES = ['EnProceso'];
@@ -33,7 +34,17 @@ const ESTADOS_EN_CURSO = ['EnProceso', 'Pendiente de Firmas', 'Pendiente de Firm
 // Trámite terminado: no admite cambios
 const ESTADOS_CERRADOS = ['Finalizado'];
 
+// Un borrador (también el que el supervisor devolvió) es privado de su contratista: ningún otro
+// rol lo ve hasta que él lo envía a revisión.
+function exigirQueNoSeaBorrador(contrato, rol) {
+    if (rol !== 'Contratista' && contrato?.estado === 'Borrador') {
+        const AppError = require('./AppError');
+        throw new AppError('La solicitud está en borrador: solo el contratista puede verla hasta que la envíe a revisión.', 403);
+    }
+}
+
 module.exports = {
+    exigirQueNoSeaBorrador,
     ESTADOS_EDITABLES_CONTRATISTA,
     ESTADOS_ANTES_DE_APROBAR,
     ESTADOS_PLANTILLA_EDITABLE,

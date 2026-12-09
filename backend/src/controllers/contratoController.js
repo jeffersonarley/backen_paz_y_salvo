@@ -60,6 +60,7 @@ const atencionApoyoPara = (contrato, rol) => {
     return resto;
 };
 const {
+    exigirQueNoSeaBorrador,
     ESTADOS_EDITABLES_CONTRATISTA,
     ESTADOS_EN_CURSO,
     ESTADOS_CERRADOS
@@ -432,22 +433,10 @@ exports.listarContratos = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado.', 403);
     }
 
-    // Un borrador solo lo ve su contratista: los demás roles lo ven cuando él lo envía.
-    // Excepción: la solicitud que el supervisor devolvió (Borrador con observación) la siguen
-    // viendo, solo para seguimiento, quien la supervisa (coordinador o su apoyo) y el administrador.
+    // Un borrador solo lo ve su contratista, también el que devolvió el supervisor: los demás
+    // roles lo vuelven a ver cuando él lo envía (corregido) a revisión.
     if (rol !== 'Contratista') {
-        const devueltas = { estado: 'Borrador', observaciones_supervisor: { $nin: [null, ''] } };
-        let verDevueltas = null;
-        if (rol === 'Administrador') {
-            verDevueltas = devueltas;
-        } else {
-            const supervisa = rol === 'Supervisor' ? [usuarioId, ...coordinadoresDe(req)] : coordinadoresDe(req);
-            if (supervisa.length) verDevueltas = { ...devueltas, supervisor: { $in: supervisa } };
-        }
-        const visibles = verDevueltas
-            ? { $or: [{ estado: { $ne: 'Borrador' } }, verDevueltas] }
-            : { estado: { $ne: 'Borrador' } };
-        filtro = { $and: [filtro, visibles] };
+        filtro = { $and: [filtro, { estado: { $ne: 'Borrador' } }] };
     }
 
     const contratos = await Contrato.find(filtro)
@@ -518,13 +507,8 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     // El Coordinador asignado o su apoyo de supervisión
     const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
 
-    // Un borrador solo lo ve su contratista, salvo la solicitud devuelta por el supervisor:
-    // quien la supervisa y el administrador la siguen viendo mientras el contratista la corrige
-    const devuelta = contrato.estado === 'Borrador' && !!contrato.observaciones_supervisor;
-    if (rol !== 'Contratista' && contrato.estado === 'Borrador'
-        && !(devuelta && (rol === 'Administrador' || puedeSupervisar))) {
-        throw new AppError('La solicitud está en borrador: solo el contratista puede verla hasta que la envíe.', 403);
-    }
+    // Un borrador (también el devuelto por el supervisor) solo lo ve su contratista
+    exigirQueNoSeaBorrador(contrato, rol);
 
     if (rol === 'Supervisor' && !puedeSupervisar) {
         const conCasillero = await contratosConCasilleroDe(usuarioId, req.usuario?.dependencia_id, contrato._id);
@@ -1032,6 +1016,7 @@ exports.obtenerObservaciones = asyncHandler(async (req, res) => {
     if (!esDueno && !esSupervisor && rol !== 'Administrador') {
         throw new AppError('Acceso denegado.', 403);
     }
+    if (!esDueno) exigirQueNoSeaBorrador(contrato, rol);
 
     const firmas = await TrazabilidadFirma.find({
         contrato_id: contrato._id,
@@ -1284,6 +1269,7 @@ exports.descargarAdjunto = asyncHandler(async (req, res) => {
     if (!esDueno && !esSupervisor && !esResponsableDelContrato && rol !== 'Administrador') {
         throw new AppError('Acceso denegado.', 403);
     }
+    if (!esDueno) exigirQueNoSeaBorrador(contrato, rol);
 
     const adjunto = await AdjuntoContrato.findOne({ contrato_id: contrato._id });
     if (!adjunto || !adjunto.datos) {

@@ -60,7 +60,7 @@ function construirAvisoSegunEstado(s, rol) {
     switch (s.estado) {
       case 'Borrador':
         return obs
-          ? aviso('rechazo', 'Su supervisor le devolvió la solicitud', `Corrija la solicitud ${rad} (${num}) y vuelva a enviarla: "${obs}".`, 'certificado')
+          ? aviso('rechazo', 'Su supervisor le devolvió la solicitud', `Corrija la solicitud ${rad} (${num}) y vuelva a enviarla. Motivo: "${obs}"`, 'certificado')
           : aviso('borrador', 'Solicitud en borrador', `Complete la solicitud ${rad} (${num}), adjunte el certificado de Mi Inventario y envíela a su supervisor.`, 'certificado')
       case 'EnProceso':
         return aviso('info', 'En revisión de su supervisor', `Su supervisor está revisando la solicitud ${rad} (${num}).`)
