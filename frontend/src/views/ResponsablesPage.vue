@@ -203,17 +203,19 @@
             />
 
             <q-select
-              v-model="form.dependencia_id"
+              v-model="form.dependencias_ids"
               :options="opcionesDependencias"
               option-label="label"
               option-value="value"
               emit-value
               map-options
-              label="Dependencia principal *"
+              multiple
+              use-chips
+              label="Dependencias a cargo *"
               outlined
               dense
-              :rules="[(val) => !!val || 'La dependencia es obligatoria']"
-              hint="Para asignarle más dependencias use la vista Dependencias"
+              :rules="[(val) => (Array.isArray(val) && val.length > 0) || 'Elija al menos una dependencia']"
+              hint="Puede elegir varias; la primera es la principal"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -359,6 +361,7 @@ const filas = computed(() =>
         return ids.includes(id) || idDe(d.responsable_id) === id
       })
       .map((d) => ({ id: idDe(d), nombre: d.nombre_dependencia, activa: d.activo !== false }))
+      .sort((a, b) => (a.id === idDe(u.dependencia_id) ? -1 : b.id === idDe(u.dependencia_id) ? 1 : 0))
     const apoyoDe = supervisores.value
       .filter((s) => idDe(s.apoyo_supervision_id) === id)
       .map((s) => s.nombre_completo)
@@ -421,11 +424,14 @@ const columnas = [
   { name: 'acciones', label: 'Acciones', field: 'acciones', align: 'center' },
 ]
 
-// Solo dependencias activas (y la actual del responsable, aunque esté inactiva)
+// Solo dependencias activas (y las que ya tiene el responsable, aunque estén inactivas)
 const opcionesDependencias = computed(() =>
   dependencias.value
-    .filter((d) => d.activo !== false || idDe(d) === form.value.dependencia_id)
-    .map((d) => ({ label: d.nombre_dependencia, value: idDe(d) })),
+    .filter((d) => d.activo !== false || (form.value.dependencias_ids || []).includes(idDe(d)))
+    .map((d) => ({
+      label: d.activo !== false ? d.nombre_dependencia : `${d.nombre_dependencia} (inactiva)`,
+      value: idDe(d),
+    })),
 )
 
 // ---------- Formulario ----------
@@ -435,7 +441,7 @@ const vacio = () => ({
   nombre: '',
   correo: '',
   telefono: '',
-  dependencia_id: null,
+  dependencias_ids: [],
   password: '',
   esSuyo: true,
   creadoPor: '',
@@ -471,12 +477,15 @@ function editarResponsable(fila) {
     nombre: fila.nombre,
     correo: fila.correo,
     telefono: fila.telefono,
-    dependencia_id: fila.dependencia_id || fila.dependencias[0]?.id || null,
+    // La principal primero; luego las demás por las que responde
+    dependencias_ids: [
+      ...new Set([fila.dependencia_id, ...fila.dependencias.map((d) => d.id)].filter(Boolean)),
+    ],
     password: '',
     esSuyo: fila.esSuyo,
     creadoPor: fila.creadoPor,
   }
-  original.value = { ...form.value }
+  original.value = { ...form.value, dependencias_ids: [...form.value.dependencias_ids] }
   editando.value = true
   errorFormulario.value = ''
   mostrarPassword.value = false
@@ -497,16 +506,19 @@ async function guardar() {
     correo_institucional: f.correo.trim().toLowerCase(),
     documento: limpiarDocumento(f.documento),
     telefono: limpiarTelefono(f.telefono),
-    dependencia_id: f.dependencia_id,
+    dependencias_ids: f.dependencias_ids,
   }
   try {
     if (editando.value) {
-      // Solo se envía la dependencia si cambió: al cambiarla deja de ser responsable de la anterior
-      if (f.dependencia_id === original.value.dependencia_id) delete datos.dependencia_id
+      // Solo se envían las dependencias si cambiaron: deja de ser responsable de las que se quitan
+      if (f.dependencias_ids.join() === original.value.dependencias_ids.join()) delete datos.dependencias_ids
       if (f.password && !soloDatosBasicos.value) datos.password = f.password
       if (soloDatosBasicos.value) delete datos.correo_institucional
-      await api.patch(`/usuarios/${f.id}`, datos)
+      const { data } = await api.patch(`/usuarios/${f.id}`, datos)
       $q.notify({ type: 'positive', message: `Responsable "${datos.nombre_completo}" actualizado.` })
+      if (data?.aviso) {
+        $q.notify({ type: 'warning', message: data.aviso, timeout: 9000, icon: 'warning' })
+      }
     } else {
       await api.post('/usuarios', { ...datos, rol: 'ResponsableArea', password: f.password })
       $q.notify({ type: 'positive', message: `Responsable "${datos.nombre_completo}" creado.` })

@@ -412,7 +412,12 @@ const datos = computed(() => {
     })
   }
   if (rol === 'Supervisor') {
-    lista.push({ etiqueta: 'Dependencia', valor: p.dependencia, icono: 'apartment', vacio: 'Sin dependencia' })
+    lista.push({
+      etiqueta: p.dependenciasACargo.length > 1 ? 'Dependencias' : 'Dependencia',
+      valor: p.dependenciasACargo.join(', ') || p.dependencia,
+      icono: 'apartment',
+      vacio: 'Sin dependencia',
+    })
     lista.push({
       etiqueta: 'Apoyo de supervisión',
       valor: p.apoyo?.nombre_completo,
@@ -461,13 +466,16 @@ async function cargarPerfil() {
       dependencia: data.dependencia_id?.nombre_dependencia || '',
       supervisor: data.supervisor_id && typeof data.supervisor_id === 'object' ? data.supervisor_id : null,
       apoyo: data.apoyo_supervision_id && typeof data.apoyo_supervision_id === 'object' ? data.apoyo_supervision_id : null,
-      dependenciasACargo: [],
+      // Todas las dependencias por las que responde (la principal primero)
+      dependenciasACargo: (data.dependencias || [])
+        .filter((d) => d.activo !== false)
+        .map((d) => d.nombre_dependencia),
       // Solo cuenta si no ha terminado: un periodo ya pasado no se muestra
       noDisponible:
         data.no_disponible?.desde && data.no_disponible?.hasta >= fechaISOColombia() ? data.no_disponible : null,
     }
-    // El responsable puede tener varias dependencias (se asignan en la vista Dependencias)
-    if (base.rol === 'ResponsableArea') {
+    // Respaldo si el servidor no trajo la lista: se buscan en las dependencias
+    if (base.rol === 'ResponsableArea' && !base.dependenciasACargo.length) {
       try {
         const resp = await api.get('/dependencias')
         const deps = Array.isArray(resp.data) ? resp.data : resp.data?.dependencias || []

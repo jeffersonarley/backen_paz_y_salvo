@@ -281,6 +281,7 @@ describe('usuarioController.obtenerUsuario', () => {
   test('un usuario puede ver su propio perfil', async () => {
     const usuario = usuarioSimulado({ _id: ID_USUARIO });
     simularFindById(usuario);
+    DependenciaArea.find.mockReturnValue({ select: () => ({ lean: async () => [] }) });
 
     const { res } = await ejecutar(
       controlador.obtenerUsuario,
@@ -318,6 +319,7 @@ describe('usuarioController.obtenerUsuario', () => {
 
   test('el Supervisor sí puede ver el perfil de un responsable de área', async () => {
     simularFindById(usuarioSimulado({ _id: 'resp-1', rol: 'ResponsableArea' }));
+    DependenciaArea.find.mockReturnValue({ select: () => ({ lean: async () => [] }) });
 
     const { res } = await ejecutar(
       controlador.obtenerUsuario,

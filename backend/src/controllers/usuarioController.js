@@ -16,6 +16,11 @@ const AppError = require('../utils/AppError');
 const { ROLES_QUE_PUEDEN_APOYAR } = require('../utils/apoyoSupervision');
 const { ESTADOS_ANTES_DE_APROBAR, ESTADOS_CERRADOS } = require('../utils/flujo');
 const { hoyColombia } = require('../utils/reglasContrato');
+const {
+    validarDependenciasDelUsuario,
+    sincronizarDependenciasDelUsuario,
+    dependenciasPorUsuario
+} = require('../services/dependenciasUsuario');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -168,6 +173,7 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         password,
         rol,
         dependencia_id,
+        dependencias_ids,
         telefono,
         cargo,
         documento,
@@ -211,9 +217,15 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         await validarApoyoSupervision(apoyo_supervision_id);
     }
 
+    // Varias dependencias (supervisores y responsables): se validan antes de guardar; la primera
+    // es la principal. Si llegan, reemplazan a dependencia_id.
+    const dependenciasElegidas = dependencias_ids !== undefined
+        ? await validarDependenciasDelUsuario(dependencias_ids, { rol: normalizarRol(rol) })
+        : null;
+
     // La dependencia se valida ANTES de guardar: antes el usuario quedaba creado aunque se respondiera 404
     let dependencia = null;
-    if (dependencia_id) {
+    if (dependencia_id && !dependenciasElegidas) {
         if (!mongoose.isValidObjectId(dependencia_id)) {
             throw new AppError('La dependencia indicada no es válida.', 400);
         }
@@ -228,7 +240,7 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         correo_institucional: correoNormalizado,
         password_hash,
         rol,
-        dependencia_id: dependencia_id || null,
+        dependencia_id: dependenciasElegidas ? dependenciasElegidas[0] : (dependencia_id || null),
         supervisor_id,
         apoyo_supervision_id: apoyo_supervision_id || null,
         telefono: telefonoValido,
@@ -246,6 +258,9 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
             if (!dependencia.responsable_id) dependencia.responsable_id = nuevoUsuario._id;
             await dependencia.save();
         }
+    }
+    if (dependenciasElegidas) {
+        await sincronizarDependenciasDelUsuario(nuevoUsuario._id, dependenciasElegidas);
     }
 
     // El Supervisor/Coordinador siempre queda con una dependencia propia
@@ -344,9 +359,15 @@ exports.obtenerUsuarios = asyncHandler(async (req, res) => {
         ]);
         conteo.forEach((c) => enRevision.set(String(c._id), c.total));
     }
-    res.status(200).json(usuarios.map((u) => (u.rol === 'Contratista'
-        ? { ...u.toObject(), solicitudes_en_revision: enRevision.get(String(u._id)) || 0 }
-        : u)));
+    // Supervisores y responsables: todas las dependencias por las que responden (principal primero)
+    const dependencias = await dependenciasPorUsuario(usuarios);
+    res.status(200).json(usuarios.map((u) => {
+        if (u.rol === 'Contratista') {
+            return { ...u.toObject(), solicitudes_en_revision: enRevision.get(String(u._id)) || 0 };
+        }
+        const suyas = dependencias.get(String(u._id));
+        return suyas?.length ? { ...u.toJSON(), dependencias: suyas } : u;
+    }));
 });
 
 // Consultar un usuario específico
@@ -377,7 +398,8 @@ exports.obtenerUsuario = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado. Este usuario no te pertenece.', 403);
     }
 
-    res.status(200).json(usuario);
+    const dependencias = (await dependenciasPorUsuario([usuario])).get(String(usuario._id));
+    res.status(200).json(dependencias?.length ? { ...usuario.toJSON(), dependencias } : usuario);
 });
 
 // Eliminar un usuario (solo Administrador)
@@ -491,6 +513,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         correo_institucional,
         password,
         dependencia_id,
+        dependencias_ids,
         rol,
         apoyo_supervision_id,
         plantilla_predeterminada,
@@ -599,7 +622,14 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
             usuario.documento = nuevoDocumento;
         }
     }
-    if (dependencia_id !== undefined) {
+    // Varias dependencias (supervisores y responsables): la primera es la principal. Se aplican
+    // después de guardar; si llegan, reemplazan a dependencia_id.
+    let dependenciasElegidas = null;
+    if (dependencias_ids !== undefined) {
+        dependenciasElegidas = await validarDependenciasDelUsuario(dependencias_ids, { rol: usuario.rol, usuarioId: usuario._id });
+        usuario.dependencia_id = dependenciasElegidas[0];
+    }
+    if (dependencia_id !== undefined && !dependenciasElegidas) {
         // Debe ser un id (antes un objeto {label, value} del formulario llegaba tal cual)
         if (dependencia_id && (typeof dependencia_id !== 'string' || !mongoose.isValidObjectId(dependencia_id))) {
             throw new AppError('La dependencia indicada no es válida.', 400);
@@ -713,6 +743,9 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
             { $set: { responsable_id: null } }
         );
     }
+    const avisoDependencias = dependenciasElegidas
+        ? await sincronizarDependenciasDelUsuario(usuario._id, dependenciasElegidas)
+        : undefined;
 
     // Si es Supervisor y se quedó sin dependencia, se le asigna una propia
     if (usuario.rol === 'Supervisor') {
@@ -723,7 +756,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         usuario_id: usuarioIdActual(req),
         accion: 'ACTUALIZAR_USUARIO',
         entidad_afectada: 'usuarios',
-        detalles: { usuario_modificado: usuario._id }
+        detalles: { usuario_modificado: usuario._id, ...(dependenciasElegidas ? { dependencias: dependenciasElegidas } : {}) }
     });
 
     res.status(200).json({
@@ -731,7 +764,8 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
             ? `Usuario actualizado exitosamente. ${solicitudesReasignadas === 1 ? 'Su solicitud en curso pasó' : `Sus ${solicitudesReasignadas} solicitudes en curso pasaron`} al nuevo supervisor.`
             : 'Usuario actualizado exitosamente.',
         usuario,
-        solicitudes_reasignadas: solicitudesReasignadas
+        solicitudes_reasignadas: solicitudesReasignadas,
+        ...(avisoDependencias ? { aviso: avisoDependencias } : {})
     });
 });
 

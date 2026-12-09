@@ -3214,3 +3214,99 @@ describe('Casos límite: cambios de supervisor, de rol y de apoyo', () => {
     expect((await request(app).patch(`/api/usuarios/estado/${apoyoA._id}`).set(auth(tokenSupB)).send({ activo: true })).status).toBe(200);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Varias dependencias por supervisor y por responsable de área (la primera es la principal)
+// ---------------------------------------------------------------------------
+describe('Varias dependencias por supervisor y responsable de área', () => {
+  let tokenAdmin, tokenSup, depA, depB, depC, depInactiva;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+  const vinculados = async (dep) => ((await DependenciaArea.findById(dep._id)).responsables_ids || []).map(String);
+
+  beforeAll(async () => {
+    tokenAdmin = (await login(admin.correo_institucional)).body.token;
+    tokenSup = (await login(supervisor.correo_institucional)).body.token;
+    depA = await DependenciaArea.create({ nombre_dependencia: 'Varias A PRUEBA', activo: true });
+    depB = await DependenciaArea.create({ nombre_dependencia: 'Varias B PRUEBA', activo: true });
+    depC = await DependenciaArea.create({ nombre_dependencia: 'Varias C PRUEBA', activo: true });
+    depInactiva = await DependenciaArea.create({ nombre_dependencia: 'Varias Inactiva PRUEBA', activo: false });
+  });
+
+  afterAll(async () => {
+    // Las dependencias activas entran en la cadena de firmas: se retiran para no afectar otras pruebas
+    await DependenciaArea.deleteMany({ _id: { $in: [depA._id, depB._id, depC._id, depInactiva._id] } });
+    await Usuario.deleteMany({ correo_institucional: { $in: ['sup.varias@institucion.edu.co', 'resp.varias@institucion.edu.co'] } });
+  });
+
+  test('el administrador crea un supervisor con varias dependencias y las cambia', async () => {
+    const res = await request(app).post('/api/usuarios').set(auth(tokenAdmin)).send({
+      nombre_completo: 'Sup Varias PRUEBA', correo_institucional: 'sup.varias@institucion.edu.co', password: PASS,
+      rol: 'Supervisor', documento: '1095888020', dependencias_ids: [String(depA._id), String(depB._id)]
+    });
+    expect(res.status).toBe(201);
+    const sup = await Usuario.findOne({ correo_institucional: 'sup.varias@institucion.edu.co' });
+    expect(String(sup.dependencia_id)).toBe(String(depA._id));
+    expect(await vinculados(depA)).toContain(String(sup._id));
+    expect(await vinculados(depB)).toContain(String(sup._id));
+
+    // El listado trae todas, la principal primero
+    const lista = await request(app).get('/api/usuarios?rol=Supervisor').set(auth(tokenAdmin));
+    const fila = lista.body.find((u) => u.correo_institucional === 'sup.varias@institucion.edu.co');
+    expect(fila.dependencias.map((d) => d.nombre_dependencia)).toEqual(['Varias A PRUEBA', 'Varias B PRUEBA']);
+    expect(fila.password_hash).toBeUndefined();
+
+    // Cambia a B (principal) y C: deja de responder por A
+    const edit = await request(app).put(`/api/usuarios/${sup._id}`).set(auth(tokenAdmin))
+      .send({ dependencias_ids: [String(depB._id), String(depC._id)] });
+    expect(edit.status).toBe(200);
+    expect(String((await Usuario.findById(sup._id)).dependencia_id)).toBe(String(depB._id));
+    expect(await vinculados(depA)).not.toContain(String(sup._id));
+    expect(await vinculados(depB)).toContain(String(sup._id));
+    expect(await vinculados(depC)).toContain(String(sup._id));
+    expect(String((await DependenciaArea.findById(depA._id)).responsable_id || '')).not.toBe(String(sup._id));
+
+    // Su perfil también las muestra
+    const perfil = await request(app).get(`/api/usuarios/${sup._id}`).set(auth(tokenAdmin));
+    expect(perfil.body.dependencias.map((d) => d.nombre_dependencia)).toEqual(['Varias B PRUEBA', 'Varias C PRUEBA']);
+  });
+
+  test('la lista de dependencias se valida: vacía, inválida, inexistente, inactiva o para un contratista', async () => {
+    const sup = await Usuario.findOne({ correo_institucional: 'sup.varias@institucion.edu.co' });
+    const put = (body) => request(app).put(`/api/usuarios/${sup._id}`).set(auth(tokenAdmin)).send(body);
+
+    const vacia = await put({ dependencias_ids: [] });
+    expect(vacia.status).toBe(400);
+    expect(vacia.body.mensaje).toMatch(/al menos una dependencia/);
+    expect((await put({ dependencias_ids: ['no-es-un-id'] })).status).toBe(400);
+    expect((await put({ dependencias_ids: '507f1f77bcf86cd799439011' })).status).toBe(400);
+    expect((await put({ dependencias_ids: ['507f1f77bcf86cd799439099'] })).status).toBe(404);
+    const inactiva = await put({ dependencias_ids: [String(depB._id), String(depInactiva._id)] });
+    expect(inactiva.status).toBe(400);
+    expect(inactiva.body.mensaje).toMatch(/está inactiva/);
+    // Nada cambió
+    expect(String((await Usuario.findById(sup._id)).dependencia_id)).toBe(String(depB._id));
+    expect(await vinculados(depInactiva)).not.toContain(String(sup._id));
+
+    const cont = await request(app).put(`/api/usuarios/${contratista._id}`).set(auth(tokenAdmin)).send({ dependencias_ids: [String(depA._id)] });
+    expect(cont.status).toBe(400);
+    expect(cont.body.mensaje).toMatch(/Solo los supervisores y los responsables/);
+  });
+
+  test('el supervisor crea un responsable de área con varias dependencias y le quita una', async () => {
+    const res = await request(app).post('/api/usuarios').set(auth(tokenSup)).send({
+      nombre_completo: 'Resp Varias PRUEBA', correo_institucional: 'resp.varias@institucion.edu.co', password: PASS,
+      rol: 'ResponsableArea', documento: '1095888021', dependencias_ids: [String(depA._id), String(depC._id)]
+    });
+    expect(res.status).toBe(201);
+    const resp = await Usuario.findOne({ correo_institucional: 'resp.varias@institucion.edu.co' });
+    expect(String(resp.dependencia_id)).toBe(String(depA._id));
+    expect(await vinculados(depA)).toContain(String(resp._id));
+    expect(await vinculados(depC)).toContain(String(resp._id));
+
+    // Al quitarle A, A queda sin responsables: si tuviera firmas pendientes se avisaría
+    const edit = await request(app).patch(`/api/usuarios/${resp._id}`).set(auth(tokenSup)).send({ dependencias_ids: [String(depC._id)] });
+    expect(edit.status).toBe(200);
+    expect(await vinculados(depA)).not.toContain(String(resp._id));
+    expect(String((await Usuario.findById(resp._id)).dependencia_id)).toBe(String(depC._id));
+  });
+});

@@ -5,7 +5,7 @@
       <div class="col-12 col-md">
         <div class="text-h4 text-primary text-weight-bold">Supervisores</div>
         <div class="text-subtitle2 text-grey-7">
-          Supervisores de contratos, su dependencia y su apoyo de supervisión
+          Supervisores de contratos, sus dependencias y su apoyo de supervisión
         </div>
       </div>
       <div class="col-12 col-md-auto">
@@ -72,15 +72,22 @@
 
       <template #body-cell-dependencia="props">
         <q-td :props="props">
-          <q-badge
-            v-if="props.row.dependencia"
-            color="blue-1"
-            text-color="primary"
-            class="text-weight-bold q-pa-xs badge-ajustable"
-          >
-            <q-icon name="apartment" class="q-mr-xs" />
-            {{ props.row.dependencia }}
-          </q-badge>
+          <div v-if="props.row.dependencias?.length" class="column items-start q-gutter-y-xs">
+            <q-badge
+              v-for="(dep, i) in props.row.dependencias"
+              :key="dep.id"
+              :color="dep.activo ? 'blue-1' : 'grey-3'"
+              :text-color="dep.activo ? 'primary' : 'grey-7'"
+              class="text-weight-bold q-pa-xs badge-ajustable"
+            >
+              <q-icon name="apartment" class="q-mr-xs" />
+              {{ dep.nombre }}
+              <span v-if="i === 0 && props.row.dependencias.length > 1" class="q-ml-xs text-weight-regular"
+                >(principal)</span
+              >
+              <span v-if="!dep.activo" class="q-ml-xs text-weight-regular">(inactiva)</span>
+            </q-badge>
+          </div>
           <span v-else class="text-caption text-grey-6">Sin dependencia</span>
         </q-td>
       </template>
@@ -184,17 +191,19 @@
             />
 
             <q-select
-              v-model="supervisor.dependencia_id"
-              :options="opcionesDependencias"
+              v-model="supervisor.dependencias_ids"
+              :options="opcionesDependenciasForm"
               option-label="label"
               option-value="value"
               emit-value
               map-options
-              label="Dependencia del supervisor *"
+              multiple
+              use-chips
+              label="Dependencias del supervisor *"
               outlined
               dense
-              :rules="[(val) => !!val || 'La dependencia es obligatoria']"
-              hint="Área técnica o administrativa a cargo del supervisor"
+              :rules="[(val) => (Array.isArray(val) && val.length > 0) || 'Elija al menos una dependencia']"
+              hint="Puede elegir varias; la primera es la principal"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -330,6 +339,15 @@ const opcionesDependencias = computed(() => {
     }))
 })
 
+// En el formulario también aparecen las dependencias inactivas que ya tiene (para no perderlas)
+const opcionesDependenciasForm = computed(() => {
+  const activas = opcionesDependencias.value
+  const propias = (supervisor.value.dependencias || [])
+    .filter((d) => !activas.some((o) => o.value === d.id))
+    .map((d) => ({ label: `${d.nombre} (inactiva)`, value: d.id }))
+  return [...activas, ...propias]
+})
+
 // Candidatos para el apoyo de supervisión (responsables de área y coordinadores)
 const opcionesApoyo = ref([])
 
@@ -414,6 +432,8 @@ const supervisor = ref({
   telefono: '',
   dependencia: '',
   dependencia_id: null,
+  dependencias: [],
+  dependencias_ids: [],
   apoyo_supervision_id: null,
   password: '',
 })
@@ -439,7 +459,7 @@ const columns = [
   },
   {
     name: 'dependencia',
-    label: 'Dependencia',
+    label: 'Dependencias',
     field: (row) => row.dependencia || '',
     align: 'left',
     sortable: true,
@@ -531,11 +551,14 @@ async function guardarSupervisor() {
   try {
     if (editando.value) {
       // Se guarda primero en el servidor; si falla, el error se muestra y el diálogo sigue abierto
-      await store.editar({ ...supervisor.value })
+      const r = await store.editar({ ...supervisor.value })
       $q.notify({
         type: 'positive',
         message: 'Supervisor actualizado correctamente.',
       })
+      if (r?.aviso) {
+        $q.notify({ type: 'warning', message: r.aviso, timeout: 9000, icon: 'warning' })
+      }
     } else {
       await store.agregar({ ...supervisor.value })
       $q.notify({
@@ -564,8 +587,6 @@ async function guardarSupervisor() {
 
 function nuevoSupervisor() {
   limpiarFormulario()
-  const primera = dependenciasStore.dependencias.find((d) => d.estado !== 'Inactiva')
-  supervisor.value.dependencia_id = primera ? primera._id || primera.id : null
   dialogo.value = true
 }
 
@@ -573,6 +594,8 @@ function editarSupervisor(fila) {
   supervisor.value = {
     ...fila,
     dependencia_id: fila.dependencia_id || null,
+    dependencias: [...(fila.dependencias || [])],
+    dependencias_ids: [...(fila.dependencias_ids || [])],
     apoyo_supervision_id: fila.apoyo_supervision_id || null,
     password: '',
   }
@@ -635,6 +658,8 @@ function limpiarFormulario() {
     telefono: '',
     dependencia: '',
     dependencia_id: null,
+    dependencias: [],
+    dependencias_ids: [],
     apoyo_supervision_id: null,
     password: '',
   }

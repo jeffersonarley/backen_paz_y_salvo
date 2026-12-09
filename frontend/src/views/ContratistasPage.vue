@@ -215,7 +215,7 @@
                 <div class="text-caption">
                   <strong>Supervisor a cargo:</strong> {{ contratista.supervisor || miNombre
                   }}<br />
-                  <strong>Dependencia del supervisor:</strong>
+                  <strong>Dependencias del supervisor:</strong>
                   {{ dependenciaDeSupervisor(contratista.supervisor_id) || '—' }}
                 </div>
               </q-banner>
@@ -248,7 +248,7 @@
               <div class="col-12 col-md-6">
                 <q-input
                   :model-value="dependenciaDeSupervisor(contratista.supervisor_id) || '—'"
-                  label="Dependencia del supervisor"
+                  label="Dependencias del supervisor"
                   outlined
                   dense
                   readonly
