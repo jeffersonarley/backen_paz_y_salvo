@@ -126,7 +126,7 @@ describe('firmasController.procesarFirma - autorización del casillero', () => {
     );
 
     expect(error.statusCode).toBe(403);
-    expect(error.message).toMatch(/No tienes una casilla asignada/i);
+    expect(error.message).toMatch(/No tiene una casilla asignada/i);
     expect(error.message).toMatch(/Responsable TIC/);
   });
 
@@ -442,7 +442,7 @@ describe('firmasController.listarPendientes', () => {
     );
 
     expect(error.statusCode).toBe(403);
-    expect(error.message).toMatch(/No tienes ninguna dependencia asignada/i);
+    expect(error.message).toMatch(/No tiene ninguna dependencia asignada/i);
   });
 });
 

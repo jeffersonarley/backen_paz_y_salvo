@@ -1969,6 +1969,27 @@ describe('Reglas de la solicitud: número consecutivo, teléfono, fechas y horar
     expect((await Contrato.findById(id)).numero_contrato).toBe('CNT-2033-001');
   });
 
+  test('número del contrato en SECOP y fecha del contrato: se normalizan y se validan', async () => {
+    const ok = await crear({ vigencia: 2036, numero_secop: ' co1.pccntr.9937174 ', fecha_contrato: '2026-09-11' });
+    expect(ok.status).toBe(201);
+    expect(ok.body.contrato.numero_secop).toBe('CO1.PCCNTR.9937174');
+    expect(String(ok.body.contrato.fecha_contrato).slice(0, 10)).toBe('2026-09-11');
+
+    const malo = await crear({ vigencia: 2036, numero_secop: 'CNT-2026-001' });
+    expect(malo.status).toBe(400);
+    expect(malo.body.mensaje).toMatch(/CO1\.PCCNTR/);
+    const futura = await crear({ vigencia: 2036, fecha_contrato: '2099-01-01' });
+    expect(futura.status).toBe(400);
+    expect(futura.body.mensaje).toMatch(/posterior a hoy/i);
+
+    // Se corrige al editar el borrador; un número mal escrito se rechaza
+    const id = ok.body.contrato._id;
+    const cambio = await request(app).put(`/api/contratos/${id}`).set(auth(tokenC)).send({ numero_secop: 'CO1.PCCNTR.1234567' });
+    expect(cambio.status).toBe(200);
+    expect((await Contrato.findById(id)).numero_secop).toBe('CO1.PCCNTR.1234567');
+    expect((await request(app).put(`/api/contratos/${id}`).set(auth(tokenC)).send({ numero_secop: 'X' })).status).toBe(400);
+  });
+
   test('ciudad y regional quedan San Gil / Santander por defecto', async () => {
     const res = await crear({ vigencia: 2034 });
     expect(res.body.contrato.ciudad).toBe('San Gil');
@@ -3308,5 +3329,17 @@ describe('Varias dependencias por supervisor y responsable de área', () => {
     expect(edit.status).toBe(200);
     expect(await vinculados(depA)).not.toContain(String(resp._id));
     expect(String((await Usuario.findById(resp._id)).dependencia_id)).toBe(String(depC._id));
+  });
+});
+
+describe('Formato vigente GCCON-F-088 (RF-004)', () => {
+  test('sin configuración guardada responde la versión 1, que es la que se aplica', async () => {
+    const FormatoConfig = require('../src/models/FormatoConfig');
+    const { invalidarCache } = require('../src/services/formatoCache');
+    await FormatoConfig.deleteMany({});
+    invalidarCache();
+    const res = await request(app).get('/api/formatos/vigente');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ codigo_formato: 'GCCON-F-088', numero_version: 1, predeterminado: true });
   });
 });

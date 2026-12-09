@@ -77,7 +77,7 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
     const usuarioId = usuarioIdActual(req);
 
     if (rol === 'Contratista' && String(contrato.usuario) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
     // El Supervisor ve la plantilla de sus contratos; la de otros solo si tiene casillero en ellos
     // (cuando además responde por una dependencia del formato).
@@ -122,7 +122,7 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     // El coordinador asignado o su apoyo de supervisión (cualquiera sea su rol)
     const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
     if (rol === 'Supervisor' && !puedeSupervisar) {
-        throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
+        throw new AppError('Acceso denegado. No está asignado a este contrato.', 403);
     }
     if (rol !== 'Administrador' && !puedeSupervisar) {
         throw new AppError('Acceso denegado. Solo el Supervisor o el Administrador puede configurar la plantilla.', 403);

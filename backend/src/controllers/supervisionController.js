@@ -47,7 +47,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario.id;
     // El Coordinador asignado o su apoyo de supervisión (actúa en su nombre)
     if (!esAdministrador && !actuaComoSupervisor(req.usuario, contrato)) {
-        throw new AppError('Acceso denegado. No estás asignado como supervisor de este contrato.', 403);
+        throw new AppError('Acceso denegado. No está asignado como supervisor de este contrato.', 403);
     }
     const actuaComoApoyo = !esAdministrador && esApoyoDelSupervisor(req.usuario, contrato)
         && String(contrato.supervisor) !== String(usuarioId);

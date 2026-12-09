@@ -235,8 +235,7 @@
             <div class="celda-valor celda-contrato-val">
               <template v-if="datosSolicitud.numeroContrato && datosSolicitud.fechaContrato">
                 <span class="text-weight-bold">{{ datosSolicitud.numeroContrato }}</span>
-                <span class="q-mx-sm">—</span>
-                <span>{{ datosSolicitud.fechaContrato }}</span>
+                del {{ datosSolicitud.fechaContrato }}
               </template>
               <template v-else-if="datosSolicitud.numeroContrato">
                 <span class="text-weight-bold">{{ datosSolicitud.numeroContrato }}</span>
@@ -338,7 +337,7 @@
                     : firmasTabla[fila.id]
                       ? 'Firma registrada de ' + fila.nombres
                       : puedeFirmarFila(fila)
-                        ? 'Clic para estampar su firma como responsable de esta dependencia'
+                        ? 'Clic para firmar como responsable de esta dependencia'
                         : 'Firma reservada exclusivamente para ' + fila.nombres
               "
             >
@@ -515,10 +514,10 @@
           <div class="text-caption text-grey-8 q-mb-sm">
             {{
               suplenciaFirmando
-                ? `Usted firma como apoyo de supervisión de ${suplenciaFirmando}, que no puede hacerlo. En el formato quedará la constancia. Pegue su firma con Ctrl + V, cárguela como imagen o dibújela con el lápiz.`
+                ? `Usted firma como apoyo de supervisión de ${suplenciaFirmando}, que no puede hacerlo. En el formato quedará la constancia. Dibújela, péguela con Ctrl + V o cárguela como imagen.`
                 : firmandoFila
-                  ? `Firma de ${nombreFirmante}. Pegue con Ctrl + V, cárguela como imagen o dibújela con el lápiz.`
-                  : 'Pegue su firma con Ctrl + V, cárguela como imagen o trácela en el recuadro. Se estampará directamente en este certificado.'
+                  ? `Firma de ${nombreFirmante}. Dibújela, péguela con Ctrl + V o cárguela como imagen.`
+                  : 'Dibuje su firma, péguela con Ctrl + V o cárguela como imagen. Aparecerá en este formato.'
             }}
           </div>
           <FirmaCanvas ref="canvasRef" />
@@ -529,7 +528,7 @@
           <q-btn
             color="positive"
             icon="verified"
-            label="Estampar en Certificado"
+            label="Firmar"
             :loading="guardandoFirma"
             @click="guardarFirmaCertificado"
           />
@@ -684,8 +683,8 @@
               <q-input
                 v-model="formularioEdicion.numeroContrato"
                 readonly
-                label="Número de Contrato *"
-                placeholder="Ej. CNT-2026-001"
+                label="Número del contrato (SECOP)"
+                placeholder="Ej. CO1.PCCNTR.1234567"
                 outlined
                 dense
               >
@@ -698,8 +697,8 @@
               <q-input
                 v-model="formularioEdicion.fechaContrato"
                 readonly
-                label="Fecha de Inicio / Firma de Contrato"
-                placeholder="Ej. 18/09/2026"
+                label="Fecha del contrato"
+                placeholder="Ej. 11/09/2026"
                 outlined
                 dense
               >
@@ -812,7 +811,11 @@ import api from '../services/api'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
 import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import logoSena from '../images/logo-sena.png'
-import { fechaColombia, fechaISOColombia, fechaCalendario } from '../utils/fechas.js'
+import { fechaISOColombia, fechaLargaColombia, fechaDMY } from '../utils/fechas.js'
+import { documentoConPuntos } from '../utils/validaciones.js'
+
+// Oficina donde se ejecuta el contrato (igual que en el servidor: backend/src/utils/datosFormato.js)
+const OFICINA_EJECUCION = 'Centro Agroturístico y jurisdicción'
 
 const $q = useQuasar()
 const router = useRouter()
@@ -1670,7 +1673,7 @@ async function guardarFirmaCertificado() {
   if (!dataUrl) {
     $q.notify({
       type: 'warning',
-      message: 'Debe dibujar, cargar o pegar una firma antes de estampar.',
+      message: 'Dibuje, pegue o cargue su firma antes de firmar.',
       icon: 'warning',
     })
     return
@@ -1799,7 +1802,7 @@ const datosSolicitud = ref({
   contratista: '',
   identificacion: '',
   ciudad: '',
-  fecha: fechaColombia(new Date()),
+  fecha: fechaLargaColombia(new Date()),
   regional: '',
   direccion: '',
   contrato: '',
@@ -1992,12 +1995,6 @@ async function alGuardarPlantilla() {
   }
 }
 
-// Solo para fechas de calendario (fecha_inicio, fecha_fin), guardadas a medianoche UTC.
-// Los instantes (updatedAt, createdAt) usan fechaColombia.
-function formatearFecha(valor) {
-  return fechaCalendario(valor)
-}
-
 // El parámetro de la ruta puede ser el _id, el número de contrato o el número de solicitud
 function resolverContratoId(codigo) {
   if (!codigo) return null
@@ -2042,17 +2039,17 @@ async function cargarDesdeServidor(id) {
     _id: c._id,
     contratoId: c._id,
     contratista: c.nombre_contratista || c.usuario?.nombre_completo || '',
-    identificacion: c.identificacion_contratista || '',
+    // Con puntos de miles, como en el formato oficial
+    identificacion: documentoConPuntos(c.identificacion_contratista),
     ciudad: c.ciudad || 'San Gil',
-    // Instante de la última actualización: se muestra en hora de Colombia
-    fecha: fechaColombia(c.updatedAt) || fechaColombia(new Date()),
+    // Instante de la última actualización, en hora de Colombia y en letras («Diciembre 16 de 2026»)
+    fecha: fechaLargaColombia(c.updatedAt) || fechaLargaColombia(new Date()),
     regional: c.regional || 'Santander',
-    direccion: c.direccion_oficina || c.dependencia?.nombre_dependencia || '',
-    numeroContrato: c.numero_contrato || '',
-    fechaContrato: formatearFecha(c.fecha_inicio),
-    contrato: c.numero_contrato
-      ? `${c.numero_contrato}${c.fecha_inicio ? ` — ${formatearFecha(c.fecha_inicio)}` : ''}`
-      : '',
+    direccion: c.direccion_oficina || OFICINA_EJECUCION,
+    // Número del contrato en SECOP y fecha en que se firmó; las solicitudes antiguas no lo tienen
+    numeroContrato: c.numero_secop || c.numero_contrato || '',
+    fechaContrato: c.fecha_contrato ? fechaDMY(c.fecha_contrato) : '',
+    contrato: c.numero_secop || c.numero_contrato || '',
     causalTerminacion: c.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO',
     clasificacion: c.clasificacion || 'Publica',
     valorObligacionesPendientes: c.valor_obligaciones_pendientes || '',

@@ -20,6 +20,12 @@ const validarFechas = [
     }).withMessage('La fecha de fin no puede ser anterior a la fecha de inicio.')
 ];
 
+// Número del contrato en SECOP y fecha del contrato (opcionales; el controlador valida la forma)
+const validarDatosContrato = [
+  body('numero_secop').optional({ nullable: true }).isString().withMessage('El número del contrato en SECOP debe ser texto.').bail().isLength({ max: 40 }).withMessage('El número del contrato en SECOP es demasiado largo.'),
+  body('fecha_contrato').optional({ nullable: true, values: 'falsy' }).isISO8601().withMessage('La fecha del contrato no es válida.')
+];
+
 // Un mismo código de inventario no puede aparecer dos veces en la solicitud (se escribió dos
 // veces el mismo bien). Se pueden repetir los textos que se usan para los bienes sin placa.
 const SIN_PLACA = /^(n\/?a|s\/?n|sin\s*(placa|c[oó]digo)|no\s*aplica|-+|0+)$/i;
@@ -46,6 +52,7 @@ const validarContrato = [
   body('telefono').isString().withMessage('El teléfono debe ser texto.').bail().trim().notEmpty().withMessage('El teléfono es obligatorio.').isLength({ max: 30 }).withMessage('El teléfono es demasiado largo.'),
   body('dependencia').isString().withMessage('La dependencia debe ser texto.').bail().trim().notEmpty().withMessage('La dependencia es obligatoria.'),
   body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }).withMessage('El objeto contractual es demasiado largo.'),
+  ...validarDatosContrato,
   ...validarFechas,
   body('bienes').isArray({ min: 1, max: 200 }).withMessage('Debe incluir entre 1 y 200 bienes.'),
   body('bienes.*.descripcion').isString().withMessage('La descripción de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener descripción.').isLength({ max: 500 }).withMessage('La descripción de un bien es demasiado larga.'),
@@ -62,6 +69,7 @@ const validarActualizacion = [
   body('telefono').optional().isString().withMessage('El teléfono debe ser texto.').isLength({ max: 30 }),
   body('dependencia').optional().isString().withMessage('La dependencia debe ser texto.'),
   body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }),
+  ...validarDatosContrato,
   ...validarFechas,
   // Inventario opcional: si se envía, reemplaza la lista completa
   body('bienes').optional().isArray({ min: 1, max: 200 }).withMessage('Debe incluir entre 1 y 200 bienes.'),

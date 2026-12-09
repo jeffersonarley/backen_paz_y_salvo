@@ -7,15 +7,8 @@
           {{ esContratista ? 'Seguimiento de Paz y Salvo y Firma' : 'Aprobaciones y Firmas' }}
         </div>
         <div class="text-subtitle2 text-grey-7">
-          Certificado GCCON-F-088 —
-          <span v-if="esContratista" class="text-weight-bold text-primary">Vista Contratista</span>
-          <span v-else-if="esResponsableArea" class="text-weight-bold text-primary"
-            >Vista Responsable de Área</span
-          >
-          <span v-else class="text-weight-bold text-primary"
-            >Firmas de las dependencias a su cargo</span
-          >
-          {{ solicitudActual ? ` | Solicitud: ${etiquetaSolicitud}` : '' }}
+          {{ esContratista ? 'Avance de las firmas de su paz y salvo' : 'Casillas de las dependencias a su cargo' }}
+          {{ solicitudActual ? ` · Solicitud ${etiquetaSolicitud}` : '' }}
         </div>
       </div>
 
@@ -25,15 +18,8 @@
           outline
           color="primary"
           icon="list"
-          label="Ver Todas las Solicitudes"
+          label="Ver todas"
           @click="volverALista"
-        />
-        <q-btn
-          outline
-          color="primary"
-          icon="arrow_back"
-          label="Volver a Solicitudes"
-          @click="router.push({ name: 'solicitudes' })"
         />
         <q-btn
           v-if="solicitudActual?.tieneCertificado"
@@ -64,7 +50,7 @@
           <div class="text-caption text-grey-7 q-mb-md">
             {{
               esContratista
-                ? 'Consulte el estado de su trámite en tiempo real. Cuando las dependencias otorguen el visto bueno en bienes, podrá estampar su firma final.'
+                ? 'Consulte el avance de su trámite. Cuando todas las dependencias firmen, podrá firmar usted.'
                 : 'Solicitudes aprobadas por el supervisor que esperan la firma de una dependencia a su cargo. Revise los bienes y firme la casilla o recházela con observaciones.'
             }}
           </div>
@@ -136,7 +122,7 @@
                     icon="report_problem"
                     @click="irADetalle(props.row)"
                   >
-                    <q-tooltip>Ver Novedades y Bienes Pendientes</q-tooltip>
+                    <q-tooltip>Ver la novedad reportada</q-tooltip>
                   </q-btn>
                   <q-btn
                     v-else-if="props.row.estado === 'Firmado' || props.row.estado === 'Finalizado'"
@@ -147,7 +133,7 @@
                     icon="verified"
                     @click="irADetalle(props.row)"
                   >
-                    <q-tooltip>Paz y Salvo Aprobado - Ver Detalle y Firmas</q-tooltip>
+                    <q-tooltip>Ver el paz y salvo y sus firmas</q-tooltip>
                   </q-btn>
                   <q-btn
                     v-else
@@ -158,7 +144,7 @@
                     icon="visibility"
                     @click="irADetalle(props.row)"
                   >
-                    <q-tooltip>Consultar Estado de Revisión</q-tooltip>
+                    <q-tooltip>Ver el estado del trámite</q-tooltip>
                   </q-btn>
                 </template>
 
@@ -167,14 +153,16 @@
                 <template v-else-if="!esContratista">
                   <!-- Botón Firmar / Dictamen Positivo -->
                   <q-btn
-                    flat
-                    round
+                    unelevated
                     dense
+                    no-caps
                     color="positive"
                     icon="draw"
+                    label="Firmar"
+                    class="q-px-sm q-mr-xs"
                     @click="seleccionarYFirmar(props.row)"
                   >
-                    <q-tooltip>Firmar / Estampar Paz y Salvo</q-tooltip>
+                    <q-tooltip>Firmar la casilla de su dependencia</q-tooltip>
                   </q-btn>
 
                   <!-- Botón Rechazar / Novedad con Observaciones o Bienes Faltantes -->
@@ -186,7 +174,7 @@
                     icon="report_problem"
                     @click="abrirModalRechazo(props.row)"
                   >
-                    <q-tooltip>Rechazar con Observaciones / Novedad de Bienes</q-tooltip>
+                    <q-tooltip>Rechazar e indicar la novedad</q-tooltip>
                   </q-btn>
 
                   <!-- Botón Revisar Detalle e Inventario -->
@@ -198,7 +186,7 @@
                     icon="inventory_2"
                     @click="irADetalle(props.row)"
                   >
-                    <q-tooltip>Ver Detalle e Inventario de Bienes</q-tooltip>
+                    <q-tooltip>Ver los bienes del inventario</q-tooltip>
                   </q-btn>
                 </template>
 
@@ -212,7 +200,7 @@
                     icon="inventory_2"
                     @click="irADetalle(props.row)"
                   >
-                    <q-tooltip>Consultar Detalle e Inventario</q-tooltip>
+                    <q-tooltip>Ver los bienes del inventario</q-tooltip>
                   </q-btn>
                 </template>
 
@@ -225,7 +213,7 @@
                   icon="description"
                   @click="verPdfFila(props.row)"
                 >
-                  <q-tooltip>Ver certificado GCCON-F-088</q-tooltip>
+                  <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
                 </q-btn>
               </q-td>
             </template>
@@ -274,7 +262,7 @@
                   icon="description"
                   @click="verPdfFila(props.row)"
                 >
-                  <q-tooltip>Ver certificado GCCON-F-088</q-tooltip>
+                  <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
                 </q-btn>
               </q-td>
             </template>
@@ -563,7 +551,7 @@
                 v-if="contratistaPuedeFirmar"
                 color="positive"
                 icon="draw"
-                label="Estampar Firma y Cerrar Paz y Salvo (GCCON-F-088)"
+                label="Firmar mi paz y salvo"
                 unelevated
                 class="full-width text-weight-bold"
                 @click="abrirModalFirma"
@@ -666,16 +654,15 @@
         <q-card-section class="bg-primary text-white row items-center justify-between no-wrap">
           <div class="text-h6">
             <q-icon name="draw" class="q-mr-sm" />
-            Estampar Firma Manuscrita
+            Su firma
           </div>
           <q-btn icon="close" flat round dense v-close-popup />
         </q-card-section>
 
         <q-card-section class="q-pa-md">
           <div class="text-caption text-grey-8 q-mb-sm">
-            Dibuje su firma en el recuadro (o cargue una imagen PNG/JPEG de máximo 512 KB). La firma
-            queda registrada en el sistema junto con un código de verificación (hash) y se muestra
-            en el certificado oficial.
+            Dibújela en el recuadro, péguela con Ctrl + V o cargue una imagen PNG o JPEG (máximo
+            512 KB). Queda registrada con un código de verificación y aparece en el formato.
           </div>
           <FirmaCanvas ref="canvasRef" />
         </q-card-section>
@@ -685,7 +672,7 @@
           <q-btn
             color="positive"
             icon="verified"
-            label="Confirmar y Estampar en PDF"
+            label="Firmar"
             :loading="procesandoFirma"
             @click="solicitarConfirmacionFirma"
           />
@@ -699,16 +686,16 @@
         <q-card-section class="bg-negative text-white row items-center justify-between no-wrap">
           <div class="text-h6 text-weight-bold">
             <q-icon name="report_problem" class="q-mr-sm" />
-            Dictamen con Observaciones / Rechazo de Firma
+            Rechazar la casilla
           </div>
           <q-btn icon="close" flat round dense v-close-popup />
         </q-card-section>
 
         <q-card-section class="q-pa-md">
           <div class="text-caption text-grey-8 q-mb-md">
-            Si el contratista tiene bienes pendientes de devolución en su área, elementos dañados o
-            soporte incompleto, emita este dictamen negativo. El trámite pasará a estado
-            <strong>Rechazado</strong> y se notificará para su subsanación.
+            Úselo si el contratista tiene bienes por devolver, elementos dañados o soportes
+            incompletos con su dependencia. El trámite queda <strong>Rechazado</strong> y se le avisa
+            al contratista y a su supervisor para que lo corrijan.
           </div>
 
           <!-- Resumen de la Solicitud -->
@@ -1329,17 +1316,17 @@ function solicitarConfirmacionFirma() {
   if (!canvasRef.value?.exportarBase64()) {
     $q.notify({
       type: 'warning',
-      message: 'Debe dibujar, cargar o pegar una firma antes de estampar.',
+      message: 'Dibuje, pegue o cargue su firma antes de firmar.',
     })
     return
   }
   $q.dialog({
-    title: 'Confirmación de Firma (GCCON-F-088)',
+    title: 'Confirmar firma',
     message: esContratista.value
-      ? '¿Confirma que desea estampar su firma como contratista para dar constancia de recibo y cierre de este trámite?'
-      : '¿Confirma que desea emitir y registrar su dictamen de firma y paz y salvo para este contrato?',
+      ? '¿Firma su paz y salvo? Con su firma termina el trámite.'
+      : '¿Firma la casilla de su dependencia? Con su firma certifica que el contratista está a paz y salvo con ella.',
     ok: {
-      label: 'Sí, Confirmar y Estampar',
+      label: 'Sí, firmar',
       color: 'positive',
       icon: 'verified',
     },
@@ -1360,7 +1347,7 @@ async function confirmarFirma() {
   if (!dataUrl) {
     $q.notify({
       type: 'warning',
-      message: 'Debe dibujar, cargar o pegar una firma antes de estampar.',
+      message: 'Dibuje, pegue o cargue su firma antes de firmar.',
     })
     return
   }

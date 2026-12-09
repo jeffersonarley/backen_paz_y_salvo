@@ -113,7 +113,7 @@ describe('plantillaController.obtenerPlantilla', () => {
     );
 
     expect(error.statusCode).toBe(403);
-    expect(error.message).toMatch(/no te pertenece/i);
+    expect(error.message).toMatch(/no le pertenece/i);
   });
 
   test('el Supervisor no puede ver la plantilla de un contrato que no supervisa (sin casillero en él)', async () => {

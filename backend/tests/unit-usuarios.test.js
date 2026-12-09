@@ -314,7 +314,7 @@ describe('usuarioController.obtenerUsuario', () => {
     );
 
     expect(error.statusCode).toBe(403);
-    expect(error.message).toMatch(/no te pertenece/i);
+    expect(error.message).toMatch(/no está a su cargo/i);
   });
 
   test('el Supervisor sí puede ver el perfil de un responsable de área', async () => {
@@ -430,7 +430,7 @@ describe('usuarioController.actualizarUsuario', () => {
     );
 
     expect(error.statusCode).toBe(400);
-    expect(error.message).toMatch(/tu propio rol/i);
+    expect(error.message).toMatch(/su propio rol/i);
   });
 
   test('no permite asignar un rol fuera de la jerarquía', async () => {

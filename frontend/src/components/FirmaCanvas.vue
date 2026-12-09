@@ -2,11 +2,12 @@
   <div class="firma-canvas" @paste="alPegar">
     <q-toolbar class="q-pa-none q-mb-sm row items-center q-gutter-xs">
       <q-btn
+        flat
         dense
         color="primary"
         icon="content_paste"
-        label="Pegar Firma (Ctrl+V)"
-        class="q-px-sm text-weight-bold"
+        label="Pegar (Ctrl+V)"
+        class="q-px-sm"
         @click="pegarPortapapeles"
       >
         <q-tooltip>Pegar imagen de firma desde el portapapeles</q-tooltip>
@@ -17,7 +18,7 @@
         dense
         color="primary"
         icon="upload_file"
-        label="Subir Imagen"
+        label="Subir imagen"
         class="q-px-sm"
         @click="seleccionarArchivo"
       >
@@ -31,7 +32,7 @@
         dense
         color="grey-7"
         icon="cleaning_services"
-        label="Limpiar / Dibujar"
+        label="Borrar"
         @click="limpiar"
       >
         <q-tooltip>Borrar firma y empezar de nuevo</q-tooltip>
@@ -73,7 +74,7 @@
             size="xs"
             color="primary"
             icon="crop"
-            label="Auto-Ajustar"
+            label="Ajustar"
             @click="ejecutarAutoRecorte"
           >
             <q-tooltip>Recortar márgenes vacíos para que la firma resalte</q-tooltip>
@@ -85,7 +86,7 @@
             size="xs"
             :color="fondoTransparente ? 'positive' : 'grey-8'"
             icon="auto_fix_high"
-            :label="fondoTransparente ? 'Fondo Transparente ✓' : 'Quitar Fondo Blanco'"
+            :label="fondoTransparente ? 'Fondo transparente ✓' : 'Quitar fondo blanco'"
             @click="toggleFondo"
           >
             <q-tooltip>Hacer transparente el fondo blanco del papel</q-tooltip>
@@ -176,12 +177,10 @@
         @paste="alPegar"
       />
       <div v-if="!tieneTrazo" class="guia-pegar pointer-events-none">
-        <q-icon name="content_paste" size="36px" color="primary" class="q-mb-xs" />
-        <div class="text-subtitle2 text-primary text-weight-bold">
-          Pegue su firma con Ctrl + V o use los botones de arriba
-        </div>
+        <q-icon name="draw" size="36px" color="primary" class="q-mb-xs" />
+        <div class="text-subtitle2 text-primary text-weight-bold">Dibuje aquí su firma</div>
         <div class="text-caption text-grey-7">
-          Puede subir una foto o captura de su firma, o dibujarla aquí con el ratón o el dedo
+          Con el ratón o el dedo. También puede pegarla (Ctrl + V) o subir una foto
         </div>
       </div>
     </div>

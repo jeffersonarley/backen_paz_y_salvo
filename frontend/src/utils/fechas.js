@@ -22,6 +22,27 @@ export function fechaISOColombia(valor = new Date()) {
   return d ? d.toLocaleDateString('en-CA', { timeZone: ZONA_COLOMBIA }) : ''
 }
 
+const MESES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+]
+
+// Instante -> 'Diciembre 16 de 2026' en hora de Colombia (así escribe la fecha el formato oficial)
+export function fechaLargaColombia(valor) {
+  const iso = fechaISOColombia(valor)
+  if (!iso) return ''
+  const [anio, mes, dia] = iso.split('-')
+  return `${MESES[Number(mes) - 1]} ${Number(dia)} de ${anio}`
+}
+
+// Fecha de calendario (guardada en UTC) -> 'DD/MM/AAAA', con ceros como en el formato oficial
+export function fechaDMY(valor) {
+  const d = aFecha(valor)
+  if (!d) return ''
+  const [anio, mes, dia] = d.toISOString().slice(0, 10).split('-')
+  return `${dia}/${mes}/${anio}`
+}
+
 // Fecha de calendario (guardada a medianoche UTC) -> 'D/M/AAAA'
 export function fechaCalendario(valor) {
   const d = aFecha(valor)

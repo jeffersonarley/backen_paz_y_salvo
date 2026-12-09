@@ -71,6 +71,17 @@ const contratoSchema = new mongoose.Schema({
         trim: true,
         default: null
     },
+    // Número del contrato en SECOP II (p. ej. CO1.PCCNTR.9937174) y fecha en que se firmó.
+    // El formato los muestra como «CO1.PCCNTR.9937174 del 11/09/2026».
+    numero_secop: {
+        type: String,
+        trim: true,
+        default: null
+    },
+    fecha_contrato: {
+        type: Date,
+        default: null
+    },
     direccion_oficina: {
         type: String,
         trim: true,

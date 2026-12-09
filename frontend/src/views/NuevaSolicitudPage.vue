@@ -28,9 +28,9 @@
                 <q-icon name="info" color="primary" />
               </template>
               <div>
-                <strong>Vigencia y Contrato Anual:</strong> Seleccione el año de vigencia. El número
-                de contrato lo asigna el sistema de forma consecutiva al guardar la solicitud.
-                Verifique su identificación para el certificado oficial GCCON-F-088.
+                <strong>Datos del contrato:</strong> elija la vigencia y escriba el número del contrato en
+                SECOP con su fecha; así aparecen en el formato GCCON-F-088. El consecutivo interno lo
+                asigna el sistema al guardar.
               </div>
             </q-banner>
 
@@ -57,9 +57,9 @@
                   outlined
                   dense
                   readonly
-                  label="Número de Contrato"
+                  label="Consecutivo interno"
                   placeholder="Se asigna al guardar"
-                  hint="Consecutivo asignado por el sistema"
+                  hint="Lo asigna el sistema"
                 >
                   <template #prepend>
                     <q-icon name="description" color="primary" />
@@ -164,6 +164,60 @@
               placeholder="Descripción breve del objeto del contrato"
               :rules="[(val) => !!val || 'El objeto contractual es obligatorio']"
             />
+
+            <!-- Número del contrato en SECOP y fecha en que se firmó (van en el formato GCCON-F-088) -->
+            <div class="row q-col-gutter-sm">
+              <div class="col-12 col-sm-6">
+                <q-input
+                  v-model="form.numeroSecop"
+                  outlined
+                  dense
+                  label="Número del contrato en SECOP *"
+                  placeholder="CO1.PCCNTR.1234567"
+                  hint="Tal como aparece en SECOP II"
+                  :rules="reglasSecop"
+                  @blur="form.numeroSecop = normalizarSecop(form.numeroSecop)"
+                >
+                  <template #prepend>
+                    <q-icon name="tag" color="primary" />
+                  </template>
+                </q-input>
+              </div>
+              <div class="col-12 col-sm-6">
+                <q-input
+                  v-model="form.fechaContrato"
+                  outlined
+                  dense
+                  readonly
+                  label="Fecha del contrato *"
+                  stack-label
+                  hint="Fecha en que se firmó el contrato"
+                  :rules="reglasFechaContrato"
+                  @click="popupContrato && popupContrato.show()"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy
+                        ref="popupContrato"
+                        cover
+                        transition-show="scale"
+                        transition-hide="scale"
+                      >
+                        <q-date
+                          v-model="form.fechaContrato"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaContrato"
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
+              </div>
+            </div>
 
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-sm-6">
@@ -358,6 +412,15 @@ import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
 import { ahoraColombia, esDiaHabil, reglasRangoFechas } from '../utils/rangoFechas.js'
 import InventarioBienes from '../components/InventarioBienes.vue'
+import { reglasSecop, normalizarSecop, reglasFechaContratoHasta } from '../utils/validaciones.js'
+import { fechaISOColombia } from '../utils/fechas.js'
+
+// Fecha del contrato: hasta hoy (hora de Colombia)
+const hoyContrato = fechaISOColombia()
+const reglasFechaContrato = reglasFechaContratoHasta(hoyContrato)
+// En el calendario solo se pueden elegir días hasta hoy (q-date usa AAAA/MM/DD)
+const opcionesFechaContrato = (dia) => dia <= hoyContrato.replace(/-/g, '/')
+const popupContrato = ref(null)
 
 const router = useRouter()
 const store = useSolicitudesStore()
@@ -376,6 +439,8 @@ const form = ref({
   telefono: auth.usuario?.telefono || '',
   dependencia: null,
   objeto: '',
+  numeroSecop: '',
+  fechaContrato: '',
   fechaInicio: '',
   fechaFin: '',
   supervisor: null,
@@ -568,6 +633,8 @@ async function guardarSolicitud() {
       estado_bien: b.estado_bien || 'Bueno',
     })),
     objeto_contractual: form.value.objeto || '',
+    numero_secop: normalizarSecop(form.value.numeroSecop),
+    fecha_contrato: form.value.fechaContrato || null,
     fecha_inicio: form.value.fechaInicio || null,
     fecha_fin: form.value.fechaFin || null,
     // Datos del formato GCCON-F-088 que elige el contratista (PUT /:id/formato). La cédula y el
@@ -630,12 +697,12 @@ async function guardarSolicitud() {
     } else if (contratoId && !certificadoSubido) {
       Notify.create({
         type: 'info',
-        message:
-          'Para enviarla a su supervisor, adjunte el certificado de Mi Inventario desde Solicitudes.',
+        message: 'Ahora adjunte el certificado de Mi Inventario para poder enviarla a su supervisor.',
         position: 'top-right',
         timeout: 6000,
       })
-      router.push({ name: 'solicitudes' })
+      // Abre de una vez el diálogo para adjuntarlo
+      router.push({ name: 'solicitudes', state: { adjuntar: contratoId } })
     } else if (contratoId) {
       Dialog.create({
         title: '¿Enviar a su supervisor?',

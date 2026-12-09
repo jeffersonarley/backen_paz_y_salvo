@@ -1,17 +1,38 @@
+const path = require('path');
+const fs = require('fs');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
+const {
+  OFICINA_EJECUCION, REGIONAL, documentoConPuntos, fechaLarga, fechaDMY, numeroYFechaContrato
+} = require('../utils/datosFormato');
 
-// Texto legible de cada causal de terminación del formato GCCON-F-088
-const CAUSALES_TEXTO = {
-  LIQUIDACION_MUTUO_ACUERDO: 'Liquidación por Mutuo Acuerdo',
-  CESION: 'Cesión',
-  LIQUIDACION_ANTICIPADA: 'Liquidación Anticipada por Mutuo Acuerdo',
-  TERMINACION_UNILATERAL: 'Terminación Unilateral',
-};
+// PDF del paz y salvo GCCON-F-088 con la misma cuadrícula del formato oficial (hoja 1) y un anexo
+// de verificación (hoja 2: inventario registrado, firmas con su código y QR). Es el que se adjunta
+// al correo final y el que se descarga desde la solicitud.
 
-// Decodifica la firma del contratista (PNG base64) a un Buffer utilizable por pdfkit.
-// Devuelve null si no hay firma o si el dato no es válido.
-function decodificarFirmaContratista(base64) {
+// Causales de terminación en el orden del formato
+const CAUSALES = [
+  ['LIQUIDACION_MUTUO_ACUERDO', 'LIQUIDACIÓN POR MUTUO ACUERDO'],
+  ['CESION', 'CESIÓN'],
+  ['LIQUIDACION_ANTICIPADA', 'LIQUIDACIÓN ANTICIPADA POR MUTUO ACUERDO'],
+  ['TERMINACION_UNILATERAL', 'TERMINACIÓN UNILATERAL'],
+];
+const CLASIFICACIONES = [
+  ['Publica', 'Pública'],
+  ['Publica Clasificada', 'Pública Clasificada'],
+  ['Publica Reservada', 'Pública Reservada'],
+];
+
+const RUTA_LOGO = path.join(__dirname, '..', 'assets', 'logo-sena.png');
+let logo = null;
+try {
+  logo = fs.readFileSync(RUTA_LOGO);
+} catch {
+  logo = null; // sin logo el formato se genera igual
+}
+
+// Imagen de firma guardada en base64 (con o sin prefijo data:) -> Buffer; null si no hay o no es válida
+function decodificarImagen(base64) {
   if (!base64 || typeof base64 !== 'string') return null;
   try {
     const limpio = base64.replace(/^data:image\/(png|jpe?g);base64,/i, '').replace(/\s/g, '');
@@ -22,12 +43,34 @@ function decodificarFirmaContratista(base64) {
   }
 }
 
-// Genera el PDF oficial GCCON-F-088 EN MEMORIA y devuelve un Buffer.
-// (No se escribe en disco: en Vercel/serverless el sistema de archivos es de solo lectura.)
-// `firma` es un Buffer de imagen (PNG/JPEG) del responsable de área, o null.
-const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) => {
-  const doc = new PDFDocument({ size: 'LETTER', margin: 45, compress: false });
+const idDe = (valor) => (valor && (valor._id || valor)) ? String(valor._id || valor) : '';
 
+// Filas del formato cuando no se recibe la plantilla: una por cada área con casilla y la del supervisor
+function filasDesdeFirmas(firmas, contrato) {
+  const filas = (firmas || []).map((f, i) => ({
+    id_fila: i + 1,
+    dependencia: (f.area_id?.nombre_dependencia || 'Dependencia').toUpperCase(),
+    dependencia_id: f.area_id?._id || f.area_id || null,
+    nombres: f.nombre_firmante ? [f.nombre_firmante] : [],
+    aplica: true,
+  }));
+  filas.push({
+    id_fila: 14,
+    dependencia: 'SUPERVISOR DE CONTRATO',
+    dependencia_id: null,
+    nombres: contrato.supervisor?.nombre_completo ? [contrato.supervisor.nombre_completo] : [],
+    aplica: true,
+  });
+  return filas;
+}
+
+// Genera el PDF EN MEMORIA y devuelve un Buffer (en Vercel el disco es de solo lectura).
+//   contrato: solicitud (con dependencia, supervisor y firmante_supervisor poblados si se tienen)
+//   bienes:   inventario registrado
+//   firmas:   casillas de las áreas (TrazabilidadFirma con area_id poblado y '+firma_imagen')
+//   filas:    filas de la plantilla del contrato (plantillaService.obtenerPlantillaContrato)
+const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) => {
+  const doc = new PDFDocument({ size: 'LETTER', margin: 28, compress: false });
   const partes = [];
   const bufferFinal = new Promise((resolve, reject) => {
     doc.on('data', (parte) => partes.push(parte));
@@ -35,217 +78,301 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
     doc.on('error', reject);
   });
 
-  const anchoUtil = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-  const nombreDependencia = contrato.dependencia?.nombre_dependencia || contrato.dependencia || 'N/A';
-  const clasificacion = contrato.clasificacion || 'Publica';
-  const causal = contrato.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO';
+  const M = doc.page.margins.left;
+  const W = doc.page.width - M * 2;
+  const limite = () => doc.page.height - doc.page.margins.bottom;
   const version = contrato.version_formato || 1;
-  // Fecha en que se expide el documento, igual que la muestra el certificado en pantalla: la
-  // última actualización de la solicitud (en una finalizada, el cierre), en hora de Colombia.
-  // Antes se tomaba la fecha de inicio del contrato (una fecha futura) y, al formatearla en la
-  // zona del servidor, además salía un día antes.
-  const fechaBase = contrato.updatedAt ? new Date(contrato.updatedAt) : new Date();
-  const fechaExpedicion = (Number.isNaN(fechaBase.getTime()) ? new Date() : fechaBase)
-    .toLocaleDateString('es-CO', { timeZone: 'America/Bogota' });
+  const finalizado = contrato.estado === 'Finalizado';
+  doc.lineWidth(0.6).strokeColor('#000000').fillColor('#000000');
 
-  // ---------------------------------------------------------------------------
-  // Cabecera oficial SENA
-  // ---------------------------------------------------------------------------
-  doc.font('Helvetica-Bold').fontSize(13).fillColor('#000000')
-    .text('SERVICIO NACIONAL DE APRENDIZAJE - SENA', { align: 'center' });
-  doc.font('Helvetica').fontSize(8)
-    .text('Sistema de Gestión de la Calidad', { align: 'center' });
-  doc.moveDown(0.4);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('PROCESO: GESTIÓN CONTRACTUAL', { align: 'center' });
-  doc.font('Helvetica').fontSize(9)
-    .text('NOMBRE DEL FORMATO: ENTREGA DE BIENES E INFORMACIÓN DE EJECUCIÓN CONTRACTUAL POR EL CONTRATISTA', { align: 'center' });
-  doc.moveDown(0.4);
-  doc.font('Helvetica-Bold').fontSize(10)
-    .text(`Código: GCCON-F-088    Versión: ${version}`, { align: 'right' });
-  doc.moveDown(0.3);
-
-  doc.moveTo(doc.page.margins.left, doc.y).lineTo(doc.page.width - doc.page.margins.right, doc.y).stroke();
-  doc.moveDown(0.5);
-
-  // ---------------------------------------------------------------------------
-  // Tabla de clasificación de la información
-  // ---------------------------------------------------------------------------
-  doc.font('Helvetica-Bold').fontSize(9).text('CLASIFICACIÓN DE LA INFORMACIÓN');
-  const clasificaciones = ['Publica', 'Publica Clasificada', 'Publica Reservada'];
-  const colW = anchoUtil / clasificaciones.length;
-  const yClasif = doc.y + 2;
-  clasificaciones.forEach((c, i) => {
-    const x = doc.page.margins.left + i * colW;
-    doc.rect(x, yClasif, colW, 22).stroke();
-    const marcada = clasificacion === c || (!clasificacion && c === 'Publica');
-    doc.font('Helvetica').fontSize(8).fillColor('#000000')
-      .text(`${marcada ? '[X]' : '[ ]'} ${c}`, x + 4, yClasif + 7, { width: colW - 8 });
-  });
-  // Vuelve el cursor al margen izquierdo: el texto de la última celda lo dejó en la tercera columna
-  doc.x = doc.page.margins.left;
-  doc.y = yClasif + 28;
-  doc.moveDown(0.5);
-
-  // ---------------------------------------------------------------------------
-  // Datos del contratista y del contrato
-  // ---------------------------------------------------------------------------
-  doc.font('Helvetica-Bold').fontSize(9).text('NOMBRES Y APELLIDOS DEL CONTRATISTA:');
-  doc.font('Helvetica').fontSize(10).text(contrato.nombre_contratista || 'N/A');
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('IDENTIFICACIÓN:');
-  doc.font('Helvetica').fontSize(10).text(contrato.identificacion_contratista || 'N/A');
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('CIUDAD:');
-  doc.font('Helvetica').fontSize(10).text(contrato.ciudad || 'San Gil');
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('REGIONAL:');
-  doc.font('Helvetica').fontSize(10).text(contrato.regional || 'Santander');
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('FECHA DE EXPEDICIÓN:');
-  doc.font('Helvetica').fontSize(10).text(fechaExpedicion);
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('DIRECCIÓN U OFICINA DONDE SE EJECUTÓ EL CONTRATO:');
-  // Sin dirección guardada, la oficina es la dependencia de la solicitud (igual que en pantalla)
-  doc.font('Helvetica').fontSize(10).text(contrato.direccion_oficina || contrato.dependencia?.nombre_dependencia || 'N/A');
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('NÚMERO DE CONTRATO:');
-  doc.font('Helvetica').fontSize(10).text(contrato.numero_contrato || 'N/A');
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('DEPENDENCIA:');
-  doc.font('Helvetica').fontSize(10).text(nombreDependencia);
-  doc.moveDown(0.3);
-
-  doc.font('Helvetica-Bold').fontSize(9).text('ESTADO:');
-  doc.font('Helvetica').fontSize(10).text(contrato.estado === 'Finalizado' ? 'Paz y Salvo' : contrato.estado);
-  doc.moveDown(0.5);
-
-  // ---------------------------------------------------------------------------
-  // Causal de terminación
-  // ---------------------------------------------------------------------------
-  doc.font('Helvetica-Bold').fontSize(9).text('CAUSAL DE TERMINACIÓN DEL CONTRATO:');
-  doc.font('Helvetica').fontSize(10).text(CAUSALES_TEXTO[causal] || causal);
-  doc.moveDown(0.5);
-
-  // ---------------------------------------------------------------------------
-  // Inventario de bienes
-  // ---------------------------------------------------------------------------
-  doc.font('Helvetica-Bold').fontSize(9).text('INVENTARIO DE BIENES:');
-  bienes.forEach((b, i) => {
-    doc.font('Helvetica').fontSize(9)
-      .text(`${i + 1}. ${b.descripcion || 'Sin descripción'} — ${b.codigo_inventario || 'N/A'} — Cantidad: ${b.cantidad ?? 1} — Estado: ${b.estado_bien || 'Bueno'}`);
-  });
-  doc.moveDown(0.5);
-
-  // ---------------------------------------------------------------------------
-  // Firmas de verificación por área (con hash)
-  // ---------------------------------------------------------------------------
-  doc.font('Helvetica-Bold').fontSize(9).text('FIRMAS DE VERIFICACIÓN POR ÁREA:');
-  if (firmas.length === 0) {
-    doc.font('Helvetica').fontSize(9).text('Sin firmas registradas.');
-  }
-  firmas.forEach((f) => {
-    const nombreArea = f.area_id?.nombre_dependencia || f.area_id || 'N/A';
-    // Si firmó el apoyo de supervisión en nombre de un coordinador, queda la constancia
-    const enNombre = f.nombre_en_nombre_de
-      ? ` — Firmó ${f.nombre_firmante || 'su apoyo'}, apoyo de supervisión de ${f.nombre_en_nombre_de}`
-      : '';
-    doc.font('Helvetica').fontSize(9)
-      .text(`Área: ${nombreArea} — Estado: ${f.estado || 'Pendiente'}${enNombre} — Hash: ${f.hash_verificacion || 'N/A'}`);
-  });
-  doc.moveDown(0.5);
-
-  // ---------------------------------------------------------------------------
-  // Firmas del supervisor (fila 14, al aprobar) y del contratista, lado a lado.
-  // Antes de cada bloque se comprueba que quepa en la página: si no, se pasa a la
-  // siguiente (sin esto el sello y el QR quedaban partidos en varias páginas).
-  // ---------------------------------------------------------------------------
-  const izquierda = doc.page.margins.left;
-  const limiteInferior = () => doc.page.height - doc.page.margins.bottom;
-  const asegurarEspacio = (alto) => {
-    if (doc.y + alto > limiteInferior()) doc.addPage();
-    doc.x = izquierda;
+  // Celda con borde y texto centrado verticalmente
+  const celda = (x, y, w, h, texto = '', o = {}) => {
+    if (o.fondo) doc.save().rect(x, y, w, h).fill(o.fondo).restore();
+    doc.rect(x, y, w, h).stroke();
+    if (texto === '' || texto === null || texto === undefined) return;
+    const fuente = o.negrita ? 'Helvetica-Bold' : 'Helvetica';
+    const tam = o.tam || 7;
+    const ancho = w - 6;
+    doc.font(fuente).fontSize(tam);
+    const alto = doc.heightOfString(String(texto), { width: ancho });
+    doc.fillColor(o.color || '#000000')
+      .text(String(texto), x + 3, y + Math.max(1, (h - alto) / 2), { width: ancho, align: o.alinear || 'left' });
+    doc.fillColor('#000000');
+  };
+  const barra = (y, texto, negra) => {
+    celda(M, y, W, 14, texto, { negrita: true, tam: 8, alinear: 'center', fondo: negra ? '#000000' : null, color: negra ? '#FFFFFF' : '#000000' });
+    return y + 14;
   };
 
-  const casillasFirma = [];
-  const firmaSupervisor = decodificarFirmaContratista(contrato.firma_supervisor);
-  if (firmaSupervisor) {
-    // Si firmó el apoyo de supervisión en nombre del coordinador, se indica quién firmó
-    const firmante = contrato.firmante_supervisor;
-    const firmoApoyo = firmante?.nombre_completo
-        && String(firmante._id) !== String(contrato.supervisor?._id || contrato.supervisor);
-    const nombreSup = firmoApoyo
-        ? `${firmante.nombre_completo}, apoyo de supervisión de ${contrato.supervisor?.nombre_completo || 'el coordinador'}`
-        : contrato.supervisor?.nombre_completo || '';
-    casillasFirma.push({
-      titulo: 'FIRMA DEL SUPERVISOR DEL CONTRATO:',
-      nombre: nombreSup,
-      imagen: firmaSupervisor,
-      hash: contrato.hash_firma_supervisor,
-    });
+  // ---------------------------------------------------------------------------
+  // HOJA 1: el formato
+  // ---------------------------------------------------------------------------
+  let y = M;
+  // Encabezado: logo | versión y código
+  const anchoCodigo = 90;
+  celda(M, y, W - anchoCodigo, 50);
+  if (logo) {
+    try {
+      doc.image(logo, M + (W - anchoCodigo) / 2 - 20, y + 5, { fit: [40, 40] });
+    } catch {
+      /* logo opcional */
+    }
+  } else {
+    celda(M, y, W - anchoCodigo, 50, 'SENA', { negrita: true, tam: 14, alinear: 'center' });
   }
-  const firmaContratista = decodificarFirmaContratista(contrato.firma_contratista);
-  if (firmaContratista) {
-    casillasFirma.push({
-      titulo: 'FIRMA DEL CONTRATISTA:',
-      nombre: contrato.nombre_contratista || '',
-      imagen: firmaContratista,
-      hash: contrato.hash_firma_contratista,
-    });
-  }
+  celda(M + W - anchoCodigo, y, anchoCodigo, 20, `Versión: ${version}`, { tam: 7, alinear: 'center' });
+  celda(M + W - anchoCodigo, y + 20, anchoCodigo, 30, 'Código:\nGCCON-F-088', { tam: 7, alinear: 'center' });
+  y += 50;
+  y = barra(y, 'PROCESO', true);
+  y = barra(y, 'GESTIÓN CONTRACTUAL', false);
+  y = barra(y, 'NOMBRE DEL FORMATO', true);
+  y = barra(y, 'ENTREGA DE BIENES E INFORMACIÓN DE EJECUCIÓN CONTRACTUAL POR EL CONTRATISTA', false);
+  y = barra(y, 'CLASIFICACIÓN DE LA INFORMACIÓN', true);
 
-  if (casillasFirma.length) {
-    const altoFirma = 120;
-    asegurarEspacio(altoFirma);
-    const yFirmas = doc.y;
-    const anchoCasilla = (anchoUtil - 20) / 2;
-    let finCasillas = yFirmas + altoFirma;
-    casillasFirma.forEach((casilla, i) => {
-      const x = izquierda + i * (anchoCasilla + 20);
-      doc.font('Helvetica-Bold').fontSize(9).fillColor('#000000')
-        .text(casilla.titulo, x, yFirmas, { width: anchoCasilla });
-      const yImagen = yFirmas + 14;
+  // Clasificación: tres opciones con su casilla
+  const clasificacion = contrato.clasificacion || 'Publica';
+  const anchosClasif = [150, 40, 150, 40, 136, 40];
+  let x = M;
+  CLASIFICACIONES.forEach(([valor, etiqueta], i) => {
+    celda(x, y, anchosClasif[i * 2], 14, etiqueta, { negrita: true, tam: 8, alinear: 'center' });
+    x += anchosClasif[i * 2];
+    celda(x, y, anchosClasif[i * 2 + 1], 14, clasificacion === valor ? 'X' : '', { negrita: true, tam: 8, alinear: 'center' });
+    x += anchosClasif[i * 2 + 1];
+  });
+  y += 18;
+
+  // Datos del contratista y del contrato
+  const anchoIdent = 110;
+  celda(M, y, W - anchoIdent, 14, `NOMBRES Y APELLIDOS DEL CONTRATISTA:  ${contrato.nombre_contratista || ''}`, { negrita: true });
+  celda(M + W - anchoIdent, y, anchoIdent, 14, 'IDENTIFICACIÓN', { negrita: true, alinear: 'center' });
+  y += 14;
+  const fila2 = [
+    [50, 'CIUDAD', true], [96, contrato.ciudad || 'San Gil', false],
+    [46, 'FECHA', true], [120, fechaLarga(contrato.updatedAt || new Date()), false],
+    [56, 'REGIONAL', true], [78, contrato.regional || REGIONAL, false],
+    [anchoIdent, documentoConPuntos(contrato.identificacion_contratista), false],
+  ];
+  x = M;
+  fila2.forEach(([ancho, texto, negrita], i) => {
+    celda(x, y, ancho, 14, texto, { negrita, alinear: negrita ? 'left' : i === fila2.length - 1 ? 'right' : 'center' });
+    x += ancho;
+  });
+  y += 14;
+  celda(M, y, 230, 14, 'DIRECCIÓN U OFICINA DONDE SE EJECUTÓ EL CONTRATO:', { negrita: true });
+  celda(M + 230, y, W - 230, 14, contrato.direccion_oficina || OFICINA_EJECUCION, { alinear: 'center' });
+  y += 14;
+  celda(M, y, 150, 16, 'NÚMERO Y FECHA DE CONTRATO:', { negrita: true });
+  celda(M + 150, y, W - 150, 16, numeroYFechaContrato(contrato), { tam: 9 });
+  y += 16;
+
+  // Causal de terminación
+  celda(M, y, W, 20, 'CAUSAL DE TERMINACIÓN DEL CONTRATO', { negrita: true, tam: 10, alinear: 'center' });
+  y += 20;
+  const causal = contrato.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO';
+  const anchosCausal = [120, 36, 100, 36, 130, 36, 62, 36];
+  celda(M, y, W, 32);
+  x = M;
+  CAUSALES.forEach(([valor, etiqueta], i) => {
+    const anchoEtiqueta = anchosCausal[i * 2];
+    const anchoCasilla = anchosCausal[i * 2 + 1];
+    doc.font('Helvetica-Bold').fontSize(6.5);
+    const alto = doc.heightOfString(etiqueta, { width: anchoEtiqueta - 6 });
+    doc.text(etiqueta, x + 3, y + (32 - alto) / 2, { width: anchoEtiqueta - 6, align: 'center' });
+    const lado = 20;
+    const cx = x + anchoEtiqueta + (anchoCasilla - lado) / 2;
+    doc.rect(cx, y + 6, lado, lado).stroke();
+    if (causal === valor) {
+      doc.font('Helvetica-Bold').fontSize(12).text('X', cx, y + 10, { width: lado, align: 'center' });
+    }
+    x += anchoEtiqueta + anchoCasilla;
+  });
+  y += 32;
+
+  // Tabla de dependencias
+  const colDep = 150;
+  const colMarca = 40;
+  const colNombre = (W - colDep - colMarca) / 2;
+  const colFirma = colNombre;
+  const encabezadoTabla = () => {
+    celda(M, y, colDep, 26, 'DEPENDENCIA SENA', { negrita: true, alinear: 'center' });
+    celda(M + colDep, y, colMarca, 26, 'Marcar con x', { negrita: true, tam: 6.5, alinear: 'center' });
+    celda(M + colDep + colMarca, y, colNombre + colFirma, 14, 'RESPONSABLES', { negrita: true, alinear: 'center' });
+    celda(M + colDep + colMarca, y + 14, colNombre, 12, 'NOMBRES Y APELLIDOS', { negrita: true, tam: 6.5, alinear: 'center' });
+    celda(M + colDep + colMarca + colNombre, y + 14, colFirma, 12, 'FIRMA', { negrita: true, tam: 6.5, alinear: 'center' });
+    y += 26;
+  };
+  encabezadoTabla();
+
+  // Firma de cada casilla aprobada, por dependencia
+  const firmaPorArea = new Map();
+  (firmas || []).forEach((f) => {
+    if (f.estado === 'Aprobado') firmaPorArea.set(idDe(f.area_id), f);
+  });
+
+  const filasFormato = Array.isArray(filas) && filas.length ? filas : filasDesdeFirmas(firmas, contrato);
+  for (const fila of filasFormato) {
+    const aplica = fila.aplica !== false;
+    const esSupervision = Number(fila.id_fila) === 14;
+    const dependencia = String(fila.dependencia || fila.dependencia_nombre || '').replace(/<br\s*\/?>/gi, '\n');
+    let nombres = (Array.isArray(fila.nombres) ? fila.nombres : [fila.nombres]).filter(Boolean).join(' / ');
+    let imagen = null;
+    let nota = '';
+    if (esSupervision) {
+      // Fila 14: la firma con que el supervisor (o su apoyo) aprobó la solicitud
+      imagen = decodificarImagen(contrato.firma_supervisor);
+      const firmante = contrato.firmante_supervisor;
+      const supervisorId = idDe(contrato.supervisor);
+      if (firmante?.nombre_completo && idDe(firmante) !== supervisorId) {
+        nombres = firmante.nombre_completo;
+        nota = `Apoyo de supervisión de ${contrato.supervisor?.nombre_completo || 'el coordinador'}`;
+      } else if (contrato.supervisor?.nombre_completo) {
+        nombres = contrato.supervisor.nombre_completo;
+      }
+    } else if (aplica) {
+      const firma = firmaPorArea.get(idDe(fila.dependencia_id));
+      if (firma) {
+        imagen = decodificarImagen(firma.firma_imagen);
+        if (firma.nombre_firmante) nombres = firma.nombre_firmante;
+        if (firma.nombre_en_nombre_de) nota = `En nombre de ${firma.nombre_en_nombre_de}`;
+      }
+    }
+    if (!aplica) nombres = 'No aplica';
+
+    doc.font('Helvetica').fontSize(6.5);
+    const altoDep = doc.heightOfString(dependencia, { width: colDep - 6 });
+    doc.font('Helvetica-Bold').fontSize(7.5);
+    const altoNombre = doc.heightOfString(nombres || ' ', { width: colNombre - 6 }) + (nota ? 9 : 0);
+    const h = Math.max(22, altoDep + 6, altoNombre + 6);
+    if (y + h > limite()) {
+      doc.addPage();
+      y = M;
+      encabezadoTabla();
+    }
+    celda(M, y, colDep, h, dependencia, { tam: 6.5 });
+    celda(M + colDep, y, colMarca, h, aplica ? 'X' : 'N/A', { tam: aplica ? 8 : 6.5, alinear: 'center' });
+    celda(M + colDep + colMarca, y, colNombre, h);
+    doc.font('Helvetica-Bold').fontSize(7.5).fillColor(aplica ? '#000000' : '#777777');
+    const yNombre = y + (h - altoNombre) / 2;
+    doc.text(nombres || '', M + colDep + colMarca + 3, yNombre, { width: colNombre - 6 });
+    if (nota) {
+      doc.font('Helvetica-Oblique').fontSize(6).fillColor('#444444')
+        .text(nota, M + colDep + colMarca + 3, yNombre + altoNombre - 8, { width: colNombre - 6 });
+    }
+    doc.fillColor('#000000');
+    celda(M + colDep + colMarca + colNombre, y, colFirma, h);
+    if (imagen) {
       try {
-        doc.image(casilla.imagen, x, yImagen, { fit: [anchoCasilla, 60] });
-      } catch (e) {
-        doc.font('Helvetica').fontSize(9).text('(firma no disponible)', x, yImagen + 20, { width: anchoCasilla });
+        doc.image(imagen, M + colDep + colMarca + colNombre + 4, y + 3, { fit: [colFirma - 8, h - 6], align: 'center', valign: 'center' });
+      } catch {
+        /* una imagen dañada no detiene el documento */
       }
-      // Línea de firma, nombre y código de verificación
-      doc.moveTo(x, yImagen + 64).lineTo(x + anchoCasilla, yImagen + 64).lineWidth(0.5).strokeColor('#666666').stroke();
-      // El código va debajo del nombre, sea cual sea su alto: un nombre largo (por ejemplo,
-      // «X, apoyo de supervisión de Y») ocupa dos líneas y antes se montaba sobre el código
-      let yTexto = yImagen + 68;
-      if (casilla.nombre) {
-        doc.font('Helvetica').fontSize(8).fillColor('#000000')
-          .text(casilla.nombre, x, yTexto, { width: anchoCasilla });
-        yTexto += doc.heightOfString(casilla.nombre, { width: anchoCasilla }) + 2;
-      }
-      if (casilla.hash) {
-        doc.font('Helvetica').fontSize(6).fillColor('#555555')
-          .text(`Hash: ${casilla.hash}`, x, yTexto, { width: anchoCasilla });
-        yTexto += doc.heightOfString(`Hash: ${casilla.hash}`, { width: anchoCasilla });
-      }
-      finCasillas = Math.max(finCasillas, yTexto + 8);
-    });
-    doc.fillColor('#000000').strokeColor('#000000').lineWidth(1);
-    doc.x = izquierda;
-    doc.y = finCasillas;
+    }
+    y += h;
   }
 
+  // Elementos faltantes y otros
+  if (y + 50 + 70 > limite()) {
+    doc.addPage();
+    y = M;
+  }
+  celda(M, y, W, 50);
+  doc.font('Helvetica').fontSize(6.5)
+    .text('ELEMENTOS FALTANTES U OBLIGACIONES PENDIENTES (Relacionar con su respectivo valor)', M + 3, y + 5, { width: W - 6 });
+  if (contrato.valor_obligaciones_pendientes) {
+    doc.font('Helvetica').fontSize(8).text(String(contrato.valor_obligaciones_pendientes), M + 3, y + 16, { width: W - 6 });
+  }
+  doc.font('Helvetica').fontSize(6.5).text('OTROS :', M + 3, y + 36);
+  doc.moveTo(M + 40, y + 43).lineTo(M + W - 10, y + 43).stroke();
+  y += 50;
+
+  // Firma del contratista
+  celda(M, y, W, 70);
+  const imagenContratista = decodificarImagen(contrato.firma_contratista);
+  const xFirma = M + W - 190;
+  if (imagenContratista) {
+    try {
+      doc.image(imagenContratista, xFirma + 20, y + 4, { fit: [140, 44], align: 'center', valign: 'bottom' });
+    } catch {
+      /* firma opcional */
+    }
+  }
+  doc.moveTo(xFirma, y + 52).lineTo(xFirma + 180, y + 52).stroke();
+  doc.font('Helvetica').fontSize(7).text('Firma del Contratista', xFirma, y + 56, { width: 180, align: 'center' });
+  y += 70;
+
   // ---------------------------------------------------------------------------
-  // Código QR de verificación (izquierda) y sello de Paz y Salvo (derecha), en la misma fila
+  // HOJA 2: anexo de verificación
   // ---------------------------------------------------------------------------
+  doc.addPage();
+  y = M;
+  const asegurar = (alto) => {
+    if (y + alto > limite()) {
+      doc.addPage();
+      y = M;
+    }
+  };
+  doc.font('Helvetica-Bold').fontSize(11)
+    .text('ANEXO — VERIFICACIÓN DEL PAZ Y SALVO GCCON-F-088', M, y, { width: W, align: 'center' });
+  y += 18;
+  doc.font('Helvetica').fontSize(8)
+    .text(`Contratista: ${contrato.nombre_contratista || ''}  ·  Identificación: ${documentoConPuntos(contrato.identificacion_contratista)}  ·  Contrato: ${numeroYFechaContrato(contrato)}${contrato.numero_secop ? `  ·  Consecutivo interno: ${contrato.numero_contrato || ''}` : ''}`, M, y, { width: W, align: 'center' });
+  y = doc.y + 10;
+
+  // Inventario registrado por el contratista
+  doc.font('Helvetica-Bold').fontSize(9).text('INVENTARIO REGISTRADO POR EL CONTRATISTA', M, y);
+  y = doc.y + 3;
+  const colsBienes = [24, W - 24 - 120 - 50 - 60, 120, 50, 60];
+  const filaBien = (valores, negrita) => {
+    asegurar(14);
+    let xb = M;
+    valores.forEach((v, i) => {
+      celda(xb, y, colsBienes[i], 14, v, { negrita, tam: 7, alinear: i === 1 ? 'left' : 'center' });
+      xb += colsBienes[i];
+    });
+    y += 14;
+  };
+  filaBien(['#', 'Descripción', 'Código de inventario', 'Cantidad', 'Estado'], true);
+  if (!bienes.length) filaBien(['', 'Sin bienes registrados', '', '', ''], false);
+  bienes.forEach((b, i) => filaBien([
+    String(i + 1),
+    String(b.descripcion || 'Sin descripción').slice(0, 90),
+    String(b.codigo_inventario || ''),
+    String(b.cantidad ?? 1),
+    b.estado_bien || 'Bueno',
+  ], false));
+  y += 10;
+
+  // Firmas registradas con su código de verificación
+  asegurar(30);
+  doc.font('Helvetica-Bold').fontSize(9).text('FIRMAS REGISTRADAS Y CÓDIGOS DE VERIFICACIÓN', M, y);
+  y = doc.y + 3;
+  const lineaFirma = (texto) => {
+    doc.font('Helvetica').fontSize(7);
+    const alto = doc.heightOfString(texto, { width: W });
+    asegurar(alto + 3);
+    doc.text(texto, M, y, { width: W });
+    y += alto + 3;
+  };
+  if (contrato.hash_firma_supervisor) {
+    lineaFirma(`Supervisor del contrato — ${contrato.firmante_supervisor?.nombre_completo || contrato.supervisor?.nombre_completo || ''} — Código: ${contrato.hash_firma_supervisor}`);
+  }
+  (firmas || []).forEach((f) => {
+    const area = f.area_id?.nombre_dependencia || 'Dependencia';
+    const quien = f.nombre_firmante ? ` — ${f.nombre_firmante}` : '';
+    const enNombre = f.nombre_en_nombre_de ? ` (en nombre de ${f.nombre_en_nombre_de})` : '';
+    const fecha = f.fecha_firma ? ` — ${fechaDMY(f.fecha_firma)}` : '';
+    const codigo = f.hash_verificacion ? ` — Código: ${f.hash_verificacion}` : '';
+    lineaFirma(`${area} — ${f.estado || 'Pendiente'}${quien}${enNombre}${fecha}${codigo}`);
+  });
+  if (contrato.hash_firma_contratista) {
+    lineaFirma(`Contratista — ${contrato.nombre_contratista || ''} — Código: ${contrato.hash_firma_contratista}`);
+  }
+  y += 8;
+
+  // QR de verificación y sello
   const hashFirma = (firmas || []).find((f) => f.hash_verificacion)?.hash_verificacion
     || contrato.hash_firma_contratista
     || null;
-
   let qrPng = null;
   let qrTexto = '';
   if (hashFirma) {
@@ -253,35 +380,27 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], firma = null }) 
     qrTexto = `${base}/api/firmas/verificar/${hashFirma}`;
     try {
       qrPng = await QRCode.toBuffer(qrTexto, { type: 'png', width: 160, margin: 1 });
-    } catch (e) {
-      qrPng = null; /* QR opcional: si falla no detiene la generación del PDF */
+    } catch {
+      qrPng = null; // QR opcional
     }
   }
-
   const altoCierre = qrPng ? 125 : 70;
-  asegurarEspacio(altoCierre);
-  const yCierre = doc.y + 4;
-
+  asegurar(altoCierre);
   if (qrPng) {
-    doc.font('Helvetica-Bold').fontSize(8).fillColor('#000000')
-      .text('VERIFICACIÓN DE AUTENTICIDAD:', izquierda, yCierre, { width: 300 });
-    doc.image(qrPng, izquierda, yCierre + 12, { fit: [85, 85] });
-    doc.font('Helvetica').fontSize(6.5).fillColor('#444444')
-      .text(qrTexto, izquierda, yCierre + 100, { width: anchoUtil - 170 });
+    doc.font('Helvetica-Bold').fontSize(8).text('VERIFICACIÓN DE AUTENTICIDAD:', M, y, { width: 300 });
+    doc.image(qrPng, M, y + 12, { fit: [85, 85] });
+    doc.font('Helvetica').fontSize(6.5).fillColor('#444444').text(qrTexto, M, y + 100, { width: W - 170 });
+    doc.fillColor('#000000');
   }
-
-  const xSello = doc.page.width - doc.page.margins.right - 150;
-  const ySello = yCierre + (qrPng ? 20 : 0);
+  const xSello = M + W - 150;
+  const ySello = y + (qrPng ? 20 : 0);
   doc.roundedRect(xSello, ySello, 150, 60, 6).lineWidth(2).strokeColor('#0a7d33').stroke();
   doc.font('Helvetica-Bold').fontSize(12).fillColor('#0a7d33')
     .text('PAZ Y SALVO', xSello, ySello + 8, { width: 150, align: 'center' });
-  doc.font('Helvetica').fontSize(9).fillColor('#0a7d33')
-    .text(contrato.estado === 'Finalizado' ? 'CONTRACTUAL' : 'BORRADOR / EN TRÁMITE', xSello, ySello + 28, { width: 150, align: 'center' });
-  doc.font('Helvetica').fontSize(8).fillColor('#0a7d33')
-    .text('GCCON-F-088', xSello, ySello + 44, { width: 150, align: 'center' });
-  doc.fillColor('#000000').strokeColor('#000000').lineWidth(1);
-  doc.x = izquierda;
-  doc.y = yCierre + altoCierre;
+  doc.font('Helvetica').fontSize(9)
+    .text(finalizado ? 'CONTRACTUAL' : 'BORRADOR / EN TRÁMITE', xSello, ySello + 28, { width: 150, align: 'center' });
+  doc.font('Helvetica').fontSize(8).text('GCCON-F-088', xSello, ySello + 44, { width: 150, align: 'center' });
+  doc.fillColor('#000000').strokeColor('#000000').lineWidth(0.6);
 
   doc.end();
   return bufferFinal;

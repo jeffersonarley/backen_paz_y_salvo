@@ -468,11 +468,11 @@ const PERFILES = {
   SUPERVISOR: {
     rol: 'Supervisor',
     icono: 'supervisor_account',
-    resumen: 'Revisa y aprueba las solicitudes de sus contratistas.',
+    resumen: 'Revisa y aprueba las solicitudes de sus contratistas y firma por sus dependencias.',
     funciones: [
       'Registra a sus contratistas y define la plantilla de dependencias que deben firmar.',
-      'Revisa cada solicitud que le envía el contratista: la aprueba para abrir las firmas o la devuelve con una observación.',
-      'Hace seguimiento a las firmas de las áreas hasta que el contratista firma.',
+      'Revisa cada solicitud que le envía el contratista: al aprobarla firma como supervisor del contrato y se abren las firmas de las áreas; si algo falta, la devuelve con una observación.',
+      'Firma las casillas de las dependencias a su cargo y hace seguimiento a las demás áreas hasta que el contratista firma.',
     ],
   },
   RESPONSABLE_AREA: {
@@ -615,8 +615,10 @@ const siguientePaso = computed(() => {
     titulo: 'Su solicitud está en borrador',
     texto: c.tiene_adjunto
       ? 'Revise que los datos y el inventario estén completos y envíela a su supervisor.'
-      : 'Falta adjuntar el certificado de Mi Inventario (desde Solicitudes). Después envíela a su supervisor.',
-    accion: { label: 'Editar', icono: 'edit', to: { name: 'solicitudes' } },
+      : 'Falta adjuntar el certificado de Mi Inventario. Después envíela a su supervisor.',
+    accion: c.tiene_adjunto
+      ? { label: 'Revisar datos', icono: 'edit', to: { name: 'solicitudes', state: { editar: c._id } } }
+      : { label: 'Adjuntar certificado', icono: 'inventory_2', to: { name: 'solicitudes', state: { adjuntar: c._id } } },
     envio: !!c.tiene_adjunto,
   }
 })
@@ -858,7 +860,11 @@ const distribucion = computed(() => {
 
 // ---------- Acción principal y accesos ----------
 const accionPrincipal = computed(() => {
-  if (esContratista.value) return { label: 'Nueva solicitud', icono: 'add', to: { name: 'nueva-solicitud' } }
+  // Con una solicitud en curso la acción está en «Mi trámite»; solo se ofrece crear otra si no hay ninguna abierta
+  if (esContratista.value) {
+    const enCurso = solicitudActual.value && solicitudActual.value.estado !== 'Finalizado'
+    return enCurso ? null : { label: 'Nueva solicitud', icono: 'add', to: { name: 'nueva-solicitud' } }
+  }
   if (esResponsable.value) return { label: 'Ir a firmar', icono: 'draw', to: { name: 'firmas' } }
   if (esSupervisor.value) return { label: 'Revisar solicitudes', icono: 'rate_review', to: { name: 'solicitudes' } }
   if (esAdmin.value) return { label: 'Ver auditoría', icono: 'history', to: { name: 'auditoria' } }
@@ -878,7 +884,7 @@ const ACCESOS = {
     { label: 'Solicitudes', descripcion: 'Aprobar o devolver', icono: 'assignment', to: { name: 'solicitudes' } },
     { label: 'Contratistas', descripcion: 'Registrar y editar sus contratistas', icono: 'badge', to: { name: 'contratistas' } },
     { label: 'Plantillas', descripcion: 'Qué dependencias deben firmar', icono: 'tune', to: { name: 'plantillas' } },
-    { label: 'Firmas', descripcion: 'Seguimiento de firmas por área', icono: 'draw', to: { name: 'firmas' } },
+    { label: 'Firmas', descripcion: 'Firmar sus casillas y ver el avance', icono: 'draw', to: { name: 'firmas' } },
     { label: 'Reportes', descripcion: 'Estado de sus contratistas', icono: 'bar_chart', to: { name: 'reportes' } },
   ],
   RESPONSABLE_AREA: [

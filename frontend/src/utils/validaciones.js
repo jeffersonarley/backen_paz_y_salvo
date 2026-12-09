@@ -1,6 +1,25 @@
 // Reglas de los formularios de usuarios (Usuarios, Supervisores y Contratistas).
 // El servidor aplica las mismas validaciones (utils/validarUsuario.js y utils/documento.js).
 
+// Número de documento con puntos de miles, como en el formato oficial: 1005229628 -> 1.005.229.628
+export function documentoConPuntos(valor) {
+  const digitos = String(valor ?? '').replace(/\D/g, '')
+  return digitos ? digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : String(valor ?? '')
+}
+
+// Número del contrato en SECOP II (igual que en el servidor: backend/src/utils/datosFormato.js)
+export const NUMERO_SECOP = /^CO1\.PCCNTR\.\d{4,12}$/
+export const normalizarSecop = (v) => String(v || '').replace(/\s+/g, '').toUpperCase()
+export const reglasSecop = [
+  (v) => !!normalizarSecop(v) || 'El número del contrato es obligatorio',
+  (v) => NUMERO_SECOP.test(normalizarSecop(v)) || 'Debe tener la forma CO1.PCCNTR.1234567',
+]
+// Fecha del contrato: obligatoria y no posterior a hoy (hoy en 'AAAA-MM-DD')
+export const reglasFechaContratoHasta = (hoy) => [
+  (v) => !!v || 'La fecha del contrato es obligatoria',
+  (v) => !v || v <= hoy || 'No puede ser posterior a hoy: es la fecha en que se firmó',
+]
+
 // Cédula: se ignoran puntos, espacios y guiones; solo números, de 5 a 10 dígitos
 export const limpiarDocumento = (v) => String(v || '').replace(/[\s.-]/g, '').toUpperCase()
 export function reglasDocumento(obligatorio = () => true) {

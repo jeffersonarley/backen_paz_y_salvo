@@ -41,8 +41,9 @@ exports.actualizarFormato = asyncHandler(async (req, res) => {
 // RF-004: Obtener la versión vigente del formato
 exports.obtenerFormatoVigente = asyncHandler(async (req, res) => {
     const formato = await getFormatoVigente();
+    // Sin configuración guardada rige la versión 1: es la que reciben las solicitudes nuevas
     if (!formato) {
-        throw new AppError('No hay un formato configurado.', 404);
+        return res.status(200).json({ codigo_formato: 'GCCON-F-088', numero_version: 1, predeterminado: true });
     }
     return res.status(200).json(formato);
 });

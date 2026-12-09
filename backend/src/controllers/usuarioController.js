@@ -395,7 +395,7 @@ exports.obtenerUsuario = asyncHandler(async (req, res) => {
         usuario.rol === 'Contratista' &&
         String(usuario.supervisor_id?._id || usuario.supervisor_id) !== String(usuarioIdActual(req))
     ) {
-        throw new AppError('Acceso denegado. Este usuario no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este usuario no está a su cargo.', 403);
     }
 
     const dependencias = (await dependenciasPorUsuario([usuario])).get(String(usuario._id));
@@ -502,7 +502,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     // ni la contraseña: con el correo se recupera la cuenta y con la contraseña se entra en ella.
     const responsableAjeno = req.usuario.rol === 'Supervisor' && !esPropio && !esSuyo && usuario.rol === 'ResponsableArea';
     if (req.usuario.rol === 'Supervisor' && !esPropio && !esSuyo && !responsableAjeno) {
-        throw new AppError('Acceso denegado. Este usuario no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este usuario no está a su cargo.', 403);
     }
 
     const {
@@ -538,7 +538,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     let cambioDeRol = false;
     if (rol !== undefined && rol !== usuario.rol) {
         if (String(usuario._id) === String(usuarioIdActual(req))) {
-            throw new AppError('No puedes cambiar tu propio rol.', 400);
+            throw new AppError('No puede cambiar su propio rol.', 400);
         }
         const permitidos = ROLES_CREABLES_POR_ROL[req.usuario.rol] || [];
         if (!permitidos.includes(rol)) {
@@ -785,7 +785,7 @@ exports.cambiarEstadoUsuario = asyncHandler(async (req, res) => {
     }
 
     if (String(usuario._id) === String(usuarioIdActual(req))) {
-        throw new AppError('No puedes deshabilitar tu propia cuenta.', 400);
+        throw new AppError('No puede desactivar su propia cuenta.', 400);
     }
 
     // El Supervisor gestiona los contratistas que creó y a todos los Responsables de Área
@@ -793,7 +793,7 @@ exports.cambiarEstadoUsuario = asyncHandler(async (req, res) => {
         const esSuyo = String(usuario.supervisor_id) === String(usuarioIdActual(req));
         const permitido = usuario.rol === 'ResponsableArea' || (esSuyo && usuario.rol === 'Contratista');
         if (!permitido) {
-            throw new AppError('Acceso denegado. Este usuario no te pertenece.', 403);
+            throw new AppError('Acceso denegado. Este usuario no está a su cargo.', 403);
         }
     }
 

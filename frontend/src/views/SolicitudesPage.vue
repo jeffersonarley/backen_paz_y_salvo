@@ -228,19 +228,17 @@
         <q-td :props="props" class="q-gutter-xs text-center">
           <!-- Firmar solo mientras la solicitud está en firmas de las dependencias -->
           <q-btn
-            v-if="puedeFirmar && ['Pendiente de Firmas', 'Rechazado'].includes(props.row.estado)"
-            flat
-            round
+            v-if="puedeFirmar && props.row.estado === 'Pendiente de Firmas'"
+            unelevated
             dense
-            :color="props.row.estado === 'Rechazado' ? 'grey-6' : 'positive'"
-            :icon="props.row.estado === 'Rechazado' ? 'block' : 'draw'"
+            no-caps
+            color="positive"
+            icon="draw"
+            label="Firmar"
+            class="q-px-sm"
             @click="irAFirmar(props.row)"
           >
-            <q-tooltip>{{
-              props.row.estado === 'Rechazado'
-                ? 'Firma bloqueada: Solicitud rechazada por novedades'
-                : 'Firmar / Pegar Firma'
-            }}</q-tooltip>
+            <q-tooltip>Firmar la casilla de su dependencia</q-tooltip>
           </q-btn>
 
           <!-- Último paso del trámite: el contratista firma y cierra su paz y salvo -->
@@ -266,7 +264,7 @@
             icon="picture_as_pdf"
             @click="verCertificado(props.row)"
           >
-            <q-tooltip>Ver Certificado PDF</q-tooltip>
+            <q-tooltip>Ver el formato GCCON-F-088</q-tooltip>
           </q-btn>
 
           <q-btn
@@ -278,22 +276,31 @@
             icon="edit"
             @click="editarSolicitud(props.row)"
           >
-            <q-tooltip>Editar (en Borrador o tras un rechazo)</q-tooltip>
+            <q-tooltip>Editar los datos y el inventario</q-tooltip>
           </q-btn>
           <q-btn
-            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
+            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado) && !props.row.tieneCertificado"
+            unelevated
+            dense
+            no-caps
+            color="orange-8"
+            icon="inventory_2"
+            label="Adjuntar certificado"
+            class="q-px-sm"
+            @click="abrirCertificado(props.row)"
+          >
+            <q-tooltip>Falta el certificado de Mi Inventario: adjúntelo para poder enviar</q-tooltip>
+          </q-btn>
+          <q-btn
+            v-else-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
             flat
             round
             dense
-            :color="props.row.tieneCertificado ? 'teal' : 'orange-8'"
+            color="teal"
             icon="inventory_2"
             @click="abrirCertificado(props.row)"
           >
-            <q-tooltip>{{
-              props.row.tieneCertificado
-                ? 'Certificado de Mi Inventario adjunto (clic para reemplazarlo)'
-                : 'Falta el certificado de Mi Inventario: adjúntelo antes de enviar'
-            }}</q-tooltip>
+            <q-tooltip>Certificado de Mi Inventario adjunto (clic para reemplazarlo)</q-tooltip>
           </q-btn>
           <q-btn
             v-else-if="props.row.tieneCertificado"
@@ -307,30 +314,34 @@
             <q-tooltip>Ver certificado de Mi Inventario</q-tooltip>
           </q-btn>
           <q-btn
-            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado)"
-            flat
-            round
+            v-if="esContratista && ESTADOS_EDITABLES.includes(props.row.estado) && props.row.tieneCertificado"
+            unelevated
             dense
+            no-caps
             color="positive"
             icon="send"
+            label="Enviar"
+            class="q-px-sm"
             :loading="enviandoId === props.row._id"
             @click="enviarSolicitud(props.row)"
           >
-            <q-tooltip>Enviar a revisión del supervisor</q-tooltip>
+            <q-tooltip>Enviar a revisión de su supervisor</q-tooltip>
           </q-btn>
 
           <!-- Evaluación del Supervisor (manual 5.1) -->
           <q-btn
             v-if="esMiContrato(props.row) && ESTADOS_EVALUABLES.includes(props.row.estado)"
-            flat
-            round
+            unelevated
             dense
+            no-caps
             color="positive"
             icon="task_alt"
+            label="Aprobar"
+            class="q-px-sm"
             :loading="evaluandoId === props.row._id"
             @click="aprobarSolicitud(props.row)"
           >
-            <q-tooltip>Aprobar y enviar a firma de las dependencias</q-tooltip>
+            <q-tooltip>Aprobar y firmar como supervisor: pasa a las firmas de las dependencias</q-tooltip>
           </q-btn>
           <q-btn
             v-if="esMiContrato(props.row) && ESTADOS_DEVOLVIBLES.includes(props.row.estado)"
@@ -342,7 +353,7 @@
             :loading="evaluandoId === props.row._id"
             @click="devolverSolicitud(props.row)"
           >
-            <q-tooltip>Devolver al contratista con observación (vuelve a Borrador)</q-tooltip>
+            <q-tooltip>Devolver al contratista con una observación para que corrija</q-tooltip>
           </q-btn>
 
           <!-- El coordinador no puede atenderla: se la pide a su apoyo de supervisión, o la retoma -->
@@ -493,7 +504,7 @@
                 <div class="text-weight-medium">{{ solicitud.contratista || '—' }}</div>
               </div>
               <div>
-                <div class="text-caption text-grey-7">Número de contrato</div>
+                <div class="text-caption text-grey-7">Consecutivo interno</div>
                 <div class="text-weight-medium">{{ solicitud.numeroContrato || '—' }}</div>
               </div>
               <div>
@@ -502,7 +513,7 @@
               </div>
             </div>
             <div class="text-caption text-grey-6 q-mt-xs">
-              El número de contrato y el supervisor los asigna el sistema.
+              El consecutivo interno y el supervisor los asigna el sistema.
             </div>
 
             <!-- 1. Datos del contratista -->
@@ -566,6 +577,60 @@
                 (val) => !!String(val || '').trim() || 'El objeto contractual es obligatorio',
               ]"
             />
+
+            <!-- Número del contrato en SECOP y fecha en que se firmó (van en el formato GCCON-F-088) -->
+            <div class="row q-col-gutter-sm">
+              <div class="col-12 col-sm-6">
+                <q-input
+                  v-model="solicitud.numeroSecop"
+                  outlined
+                  dense
+                  label="Número del contrato en SECOP *"
+                  placeholder="CO1.PCCNTR.1234567"
+                  hint="Tal como aparece en SECOP II"
+                  :rules="reglasSecop"
+                  @blur="solicitud.numeroSecop = normalizarSecop(solicitud.numeroSecop)"
+                >
+                  <template #prepend>
+                    <q-icon name="tag" color="primary" />
+                  </template>
+                </q-input>
+              </div>
+              <div class="col-12 col-sm-6">
+                <q-input
+                  v-model="solicitud.fechaContrato"
+                  outlined
+                  dense
+                  readonly
+                  label="Fecha del contrato *"
+                  stack-label
+                  hint="Fecha en que se firmó el contrato"
+                  :rules="reglasFechaContrato"
+                  @click="popupContrato && popupContrato.show()"
+                >
+                  <template #append>
+                    <q-icon name="event" class="cursor-pointer" color="primary">
+                      <q-popup-proxy
+                        ref="popupContrato"
+                        cover
+                        transition-show="scale"
+                        transition-hide="scale"
+                      >
+                        <q-date
+                          v-model="solicitud.fechaContrato"
+                          mask="YYYY-MM-DD"
+                          :options="opcionesFechaContrato"
+                        >
+                          <div class="row items-center justify-end">
+                            <q-btn v-close-popup label="Listo" color="primary" flat />
+                          </div>
+                        </q-date>
+                      </q-popup-proxy>
+                    </q-icon>
+                  </template>
+                </q-input>
+              </div>
+            </div>
 
             <div class="row q-col-gutter-sm">
               <div class="col-12 col-sm-6">
@@ -871,6 +936,15 @@ import {
   hayFechaParaAmpliar,
 } from '../utils/rangoFechas.js'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
+import { reglasSecop, normalizarSecop, reglasFechaContratoHasta } from '../utils/validaciones.js'
+import { fechaISOColombia } from '../utils/fechas.js'
+
+// Fecha del contrato: hasta hoy (hora de Colombia)
+const hoyContrato = fechaISOColombia()
+const reglasFechaContrato = reglasFechaContratoHasta(hoyContrato)
+// En el calendario solo se pueden elegir días hasta hoy (q-date usa AAAA/MM/DD)
+const opcionesFechaContrato = (dia) => dia <= hoyContrato.replace(/-/g, '/')
+const popupContrato = ref(null)
 import InventarioBienes from '../components/InventarioBienes.vue'
 import api from '../services/api'
 
@@ -881,17 +955,21 @@ const dependenciasStore = useDependenciasStore()
 const auth = useAuthStore()
 
 onMounted(async () => {
-  // Desde el panel («Corregir») llega el id de la solicitud a editar por el estado del historial
+  // Desde el panel («Corregir», «Adjuntar certificado») llega el id de la solicitud por el estado del historial
   const idEditar = window.history.state?.editar
+  const idAdjuntar = window.history.state?.adjuntar
   const carga = store.cargarSolicitudes ? store.cargarSolicitudes() : null
   if (dependenciasStore.cargarDependencias) {
     await dependenciasStore.cargarDependencias()
   }
-  if (idEditar) {
-    window.history.replaceState({ ...window.history.state, editar: null }, '')
+  if (idEditar || idAdjuntar) {
+    window.history.replaceState({ ...window.history.state, editar: null, adjuntar: null }, '')
     await carga
-    const fila = (store.solicitudes || []).find((s) => String(s._id) === String(idEditar))
-    if (fila && ['Borrador', 'Rechazado'].includes(fila.estado)) editarSolicitud(fila)
+    const fila = (store.solicitudes || []).find((s) => String(s._id) === String(idEditar || idAdjuntar))
+    if (fila && ['Borrador', 'Rechazado'].includes(fila.estado)) {
+      if (idAdjuntar) abrirCertificado(fila)
+      else editarSolicitud(fila)
+    }
   }
 })
 
@@ -1112,6 +1190,8 @@ const formularioVacio = () => ({
   telefono: '',
   dependenciaId: null,
   objeto: '',
+  numeroSecop: '',
+  fechaContrato: '',
   fechaInicio: '',
   fechaFin: '',
   fechaFinOriginal: '',
@@ -1133,6 +1213,8 @@ const huella = (sol) =>
     telefono: String(sol.telefono || '').trim(),
     dependenciaId: sol.dependenciaId,
     objeto: String(sol.objeto || '').trim(),
+    numeroSecop: normalizarSecop(sol.numeroSecop),
+    fechaContrato: sol.fechaContrato || '',
     fechaInicio: aISO(sol.fechaInicio),
     fechaFin: aISO(sol.fechaFin),
     bienes: (sol.bienes || []).map((b) => [
@@ -1612,6 +1694,8 @@ async function guardarSolicitud() {
       telefono: telefonoLimpio(solicitud.value.telefono),
       dependencia: solicitud.value.dependenciaId,
       objeto_contractual: String(solicitud.value.objeto || '').trim(),
+      numero_secop: normalizarSecop(solicitud.value.numeroSecop),
+      fecha_contrato: solicitud.value.fechaContrato || null,
       fecha_inicio: aISO(solicitud.value.fechaInicio),
       fecha_fin: aISO(solicitud.value.fechaFin),
       bienes: conInventario
@@ -1650,6 +1734,8 @@ async function editarSolicitud(fila) {
     telefono: fila.telefono || '',
     dependenciaId: fila.dependencia_id ? String(fila.dependencia_id) : null,
     objeto: fila.objeto_contractual || '',
+    numeroSecop: fila.numero_secop || '',
+    fechaContrato: fila.fecha_contrato ? String(fila.fecha_contrato).slice(0, 10) : '',
     fechaInicio: aISO(fila.fecha_inicio),
     fechaFin: aISO(fila.fecha_fin),
     fechaFinOriginal: aISO(fila.fecha_fin),

@@ -91,7 +91,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
       reqDe({ id: 'resp-1', rol: 'ResponsableArea', coordinadores_apoyados: ['otro-coordinador'] }, { aprobado: true, firma_supervisor: PNG_FIRMA })
     );
     expect(error.statusCode).toBe(403);
-    expect(error.message).toMatch(/No estás asignado como supervisor/i);
+    expect(error.message).toMatch(/No está asignado como supervisor/i);
   });
 
   test('exige que "aprobado" sea booleano', async () => {
@@ -117,7 +117,7 @@ describe('supervisionController.evaluarContrato - validaciones', () => {
     const error = await ejecutarEsperandoError(controlador.evaluarContrato, reqDe(undefined, { aprobado: true, firma_supervisor: PNG_FIRMA }));
 
     expect(error.statusCode).toBe(403);
-    expect(error.message).toMatch(/No estás asignado como supervisor/i);
+    expect(error.message).toMatch(/No está asignado como supervisor/i);
   });
 
   test('no permite evaluar un contrato que ya está en firma', async () => {

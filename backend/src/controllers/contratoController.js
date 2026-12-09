@@ -8,6 +8,7 @@ const AdjuntoContrato = require('../models/AdjuntoContrato');
 const { getFormatoVigente } = require('../services/formatoCache');
 const { registrar } = require('../services/auditoriaService');
 const { generarPdf } = require('../services/pdfService');
+const { obtenerPlantillaContrato } = require('../services/plantillaService');
 const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const { decodificarFirma, calcularHashFirmaContratista } = require('../utils/firma');
 const asyncHandler = require('../utils/asyncHandler');
@@ -17,7 +18,22 @@ const {
     hoyColombia, aDMY, validarAmpliacionPlazo
 } = require('../utils/reglasContrato');
 const { actuaComoSupervisor, esApoyoDelSupervisor, esSupervisorAsignado, ausenciaVigente } = require('../utils/apoyoSupervision');
-const { ciudadValida, REGIONAL } = require('../utils/datosFormato');
+const { ciudadValida, REGIONAL, normalizarNumeroSecop, normalizarFechaContrato } = require('../utils/datosFormato');
+
+// Número SECOP y fecha del contrato: los errores de formato se responden como 400
+const datosDelContrato = ({ numero_secop, fecha_contrato }) => {
+    const datos = {};
+    try {
+        if (numero_secop !== undefined) datos.numero_secop = normalizarNumeroSecop(numero_secop);
+        if (fecha_contrato !== undefined) {
+            const dia = normalizarFechaContrato(fecha_contrato, hoyColombia());
+            datos.fecha_contrato = dia ? new Date(`${dia}T12:00:00Z`) : null;
+        }
+    } catch (error) {
+        throw new AppError(error.message, 400);
+    }
+    return datos;
+};
 
 // Datos del formato que elige el contratista; el resto sale de su cuenta o del trámite
 const CAMPOS_FORMATO_EDITABLES = ['clasificacion', 'ciudad', 'causal_terminacion'];
@@ -219,6 +235,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
     const telefono = normalizarTelefono(req.body.telefono);
 
     validarFechasContrato({ inicio: fecha_inicio, fin: fecha_fin });
+    const datosContrato = datosDelContrato(req.body);
 
     // El número de contrato lo asigna el sistema (consecutivo por vigencia). Solo integraciones
     // antiguas lo envían explícito.
@@ -257,6 +274,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
     const crearConBienes = async (numeroContrato) => {
         const nuevoContrato = new Contrato({
             numero_contrato: numeroContrato,
+            ...datosContrato,
             nombre_contratista: cuentaContratista?.nombre_completo || req.usuario.nombre || req.usuario.nombre_completo || 'Contratista',
             identificacion_contratista: cuentaContratista?.documento || null,
             regional: REGIONAL,
@@ -495,7 +513,7 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     const usuarioId = req.usuario?.id;
 
     if (rol === 'Contratista' && String(contrato.usuario?._id || contrato.usuario) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
     // El Coordinador asignado o su apoyo de supervisión
     const puedeSupervisar = actuaComoSupervisor(req.usuario, contrato);
@@ -511,7 +529,7 @@ exports.obtenerContrato = asyncHandler(async (req, res) => {
     if (rol === 'Supervisor' && !puedeSupervisar) {
         const conCasillero = await contratosConCasilleroDe(usuarioId, req.usuario?.dependencia_id, contrato._id);
         if (conCasillero.length === 0 && (await require('./firmasController').contratosSuplidos(req.usuario, contrato._id)).length === 0) {
-            throw new AppError('Acceso denegado. No estás asignado a este contrato.', 403);
+            throw new AppError('Acceso denegado. No está asignado a este contrato.', 403);
         }
     }
 
@@ -588,13 +606,14 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
 
     const usuarioId = req.usuario?.id;
     if (String(contrato.usuario) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
 
     exigirEditableContratista(contrato);
 
     // El número de contrato lo asigna el sistema al crear la solicitud y no se modifica
     const { telefono, dependencia, objeto_contractual, fecha_inicio, fecha_fin } = req.body;
+    Object.assign(contrato, datosDelContrato(req.body));
     if (telefono !== undefined) contrato.telefono = normalizarTelefono(telefono);
     if (dependencia !== undefined) {
         const dependenciaArea = await resolverDependencia(dependencia, contrato.dependencia);
@@ -676,7 +695,7 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
 
     const usuarioId = req.usuario?.id;
     if (String(contrato.usuario) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
     exigirEditableContratista(contrato);
     exigirHorarioOficina();
@@ -924,7 +943,7 @@ exports.cancelarContrato = asyncHandler(async (req, res) => {
 
     const usuarioId = req.usuario?.id;
     if (String(contrato.usuario) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
 
     if (contrato.estado !== 'Borrador') {
@@ -963,7 +982,7 @@ exports.eliminarBien = asyncHandler(async (req, res) => {
 
     const usuarioId = req.usuario?.id;
     if (String(contrato.usuario) !== String(usuarioId)) {
-        throw new AppError('Acceso denegado. Este contrato no te pertenece.', 403);
+        throw new AppError('Acceso denegado. Este contrato no le pertenece.', 403);
     }
 
     exigirEditableContratista(contrato);
@@ -1141,9 +1160,14 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
     });
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
-    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).populate('area_id', 'nombre_dependencia');
-    const contratoPopulado = await Contrato.findById(contrato._id).populate('dependencia', 'nombre_dependencia').populate('supervisor', 'nombre_completo');
-    const pdf = await generarPdf({ contrato: contratoPopulado, bienes, firmas, firma: bufferFirma });
+    const firmas = await TrazabilidadFirma.find({ contrato_id: contrato._id }).select('+firma_imagen').populate('area_id', 'nombre_dependencia');
+    // Filas del formato (dependencias y responsables), con el contrato sin poblar
+    const { filas } = await obtenerPlantillaContrato(contrato);
+    const contratoPopulado = await Contrato.findById(contrato._id)
+        .populate('dependencia', 'nombre_dependencia')
+        .populate('supervisor', 'nombre_completo')
+        .populate('firmante_supervisor', 'nombre_completo');
+    const pdf = await generarPdf({ contrato: contratoPopulado, bienes, firmas, filas });
 
     const correo = await enviarCorreo({
         to: contratoPopulado.correo_contratista,

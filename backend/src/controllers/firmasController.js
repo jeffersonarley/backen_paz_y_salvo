@@ -163,8 +163,8 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
                 const nombres = usuarios.map((u) => u.nombre_completo).filter(Boolean);
                 throw new AppError(
                     nombres.length
-                        ? `No tienes una casilla asignada. Este contrato solo puede firmarlo: ${nombres.join(', ')}.`
-                        : 'No tienes una casilla de firma asignada en este contrato.',
+                        ? `No tiene una casilla asignada. Este contrato solo puede firmarlo: ${nombres.join(', ')}.`
+                        : 'No tiene una casilla de firma asignada en este contrato.',
                     403
                 );
             }
@@ -512,7 +512,7 @@ exports.listarPendientes = asyncHandler(async (req, res) => {
         if (condiciones.length === 0 && rol === 'Supervisor') return res.status(200).json([]);
         if (condiciones.length === 0) {
             throw new AppError(
-                'No tienes ninguna dependencia asignada. Solicita que te asignen una dependencia para ver tus casilleros de firma.',
+                'No tiene ninguna dependencia asignada. Pida al administrador que le asigne una para ver sus casillas de firma.',
                 403
             );
         }
@@ -547,7 +547,7 @@ exports.listarHistorial = asyncHandler(async (req, res) => {
         if (ids.length === 0 && !firmoEnNombre && rol === 'Supervisor') return res.status(200).json([]);
         if (ids.length === 0 && !firmoEnNombre) {
             throw new AppError(
-                'No tienes ninguna dependencia asignada. Solicita que te asignen una dependencia para ver tus casilleros de firma.',
+                'No tiene ninguna dependencia asignada. Pida al administrador que le asigne una para ver sus casillas de firma.',
                 403
             );
         }

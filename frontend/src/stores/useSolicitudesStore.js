@@ -71,6 +71,8 @@ function mapearContrato(c, idx) {
     direccion: c.direccion_oficina || c.direccion || dep,
     objeto: c.objeto_contractual || '',
     objeto_contractual: c.objeto_contractual || '',
+    numero_secop: c.numero_secop || '',
+    fecha_contrato: c.fecha_contrato || null,
     fecha_inicio: c.fecha_inicio || null,
     fecha_fin: c.fecha_fin || null,
     causalTerminacion: c.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO',
@@ -132,6 +134,8 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
       dependencia,
       bienes,
       objeto_contractual: payload.objeto_contractual || payload.objeto || null,
+      numero_secop: payload.numero_secop || undefined,
+      fecha_contrato: payload.fecha_contrato || undefined,
       fecha_inicio: payload.fecha_inicio || payload.fechaInicio || null,
       fecha_fin: payload.fecha_fin || payload.fechaFin || null,
     })
@@ -185,6 +189,8 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
         telefono: datos.telefono,
         dependencia: datos.dependencia || datos.dependencia_id || undefined,
         objeto_contractual: datos.objeto_contractual ?? datos.objeto,
+        numero_secop: datos.numero_secop,
+        fecha_contrato: datos.fecha_contrato,
         fecha_inicio: datos.fecha_inicio,
         fecha_fin: datos.fecha_fin,
         // Inventario completo (si se envía, reemplaza los bienes del contrato)
