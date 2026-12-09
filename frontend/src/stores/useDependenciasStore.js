@@ -41,8 +41,6 @@ export const useDependenciasStore = defineStore('dependencias', () => {
             responsable_id: todos[0]?.id || null,
             correo: todos[0]?.correo || '',
             estado: d.activo === false ? 'Inactiva' : 'Activa',
-            // Almacén: no tiene casilla de firma (se anexa el reporte de Mi Inventario)
-            sinFirma: d.sin_firma === true,
           }
         })
 

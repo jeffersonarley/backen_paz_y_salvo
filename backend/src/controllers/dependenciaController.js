@@ -5,8 +5,7 @@ const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const { registrar } = require('../services/auditoriaService');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
-const { FILAS_GCCON } = require('../constants/plantillas');
-const { buscarDependenciaParaFila } = require('../services/plantillaService');
+const { esNombreDeFilaFija } = require('../services/plantillaService');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 
@@ -97,6 +96,10 @@ const limpiarNombreDependencia = (valor, mensajeVacio) => {
 };
 
 async function exigirNombreDependenciaLibre(nombre, excluirId = null) {
+    // Almacén e Inventarios es una fila fija del formato (se anexa el reporte de Mi Inventario)
+    if (esNombreDeFilaFija(nombre)) {
+        throw new AppError('Almacén e Inventarios es una fila fija del formato: no se firma (el contratista anexa el reporte de Mi Inventario) y no se registra como dependencia.', 400);
+    }
     const clave = claveNombreDependencia(nombre);
     const otras = await DependenciaArea.find(excluirId ? { _id: { $ne: excluirId } } : {})
         .select('nombre_dependencia').lean();
@@ -152,19 +155,7 @@ exports.obtenerDependencias = asyncHandler(async (req, res) => {
         .populate('responsable_id', 'nombre_completo correo_institucional rol activo')
         .populate('responsables_ids', 'nombre_completo correo_institucional rol activo')
         .sort({ nombre_dependencia: 1 });
-    // Marca las dependencias que no firman (Almacén: se anexa el reporte de Mi Inventario)
-    const idsSinFirma = new Set(
-        FILAS_GCCON.filter((fila) => fila.sinFirma)
-            .map((fila) => buscarDependenciaParaFila(fila, dependencias))
-            .filter(Boolean)
-            .map((dep) => String(dep._id))
-    );
-    res.status(200).json(
-        dependencias.map((dep) => ({
-            ...(typeof dep.toObject === 'function' ? dep.toObject() : dep),
-            sin_firma: idsSinFirma.has(String(dep._id)),
-        }))
-    );
+    res.status(200).json(dependencias);
 });
 
 // Al desactivar: las casillas ya abiertas siguen firmándose; ya no aparece en solicitudes nuevas

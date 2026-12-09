@@ -207,7 +207,7 @@ async function cargarTrazabilidad(contratoIds, { conImagen = false } = {}) {
         const cadena = porContrato.get(clave) || [];
         cadena.push({
             ...traza,
-            area: traza.area_id?.nombre_dependencia || null,
+            area: traza.area_id?.nombre_dependencia || traza.nombre_area || null,
             fecha: traza.fecha_firma || traza.createdAt || null
         });
         porContrato.set(clave, cadena);
@@ -1041,7 +1041,7 @@ exports.obtenerObservaciones = asyncHandler(async (req, res) => {
     const observaciones_areas = firmas
         .filter(f => f.observacion_rechazo)
         .map(f => ({
-            area: f.area_id?.nombre_dependencia || f.area_id,
+            area: f.area_id?.nombre_dependencia || f.nombre_area || f.area_id,
             observacion: f.observacion_rechazo,
             estado: f.estado
         }));

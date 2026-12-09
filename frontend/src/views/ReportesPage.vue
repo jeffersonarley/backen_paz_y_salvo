@@ -467,7 +467,7 @@ const pendientesPorArea = computed(() => {
       s.firmas
         .filter((f) => f.estado === 'Pendiente')
         .forEach((f) => {
-          const area = f.area_id?.nombre_dependencia || 'Dependencia sin nombre'
+          const area = f.area_id?.nombre_dependencia || f.nombre_area || 'Dependencia sin nombre'
           conteo.set(area, (conteo.get(area) || 0) + 1)
         }),
     )

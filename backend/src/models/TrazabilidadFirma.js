@@ -69,6 +69,12 @@ const trazabilidadFirmaSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Nombre del área guardado cuando su dependencia se elimina (Almacén pasó a ser una fila fija
+    // del formato): la casilla ya firmada sigue mostrando de qué área era
+    nombre_area: {
+        type: String,
+        default: null
+    },
     firmas_adicionales: {
         type: [firmaAdicionalSchema],
         default: []

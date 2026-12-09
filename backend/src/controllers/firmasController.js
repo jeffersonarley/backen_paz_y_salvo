@@ -401,6 +401,11 @@ Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el siste
 // Verificación pública de una firma por su hash (p. ej. para validar un PDF impreso).
 // Recalcula el HMAC con el contenido actual: si el contrato o el inventario cambiaron
 // después de firmar, el hash deja de coincidir y la firma se reporta como NO válida.
+// Id del área tal como se firmó, aunque su dependencia ya no exista (populate deja null):
+// forma parte del hash de verificación
+const idAreaOriginal = (traz) =>
+    (typeof traz.populated === 'function' && traz.populated('area_id')) || traz.area_id?._id || traz.area_id;
+
 exports.verificarFirma = asyncHandler(async (req, res) => {
     const { hash } = req.params;
 
@@ -419,7 +424,7 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
         const validoAd = hashCoincide(hash, generarHashFirma({
             contrato: contratoAd,
             bienes: bienesAd,
-            area_id: conAdicional.area_id?._id || conAdicional.area_id,
+            area_id: idAreaOriginal(conAdicional),
             usuario_id: adicional.usuario_id,
             fecha_firma: adicional.fecha_firma
         }));
@@ -427,7 +432,7 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
             valido: validoAd,
             mensaje: validoAd ? 'La firma es auténtica y el contenido no ha sido alterado.' : 'El contenido del contrato cambió después de la firma.',
             numero_contrato: contratoAd.numero_contrato,
-            area: conAdicional.area_id?.nombre_dependencia || null,
+            area: conAdicional.area_id?.nombre_dependencia || conAdicional.nombre_area || null,
             firmado_por: adicional.nombre_firmante || null,
             fecha_firma: adicional.fecha_firma,
             estado_contrato: contratoAd.estado
@@ -495,7 +500,7 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
     const recalculado = generarHashFirma({
         contrato,
         bienes,
-        area_id: traz.area_id?._id || traz.area_id,
+        area_id: idAreaOriginal(traz),
         usuario_id: traz.usuario_id,
         fecha_firma: traz.fecha_firma
     });
@@ -507,7 +512,7 @@ exports.verificarFirma = asyncHandler(async (req, res) => {
         valido,
         mensaje: valido ? 'La firma es auténtica y el contenido no ha sido alterado.' : 'El contenido del contrato cambió después de la firma.',
         numero_contrato: contrato.numero_contrato,
-        area: traz.area_id?.nombre_dependencia || null,
+        area: traz.area_id?.nombre_dependencia || traz.nombre_area || null,
         fecha_firma: traz.fecha_firma,
         estado_contrato: contrato.estado,
         // Firmó el apoyo de supervisión en nombre del coordinador responsable

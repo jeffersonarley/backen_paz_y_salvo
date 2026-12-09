@@ -13,6 +13,7 @@ const {
   obtenerDependenciasConResponsables,
   responsablesDeDependencia,
   construirFilas,
+  esNombreDeFilaFija,
   obtenerPlantillaContrato,
 } = require('../src/services/plantillaService');
 const { cadenaConsulta } = require('./helpers/mocks');
@@ -142,6 +143,23 @@ describe('plantillaService.construirFilas', () => {
     expect(filaSinDependencia.dependencia_id).toBeNull();
   });
 
+  test('Almacén es una fila fija: aplica sin dependencia y nunca toma una ni sus responsables', () => {
+    const almacen = {
+      _id: 'dep-almacen',
+      nombre_dependencia: 'Almacén e Inventarios',
+      responsables_ids: [{ _id: 'u-alm', nombre_completo: 'Resp Almacén', rol: 'ResponsableArea' }],
+    };
+    for (const dependencias of [[], [almacen]]) {
+      const fila = construirFilas({
+        dependencias,
+        filasGuardadas: [{ id_fila: 4, dependencia_id: 'dep-almacen', responsables: [almacen.responsables_ids[0]], nombres: ['Resp Almacén'], aplica: true }],
+      }).find((f) => f.id_fila === 4);
+      expect(fila).toMatchObject({ aplica: true, marca: 'X', dependencia_id: null, responsables: [], nombres: [], sin_firma: true });
+    }
+    expect(esNombreDeFilaFija('ALMACEN e inventarios')).toBe(true);
+    expect(esNombreDeFilaFija('Tesorería')).toBe(false);
+  });
+
   test('una dependencia desactivada no genera casillero ni aparece como firmante', () => {
     const filas = construirFilas({
       dependencias: [{ ...dependenciaTic, activo: false }],
@@ -235,7 +253,8 @@ describe('plantillaService.construirFilas', () => {
     });
 
     expect(filas.find((f) => f.id_fila === 1).aplica).toBe(false);
-    expect(filas.find((f) => f.id_fila === 4).aplica).toBe(false);
+    // Almacén es una fila fija del formato: aplica aunque no haya dependencia en la base
+    expect(filas.find((f) => f.id_fila === 4).aplica).toBe(true);
   });
 
   test('los firmantes guardados reemplazan a los responsables de la dependencia', () => {
@@ -297,6 +316,23 @@ describe('plantillaService.obtenerPlantillaContrato', () => {
     const borrador = await obtenerPlantillaContrato({ _id: 'c2', estado: 'Borrador', plantilla_firmantes: [] });
     expect(TrazabilidadFirma.find).not.toHaveBeenCalled();
     expect(borrador.filas.find((f) => f.id_fila === 9).aplica).toBe(false);
+  });
+
+  test('una dependencia eliminada sigue en su fila si la solicitud ya tiene su casilla', async () => {
+    DependenciaArea.find.mockReturnValue(cadenaConsulta([]));
+    Usuario.findById.mockResolvedValue(null);
+    TrazabilidadFirma.find.mockReturnValue({ select: jest.fn().mockResolvedValue([
+      { area_id: 'dep-siga', nombre_area: 'Líder SIGA', usuario_id: 'u-siga', nombre_firmante: 'Zaida PRUEBA' },
+    ]) });
+
+    const enFirmas = await obtenerPlantillaContrato({ _id: 'c1', estado: 'Finalizado', plantilla_firmantes: [] });
+    expect(enFirmas.filas.find((f) => f.id_fila === 10)).toMatchObject({
+      aplica: true, dependencia_id: 'dep-siga', dependencia_nombre: 'Líder SIGA', nombres: ['Zaida PRUEBA'],
+    });
+
+    // Una solicitud nueva ya no la tiene: la fila queda N/A
+    const borrador = await obtenerPlantillaContrato({ _id: 'c2', estado: 'Borrador', plantilla_firmantes: [] });
+    expect(borrador.filas.find((f) => f.id_fila === 10)).toMatchObject({ aplica: false, marca: 'N/A' });
   });
 
   test('carga el supervisor y su apoyo para la fila 14', async () => {

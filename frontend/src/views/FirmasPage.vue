@@ -972,7 +972,7 @@ async function cargarBandeja() {
         _id: t.contrato_id?._id || t.contrato_id,
         numeroContrato: t.contrato_id?.numero_contrato || '—',
         contratista: t.contrato_id?.nombre_contratista || '—',
-        area: t.area_id?.nombre_dependencia || '—',
+        area: t.area_id?.nombre_dependencia || t.nombre_area || '—',
         resultado: t.estado,
         firmadoPor:
           (t.usuario_id?.nombre_completo || t.nombre_firmante || '') +

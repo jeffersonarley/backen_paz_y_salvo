@@ -49,7 +49,7 @@ const idDe = (valor) => (valor && (valor._id || valor)) ? String(valor._id || va
 function filasDesdeFirmas(firmas, contrato) {
   const filas = (firmas || []).map((f, i) => ({
     id_fila: i + 1,
-    dependencia: (f.area_id?.nombre_dependencia || 'Dependencia').toUpperCase(),
+    dependencia: (f.area_id?.nombre_dependencia || f.nombre_area || 'Dependencia').toUpperCase(),
     dependencia_id: f.area_id?._id || f.area_id || null,
     nombres: f.nombre_firmante ? [f.nombre_firmante] : [],
     aplica: true,
@@ -383,7 +383,7 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
     lineaFirma(`Supervisor del contrato — ${contrato.firmante_supervisor?.nombre_completo || contrato.supervisor?.nombre_completo || ''} — Código: ${contrato.hash_firma_supervisor}`);
   }
   (firmas || []).forEach((f) => {
-    const area = f.area_id?.nombre_dependencia || 'Dependencia';
+    const area = f.area_id?.nombre_dependencia || f.nombre_area || 'Dependencia';
     const quien = f.nombre_firmante ? ` — ${f.nombre_firmante}` : '';
     const enNombre = f.nombre_en_nombre_de ? ` (en nombre de ${f.nombre_en_nombre_de})` : '';
     const fecha = f.fecha_firma ? ` — ${fechaDMY(f.fecha_firma)}` : '';

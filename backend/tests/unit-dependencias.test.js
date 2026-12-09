@@ -160,23 +160,10 @@ describe('dependenciaController.obtenerDependencias', () => {
     const { res } = await ejecutar(controlador.obtenerDependencias, reqDe());
 
     expect(res.statusCode).toBe(200);
-    expect(res.cuerpo).toEqual([expect.objectContaining({ nombre_dependencia: 'Dependencia Prueba', sin_firma: false })]);
+    expect(res.cuerpo).toEqual([expect.objectContaining({ nombre_dependencia: 'Dependencia Prueba' })]);
     expect(cadena.populate).toHaveBeenCalledWith('responsables_ids', 'nombre_completo correo_institucional rol activo');
   });
 
-  test('marca Almacén como dependencia sin firma (se anexa el reporte de Mi Inventario)', async () => {
-    const dependencias = [
-      dependenciaSimulada({ _id: 'dep-almacen', nombre_dependencia: 'Almacén e Inventarios' }),
-      dependenciaSimulada({ _id: 'dep-tesoreria', nombre_dependencia: 'Tesorería' }),
-    ];
-    const cadena = { populate: jest.fn(() => cadena), sort: jest.fn(() => Promise.resolve(dependencias)) };
-    DependenciaArea.find.mockReturnValue(cadena);
-
-    const { res } = await ejecutar(controlador.obtenerDependencias, reqDe());
-
-    const porId = Object.fromEntries(res.cuerpo.map((d) => [d._id, d.sin_firma]));
-    expect(porId).toEqual({ 'dep-almacen': true, 'dep-tesoreria': false });
-  });
 });
 
 describe('dependenciaController.actualizarDependencia', () => {

@@ -3,7 +3,7 @@ const DependenciaArea = require('../models/DependenciaArea');
 const TrazabilidadFirma = require('../models/TrazabilidadFirma');
 const BienEntregado = require('../models/BienEntregado');
 const Usuario = require('../models/Usuario');
-const { obtenerPlantillaContrato } = require('../services/plantillaService');
+const { obtenerPlantillaContrato, esNombreDeFilaFija } = require('../services/plantillaService');
 const { enviarCorreo, plantillaHtml, escaparHtml } = require('../services/emailService');
 const { registrar } = require('../services/auditoriaService');
 const { avisarCasillasAbiertas, avisarAprobacionAlContratista } = require('../services/avisosTramite');
@@ -139,9 +139,6 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
     const plantilla = await obtenerPlantillaContrato(contrato);
     // Las filas sin casilla de firma (Almacén: se cumple con el reporte de Miinventario anexo) no abren casillero
     const dependenciasFirmantes = plantilla.filas.filter((fila) => fila.aplica && !fila.sin_firma);
-    const idsSinFirma = plantilla.filas
-        .filter((fila) => fila.sin_firma && fila.dependencia_id)
-        .map((fila) => fila.dependencia_id);
 
     if (dependenciasFirmantes.length === 0) {
         throw new AppError('La plantilla del contrato no tiene dependencias aplicables para firmar.', 409);
@@ -154,7 +151,7 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
 
     const areasActivas = idsDependencias.length
         ? await DependenciaArea.find({ _id: { $in: idsDependencias }, activo: true })
-        : await DependenciaArea.find({ activo: true, _id: { $nin: idsSinFirma } });
+        : (await DependenciaArea.find({ activo: true })).filter((dep) => !esNombreDeFilaFija(dep.nombre_dependencia));
 
     if (areasActivas.length === 0) {
         // Sin áreas no habría quién firme y el contrato quedaría "Pendiente de Firmas" para siempre

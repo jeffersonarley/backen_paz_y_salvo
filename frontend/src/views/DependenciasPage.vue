@@ -128,10 +128,6 @@
             <q-icon name="person_off" size="14px" class="q-mr-xs text-grey-4" />
             Sin responsables asignados
           </div>
-          <div v-if="props.row.sinFirma" class="text-caption text-grey-7 q-mt-xs row items-center no-wrap">
-            <q-icon name="info" size="14px" class="q-mr-xs" color="teal" />
-            No firma: el contratista anexa el reporte de Mi Inventario
-          </div>
         </q-td>
       </template>
 
@@ -225,7 +221,7 @@
               @update:model-value="onSeleccionarNombreDependencia"
               @input-value="onEscribirNombreDependencia"
               :rules="[(val) => !!val || 'El nombre es obligatorio']"
-              hint="Elija un área estándar (ej. Coordinación Académica, TIC, Almacén) o escriba un nombre personalizado"
+              hint="Elija un área estándar (ej. Coordinación Académica, TIC, Biblioteca) o escriba un nombre personalizado"
             >
               <template #prepend>
                 <q-icon name="business" color="primary" />
@@ -418,11 +414,6 @@ const nombresDependenciasSugeridas = [
     nombre: 'Gestión Tecnológica (TIC)',
     descripcion: 'Equipos de cómputo, conectividad y sistemas de información',
     icono: 'devices',
-  },
-  {
-    nombre: 'Almacén e Inventarios',
-    descripcion: 'Recepción y control de bienes devolutivos y de consumo',
-    icono: 'inventory_2',
   },
   {
     nombre: 'Biblioteca y Archivo',

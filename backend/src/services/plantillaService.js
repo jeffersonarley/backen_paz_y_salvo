@@ -24,6 +24,8 @@ async function obtenerDependenciasConResponsables() {
 // La excepción son las que ya tienen casillero en la solicitud (idsConCasillero): esas se
 // buscan primero y siguen en el formato aunque se hayan desactivado después.
 function buscarDependenciaParaFila(fila, dependencias, idsConCasillero = new Set()) {
+    // Las filas fijas (Almacén) no se relacionan con ninguna dependencia
+    if (fila.sinFirma) return null;
     if (!fila.alias || fila.alias.length === 0) return null;
     const aliasNormalizados = fila.alias.map(normalizar);
     const coincide = (dep) =>
@@ -75,16 +77,20 @@ function construirFilas({
 
     return FILAS_GCCON.map((filaBase) => {
         const guardada = guardadasPorId.get(filaBase.id);
-        const dependencia = guardada?.dependencia_id
-            ? dependencias.find((d) => String(d._id) === String(guardada.dependencia_id)) ||
-              buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero)
-            : buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero);
+        // Fila fija del formato (Almacén): no tiene dependencia, responsables ni casilla de firma
+        const filaFija = filaBase.sinFirma === true;
+        const dependencia = filaFija
+            ? null
+            : guardada?.dependencia_id
+                ? dependencias.find((d) => String(d._id) === String(guardada.dependencia_id)) ||
+                  buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero)
+                : buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero);
 
         const aplicaPorPlantilla = plantilla.filasAplica
             ? plantilla.filasAplica.includes(filaBase.id)
             : true;
         // Sin dependencia registrada (o desactivada) en la base de datos no hay casillero de firma
-        const sinDependencia = filaBase.id !== 14 && (
+        const sinDependencia = filaBase.id !== 14 && !filaFija && (
             !dependencia || (dependencia.activo === false && !idsConCasillero.has(String(dependencia._id)))
         );
         const aplica = guardada
@@ -119,7 +125,7 @@ function construirFilas({
         }
 
         // El coordinador puede asignar firmantes puntuales para esta fila
-        if (guardada && Array.isArray(guardada.responsables) && guardada.responsables.length) {
+        if (!filaFija && guardada && Array.isArray(guardada.responsables) && guardada.responsables.length) {
             const asignados = guardada.responsables
                 .filter((r) => activo(r))
                 .map((r) => ({
@@ -135,7 +141,7 @@ function construirFilas({
             }
         }
 
-        if (guardada) {
+        if (guardada && !filaFija) {
             // El coordinador puede haber asignado firmantes manualmente
             const manuales = (guardada.nombres || []).filter(Boolean);
             if (manuales.length) nombres = manuales;
@@ -156,6 +162,29 @@ function construirFilas({
             instruccion: filaBase.instruccion || null,
         };
     });
+}
+
+// Una dependencia con el nombre de una fila fija (Almacén e Inventarios) no tiene sentido: esa fila
+// no la firma nadie, el contratista anexa el reporte de Mi Inventario
+function esNombreDeFilaFija(nombre) {
+    const n = normalizar(nombre || '');
+    return FILAS_GCCON.some((fila) => fila.sinFirma && (fila.alias || []).some((alias) => n.includes(normalizar(alias))));
+}
+
+// Casillas de una dependencia que ya se eliminó (p. ej. Líder SIGA): la solicitud ya firmada la
+// sigue mostrando en su fila, con el nombre guardado del área y de quien firmó
+function dependenciasEliminadasConCasillero(casilleros, dependencias) {
+    const existentes = new Set(dependencias.map((d) => String(d._id)));
+    return casilleros
+        .filter((t) => t.area_id && t.nombre_area && !existentes.has(String(t.area_id)))
+        .map((t) => ({
+            _id: t.area_id,
+            nombre_dependencia: t.nombre_area,
+            activo: false,
+            responsables_ids: t.usuario_id && t.nombre_firmante
+                ? [{ _id: t.usuario_id, nombre_completo: t.nombre_firmante, activo: true }]
+                : [],
+        }));
 }
 
 // Devuelve la plantilla de un contrato: la guardada por el coordinador o la calculada
@@ -183,15 +212,14 @@ async function obtenerPlantillaContrato(contrato, opciones = {}) {
 
     // Con las firmas abiertas, el formato se arma con las dependencias que tienen casillero
     const conFirmas = ESTADOS_CON_FIRMAS.includes(contrato.estado);
-    const idsConCasillero = conFirmas && contrato._id
-        ? new Set(
-            (await TrazabilidadFirma.find({ contrato_id: contrato._id, estado: { $ne: 'Cancelado' } }).select('area_id'))
-                .map((t) => String(t.area_id))
-        )
-        : new Set();
+    const casilleros = conFirmas && contrato._id
+        ? await TrazabilidadFirma.find({ contrato_id: contrato._id, estado: { $ne: 'Cancelado' } })
+            .select('area_id nombre_area usuario_id nombre_firmante')
+        : [];
+    const idsConCasillero = new Set(casilleros.map((t) => String(t.area_id)));
 
     const filas = construirFilas({
-        dependencias,
+        dependencias: [...dependencias, ...dependenciasEliminadasConCasillero(casilleros, dependencias)],
         tipoPlantilla,
         filasGuardadas: contrato.plantilla_firmantes,
         supervisor,
@@ -206,6 +234,7 @@ async function obtenerPlantillaContrato(contrato, opciones = {}) {
 module.exports = {
     obtenerDependenciasConResponsables,
     buscarDependenciaParaFila,
+    esNombreDeFilaFija,
     responsablesDeDependencia,
     construirFilas,
     obtenerPlantillaContrato,

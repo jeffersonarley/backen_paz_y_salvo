@@ -2319,16 +2319,23 @@ describe('Pruebas de ruptura: fechas, dependencias y consecutivo', () => {
 
   test('no se repite una dependencia cambiando mayúsculas, tildes o espacios', async () => {
     const crearDep = (nombre_dependencia) => request(app).post('/api/dependencias').set(auth(tokenS)).send({ nombre_dependencia });
-    expect((await crearDep('Almacén Romper PRUEBA')).status).toBe(201);
-    for (const nombre of ['almacen romper prueba', '  ALMACÉN   ROMPER  PRUEBA ', 'Almacen Romper PRUEBA']) {
+    expect((await crearDep('Logística Romper PRUEBA')).status).toBe(201);
+    for (const nombre of ['logistica romper prueba', '  LOGÍSTICA   ROMPER  PRUEBA ', 'Logistica Romper PRUEBA']) {
       const res = await crearDep(nombre);
       expect(res.status).toBe(400);
       expect(res.body.mensaje).toMatch(/ya se encuentra creada/);
     }
     // Renombrar otra dependencia a un nombre existente tampoco se permite
     const otra = (await crearDep('Otra Romper PRUEBA')).body.dependencia;
-    const renombre = await request(app).put(`/api/dependencias/${otra._id}`).set(auth(tokenS)).send({ nombre_dependencia: 'ALMACEN ROMPER PRUEBA' });
+    const renombre = await request(app).put(`/api/dependencias/${otra._id}`).set(auth(tokenS)).send({ nombre_dependencia: 'LOGISTICA ROMPER PRUEBA' });
     expect(renombre.status).toBe(400);
+    // Almacén e Inventarios es una fila fija del formato: no se registra como dependencia
+    for (const nombre of ['Almacén e Inventarios', 'ALMACEN PRUEBA']) {
+      const fija = await crearDep(nombre);
+      expect(fija.status).toBe(400);
+      expect(fija.body.mensaje).toMatch(/fila fija/);
+    }
+    expect((await request(app).put(`/api/dependencias/${otra._id}`).set(auth(tokenS)).send({ nombre_dependencia: 'Almacén PRUEBA' })).status).toBe(400);
     // Renombrarse a sí misma con otras mayúsculas sí
     expect((await request(app).put(`/api/dependencias/${otra._id}`).set(auth(tokenS)).send({ nombre_dependencia: 'OTRA ROMPER PRUEBA' })).status).toBe(200);
   });
