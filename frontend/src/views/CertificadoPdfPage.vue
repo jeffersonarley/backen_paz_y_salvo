@@ -71,6 +71,17 @@
       </div>
     </div>
 
+    <!-- Sin acceso a la solicitud (o no existe): no se muestra un formato vacío ni sus acciones -->
+    <div v-if="errorCarga" class="row justify-center q-mt-xl no-print">
+      <q-card flat bordered class="q-pa-lg text-center" style="max-width: 480px">
+        <q-icon name="lock" size="48px" color="grey-6" />
+        <div class="text-subtitle1 text-weight-bold q-mt-sm">No puede ver esta solicitud</div>
+        <div class="text-body2 text-grey-8 q-mt-xs">{{ errorCarga }}</div>
+        <q-btn unelevated color="primary" label="Ir a solicitudes" class="q-mt-md" @click="volver" />
+      </q-card>
+    </div>
+
+    <template v-else>
     <!-- Devuelta por el supervisor: queda en manos del contratista hasta que la corrija y reenvíe -->
     <div
       v-if="datosSolicitud.estado === 'Borrador' && datosSolicitud.observacionRechazo"
@@ -519,6 +530,7 @@
         </div>
       </div>
     </div>
+    </template>
 
     <!-- Diálogo para Pegar o Subir Firma directamente desde el Certificado -->
     <q-dialog
@@ -2055,6 +2067,8 @@ const listaNovedadesCertificado = computed(() => {
 // firma del contratista, firmas de las áreas y plantilla). No se usa localStorage.
 // ---------------------------------------------------------------------------
 const contratoActualId = ref(null)
+// Mensaje cuando la solicitud no se pudo cargar (sin permiso o inexistente)
+const errorCarga = ref('')
 const guardandoFirma = ref(false)
 
 // Igual que el servidor: solo el contratista elige la clasificación, la ciudad y la causal, mientras la
@@ -2268,13 +2282,15 @@ onMounted(async () => {
     try {
       trazabilidad = await cargarDesdeServidor(id)
     } catch (e) {
-      $q.notify({
-        type: 'negative',
-        message: e.response?.data?.mensaje || 'No se pudo cargar la solicitud desde el servidor.',
-      })
+      // Sin la solicitud no se muestran el formato ni sus acciones (Editar formato, Ajustar plantilla...)
+      errorCarga.value =
+        e.response?.data?.mensaje || e.mensaje || 'No se pudo cargar la solicitud desde el servidor.'
+      contratoActualId.value = null
+      return
     }
   } else if (codigo) {
-    $q.notify({ type: 'warning', message: 'No se encontró la solicitud indicada.' })
+    errorCarga.value = 'No se encontró la solicitud indicada.'
+    return
   }
 
   await cargarPlantillaDesdeBackend(id)

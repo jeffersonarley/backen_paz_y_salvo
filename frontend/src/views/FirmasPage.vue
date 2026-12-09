@@ -67,7 +67,7 @@
             :no-data-label="
               esContratista
                 ? 'No hay solicitudes registradas'
-                : 'No tiene firmas pendientes. ¡Todo al día!'
+                : avisoBandeja || 'No tiene firmas pendientes. ¡Todo al día!'
             "
           >
             <template #body-cell-dependencia="props">
@@ -952,6 +952,9 @@ function abrirFirmaAdicional() {
   dialogoFirma.value = true
 }
 const cargandoBandeja = ref(false)
+// Motivo por el que no se pudieron cargar sus casillas (p. ej. no tiene dependencia asignada): se
+// muestra en lugar de "¡Todo al día!", que daría a entender que no tiene nada por firmar
+const avisoBandeja = ref('')
 async function cargarBandeja() {
   if (esContratista.value) return
   cargandoBandeja.value = true
@@ -962,6 +965,10 @@ async function cargarBandeja() {
     ])
     bandejaPendientes.value =
       pend.status === 'fulfilled' && Array.isArray(pend.value.data) ? pend.value.data : []
+    avisoBandeja.value =
+      pend.status === 'rejected'
+        ? pend.reason?.response?.data?.mensaje || pend.reason?.mensaje || 'No se pudieron cargar sus casillas de firma.'
+        : ''
     const historial =
       hist.status === 'fulfilled' && Array.isArray(hist.value.data) ? hist.value.data : []
     historialCrudo.value = historial

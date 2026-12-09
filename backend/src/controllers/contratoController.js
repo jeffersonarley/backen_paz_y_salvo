@@ -415,7 +415,7 @@ exports.listarContratos = asyncHandler(async (req, res) => {
         );
         const apoyados = coordinadoresDe(req);
         if (idsDependencias.length === 0 && apoyados.length === 0) {
-            throw new AppError('No se pudo identificar el área del usuario.', 403);
+            throw new AppError('No tiene ninguna dependencia asignada. Pida al administrador que le asigne una para ver las solicitudes de su área.', 403);
         }
         const firmasPendientes = [
             ...(idsDependencias.length

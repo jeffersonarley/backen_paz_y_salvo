@@ -57,7 +57,7 @@
       :loading="store.cargando"
       :rows-per-page-options="[10, 25, 50, 0]"
       v-model:pagination="paginationTable"
-      no-data-label="No hay solicitudes registradas"
+      :no-data-label="store.errorCarga || 'No hay solicitudes registradas'"
       no-results-label="No se encontraron coincidencias"
     >
       <!-- Celda Número de Solicitud con badge si es recién creada -->

@@ -94,6 +94,8 @@ function mapearContrato(c, idx) {
 export const useSolicitudesStore = defineStore('solicitudes', () => {
   const solicitudes = ref([])
   const cargando = ref(false)
+  // Motivo por el que no se pudo cargar la lista (p. ej. un responsable sin dependencia asignada)
+  const errorCarga = ref('')
 
   async function cargarSolicitudes() {
     cargando.value = true
@@ -101,9 +103,11 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
       const resp = await api.get('/contratos')
       const lista = Array.isArray(resp.data) ? resp.data : resp.data?.contratos || []
       solicitudes.value = (Array.isArray(lista) ? lista : []).map(mapearContrato)
+      errorCarga.value = ''
     } catch (err) {
       console.warn('No se pudieron cargar las solicitudes:', err.message)
       solicitudes.value = []
+      errorCarga.value = err.response?.data?.mensaje || err.mensaje || 'No se pudieron cargar las solicitudes.'
     } finally {
       cargando.value = false
     }
@@ -360,6 +364,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
   return {
     solicitudes,
     cargando,
+    errorCarga,
     cargarSolicitudes,
     agregarSolicitud,
     actualizarSolicitud,
