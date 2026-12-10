@@ -1273,9 +1273,11 @@ async function abrirModalRechazo(fila) {
     }
   }
 
+  // Ningún bien sale marcado: el responsable marca solo los que faltan. Antes salían todos y,
+  // si no desmarcaba los que sí recibió, el rechazo reclamaba bienes ya entregados.
   bienesParaRechazo.value = bienesOrigen.map((b) => ({
     ...b,
-    marcadoFaltante: true,
+    marcadoFaltante: false,
   }))
 
   const faltantesIniciales = bienesParaRechazo.value
