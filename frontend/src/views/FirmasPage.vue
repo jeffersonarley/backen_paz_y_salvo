@@ -700,6 +700,23 @@
             casilla de {{ casillaParaAgregar?.area_id?.nombre_dependencia || 'su dependencia' }}. Su
             firma es opcional: queda junto a la anterior en el formato, con su propio código.
           </div>
+          <template v-else-if="!esContratista">
+            <q-select
+              v-if="casillasDialogo.length > 1"
+              v-model="casillaElegida"
+              :options="casillasDialogo"
+              emit-value
+              map-options
+              outlined
+              dense
+              label="Dependencia por la que firma *"
+              hint="Responde por varias dependencias en esta solicitud: firme una a la vez."
+              class="q-mb-md"
+            />
+            <div v-else-if="casillasDialogo.length === 1" class="text-body2 text-grey-9 q-mb-sm">
+              Firma la casilla de <strong>{{ casillasDialogo[0].label }}</strong>.
+            </div>
+          </template>
           <div class="text-caption text-grey-8 q-mb-sm">
             Dibújela en el recuadro, péguela con Ctrl + V o cargue una imagen PNG o JPEG (máximo
             512 KB). Queda registrada con un código de verificación y aparece en el formato.
@@ -753,12 +770,25 @@
                 <strong>Contratista:</strong>
                 {{ solicitudRechazar?.contratista || solicitudRechazar?.nombreContratista || '—' }}
               </div>
-              <div class="col-12">
-                <strong>Dependencia:</strong>
-                {{ solicitudRechazar?.dependencia || '—' }}
+              <div v-if="casillasDialogo.length === 1" class="col-12">
+                <strong>Casilla que rechaza:</strong>
+                {{ casillasDialogo[0].label }}
               </div>
             </div>
           </q-card>
+
+          <q-select
+            v-if="casillasDialogo.length > 1"
+            v-model="casillaElegida"
+            :options="casillasDialogo"
+            emit-value
+            map-options
+            outlined
+            dense
+            label="Dependencia que rechaza *"
+            hint="Responde por varias dependencias en esta solicitud: elija la que tiene la novedad."
+            class="q-mb-md"
+          />
 
           <!-- Motivo Principal -->
           <div class="text-subtitle2 text-weight-bold text-grey-9 q-mb-xs">
@@ -1250,13 +1280,57 @@ function irADetalle(fila) {
   router.push({ name: 'firmas', query: { codigo: cod } })
 }
 
+// Casillas pendientes del usuario en la solicitud del diálogo. Quien responde por varias
+// dependencias elige cuál firma o rechaza: sin indicarla, el servidor tomaba la primera pendiente
+// y un rechazo podía quedar a nombre de otra dependencia.
+const casillasDialogo = ref([])
+const casillaElegida = ref(null)
+
+async function cargarCasillasDialogo(contratoId) {
+  casillasDialogo.value = []
+  casillaElegida.value = null
+  if (!contratoId || esContratista.value) return
+  try {
+    const { data } = await api.get('/firmas/pendientes')
+    casillasDialogo.value = (Array.isArray(data) ? data : [])
+      .filter((p) => String(p.contrato_id?._id || p.contrato_id) === String(contratoId))
+      .map((p) => {
+        const nombre = p.area_id?.nombre_dependencia || p.nombre_area || 'Dependencia'
+        return {
+          value: String(p.area_id?._id || p.area_id),
+          label: p.en_nombre_de?.nombre_completo
+            ? `${nombre} (en nombre de ${p.en_nombre_de.nombre_completo})`
+            : nombre,
+        }
+      })
+    if (casillasDialogo.value.length === 1) casillaElegida.value = casillasDialogo.value[0].value
+  } catch (e) {
+    console.warn('No se pudieron consultar sus casillas pendientes:', e.message)
+  }
+}
+
+const nombreCasillaElegida = computed(
+  () => casillasDialogo.value.find((c) => c.value === casillaElegida.value)?.label || '',
+)
+
+// Con varias casillas hay que elegir una antes de firmar o rechazar
+function faltaElegirCasilla() {
+  if (casillasDialogo.value.length > 1 && !casillaElegida.value) {
+    $q.notify({ type: 'warning', message: 'Elija la dependencia por la que responde.' })
+    return true
+  }
+  return false
+}
+
 function abrirModalFirma() {
+  if (!firmaAdicional.value) cargarCasillasDialogo(solicitudActual.value?._id)
   dialogoFirma.value = true
 }
 
 function seleccionarYFirmar(fila) {
   const cod = fila._id || fila.numeroContrato
   router.push({ name: 'firmas', query: { codigo: cod } })
+  cargarCasillasDialogo(fila._id)
   setTimeout(() => {
     dialogoFirma.value = true
   }, 200)
@@ -1269,6 +1343,7 @@ function verPdfFila(fila) {
 async function abrirModalRechazo(fila) {
   solicitudRechazar.value = fila
   motivoSeleccionado.value = 'Bienes o inventario pendiente por entregar / devolver'
+  cargarCasillasDialogo(fila?._id)
 
   let bienesOrigen = Array.isArray(fila.bienes) ? fila.bienes : []
   if (bienesOrigen.length === 0 && fila._id) {
@@ -1362,6 +1437,7 @@ function alCambiarCheckBien() {
 }
 
 async function confirmarDictamenRechazo() {
+  if (faltaElegirCasilla()) return
   // Con el motivo de bienes hay que decir cuáles faltan (si la solicitud tiene bienes listados);
   // los demás motivos se explican solo en la observación.
   if (
@@ -1398,7 +1474,12 @@ async function confirmarDictamenRechazo() {
         ? bienesParaRechazo.value.filter((b) => b.marcadoFaltante)
         : []
 
-    await store.rechazarSolicitudConDictamen(idBusqueda, textoObservacionesRechazo.value, faltantes)
+    await store.rechazarSolicitudConDictamen(
+      idBusqueda,
+      textoObservacionesRechazo.value,
+      faltantes,
+      casillaElegida.value,
+    )
 
     // Si estamos en la vista de detalle de esta misma solicitud, actualizar estado reactivo
     if (
@@ -1430,6 +1511,7 @@ async function confirmarDictamenRechazo() {
 }
 
 function solicitarConfirmacionFirma() {
+  if (!firmaAdicional.value && faltaElegirCasilla()) return
   // Se avisa antes de pedir la confirmación si aún no hay firma en el recuadro
   if (!canvasRef.value?.exportarBase64()) {
     $q.notify({
@@ -1444,7 +1526,9 @@ function solicitarConfirmacionFirma() {
       ? '¿Firma su paz y salvo? Con su firma termina el trámite.'
       : firmaAdicional.value
         ? '¿Agrega su firma a la casilla? Es opcional y queda junto a la que ya está.'
-        : '¿Firma la casilla de su dependencia? Con su firma certifica que el contratista está a paz y salvo con ella.',
+        : nombreCasillaElegida.value
+          ? `¿Firma la casilla de ${nombreCasillaElegida.value}? Con su firma certifica que el contratista está a paz y salvo con ella.`
+          : '¿Firma la casilla de su dependencia? Con su firma certifica que el contratista está a paz y salvo con ella.',
     ok: {
       label: 'Sí, firmar',
       color: 'positive',
@@ -1495,6 +1579,7 @@ async function confirmarFirma() {
         contratoId,
         accion: 'Aprobar',
         firma_base64: dataUrl.replace(/^data:image\/\w+;base64,/, ''),
+        ...(casillaElegida.value ? { dependencia_id: casillaElegida.value } : {}),
       })
       mensaje =
         resp.data?.contrato?.estado === 'Pendiente de Firma del Contratista'

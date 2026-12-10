@@ -95,7 +95,9 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   los que él creó.
 - **Firmas** (`FirmasPage.vue`): bandeja de casillas pendientes de su área e historial. Si un
   Responsable de Área no tiene dependencia asignada, la bandeja se lo indica en lugar de «Todo al
-  día».
+  día». Quien tiene casillas pendientes de varias dependencias en la misma solicitud elige en el
+  diálogo de firma o de rechazo por cuál responde (se envía `dependencia_id`); con una sola, el
+  diálogo la nombra.
 - **Supervisores** (`SupervisoresPage.vue`): asignación del **apoyo de supervisión** de cada
   coordinador.
 - **Reportes** (`ReportesPage.vue`): filtros, gráficas y exportación CSV (separador `;`, BOM y
@@ -133,7 +135,8 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   (`DIAS_VIGENCIA_NOTIFICACIONES`) y el botón «Eliminar leídas» (con confirmación) las quita de la
   lista. Leídas y eliminadas se guardan por usuario en `localStorage` (`notifs_leidas_<id>`,
   `notifs_eliminadas_<id>`, máx. 1000 ids): en otro navegador o equipo vuelven a aparecer.
-- Cierre de sesión por inactividad (15 minutos).
+- Cierre de sesión por inactividad (15 minutos). La última actividad se comparte entre pestañas
+  (`localStorage.ultima_actividad`): una pestaña olvidada no cierra la sesión de la que se usa.
 - **Seguridad en producción:** `vercel.json` envía una CSP estricta a las páginas de la SPA
   (`script-src 'self'`, imágenes `data:`/`blob:` para firmas y PDF, `frame-ancestors 'none'`). No
   use `v-html` con datos del servidor, scripts en línea ni recursos de otros dominios sin agregarlos

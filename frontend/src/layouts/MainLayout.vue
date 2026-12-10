@@ -215,12 +215,42 @@ const TIEMPO_INACTIVIDAD = 15 * 60 * 1000 // 15 minutos
 let timeoutInactividad = null
 const EVENTOS_ACTIVIDAD = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click']
 
-const registrarActividad = () => {
+// La sesión es una sola para todas las pestañas (localStorage): la última actividad también se
+// comparte, para que una pestaña olvidada no cierre la sesión de la que se está usando
+const CLAVE_ULTIMA_ACTIVIDAD = 'ultima_actividad'
+let ultimaEscritura = 0
+
+const ultimaActividadCompartida = () => {
+  const valor = Number(localStorage.getItem(CLAVE_ULTIMA_ACTIVIDAD))
+  return Number.isFinite(valor) ? valor : 0
+}
+
+const programarCierre = (espera) => {
   if (timeoutInactividad) clearTimeout(timeoutInactividad)
-  timeoutInactividad = setTimeout(cerrarPorInactividad, TIEMPO_INACTIVIDAD)
+  timeoutInactividad = setTimeout(cerrarPorInactividad, espera)
+}
+
+const registrarActividad = () => {
+  const ahora = Date.now()
+  // mousemove y scroll llegan muy seguido: se guarda como mucho cada 5 segundos
+  if (ahora - ultimaEscritura > 5000) {
+    ultimaEscritura = ahora
+    try {
+      localStorage.setItem(CLAVE_ULTIMA_ACTIVIDAD, String(ahora))
+    } catch {
+      /* noop */
+    }
+  }
+  programarCierre(TIEMPO_INACTIVIDAD)
 }
 
 function cerrarPorInactividad() {
+  // Otra pestaña tuvo actividad: se espera lo que le falta a esa actividad
+  const restante = ultimaActividadCompartida() + TIEMPO_INACTIVIDAD - Date.now()
+  if (restante > 1000) {
+    programarCierre(restante)
+    return
+  }
   auth.logout()
   $q.notify({ type: 'warning', message: 'Sesión cerrada por inactividad.' })
   router.push('/login')

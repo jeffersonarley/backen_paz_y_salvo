@@ -171,7 +171,7 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
 - **Almacén e Inventarios es una fila fija del formato**, no una dependencia: no tiene casilla de
   firma (se cumple con el reporte de Mi Inventario anexo) y no se puede crear una dependencia con
   ese nombre.
-- Contraseñas: mínimo 8 caracteres, con mayúscula, minúscula, número y símbolo. La recuperación
+- Contraseñas: de 8 a 128 caracteres, con mayúscula, minúscula y número. La recuperación
   funciona con el correo o el número de documento, mediante un enlace con un código de un solo uso.
 
 ---

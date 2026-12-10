@@ -321,7 +321,13 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
   }
 
   // Dictamen de rechazo de un área (RF-008): registra el rechazo en el backend.
-  async function rechazarSolicitudConDictamen(idBusqueda, observacion, bienesFaltantes = []) {
+  // dependenciaId: casilla que se rechaza (quien responde por varias dependencias elige cuál)
+  async function rechazarSolicitudConDictamen(
+    idBusqueda,
+    observacion,
+    bienesFaltantes = [],
+    dependenciaId = null,
+  ) {
     const item = solicitudes.value.find(
       (s) =>
         String(s._id || '') === String(idBusqueda || '') ||
@@ -337,6 +343,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
       observacion_rechazo: observacion,
       // El servidor guarda cuáles faltan (descripción y código) para mostrárselos al contratista
       bienes_faltantes: bienesFaltantes.map((b) => String(b._id || b.id || '')).filter(Boolean),
+      ...(dependenciaId ? { dependencia_id: dependenciaId } : {}),
     })
 
     await cargarSolicitudes()
