@@ -291,7 +291,7 @@ import { useQuasar } from 'quasar'
 import DashboardCard from '../components/DashboardCard.vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/authStore'
-import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, textColorEstado, compararEstados, ORDEN_TRAMITE } from '../utils/estados'
 import { plazoVencido, aDMY } from '../utils/rangoFechas.js'
 import { fechaISOColombia } from '../utils/fechas.js'
 
@@ -843,10 +843,8 @@ const distribucion = computed(() => {
     conteo[e] = (conteo[e] || 0) + 1
   }
   const total = contratos.value.length
-  const orden = ['Borrador', 'Rechazado', 'EnProceso', 'Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Rechazado', 'Finalizado']
-  const posicion = (e) => (orden.includes(e) ? orden.indexOf(e) : orden.length)
   const partes = Object.keys(conteo)
-    .sort((a, b) => posicion(a) - posicion(b))
+    .sort((a, b) => compararEstados(a, b, ORDEN_TRAMITE))
     .map((estado) => ({
       estado,
       etiqueta: etiquetaEstado(estado),

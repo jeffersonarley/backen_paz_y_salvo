@@ -126,7 +126,7 @@ import api from '../services/api'
 import { useAuthStore } from '../stores/authStore.js'
 import PlantillaContratoDialog from '../components/PlantillaContratoDialog.vue'
 import { opcionesPlantilla, nombrePlantilla } from '../utils/plantillasContrato.js'
-import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, textColorEstado, compararEstados, ordenColumnaEstado } from '../utils/estados'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -151,7 +151,7 @@ const esEditable = (contrato) => ESTADOS_EDITABLES.includes(contrato.estado)
 const columns = [
   { name: 'numero_contrato', label: 'Contrato', field: (row) => row.numero_contrato || row.numeroContrato, align: 'left', sortable: true },
   { name: 'nombre_contratista', label: 'Contratista', field: (row) => row.nombre_contratista || row.contratista, align: 'left', sortable: true },
-  { name: 'estado', label: 'Estado', field: 'estado', format: (v) => etiquetaEstado(v), align: 'center', sortable: true },
+  { name: 'estado', label: 'Estado', field: 'estado', format: (v) => etiquetaEstado(v), align: 'center', sortable: true, sort: ordenColumnaEstado },
   { name: 'plantilla', label: 'Plantilla', field: (row) => row.plantilla_tipo || row.plantillaTipo || 'COMPLETA', align: 'left' },
   { name: 'acciones', label: 'Acciones', field: 'acciones', align: 'center' },
 ]
@@ -161,7 +161,11 @@ async function cargarContratos() {
   try {
     const resp = await api.get('/contratos')
     const lista = Array.isArray(resp.data) ? resp.data : resp.data?.contratos || []
-    contratos.value = lista
+    // Las que están en revisión (las únicas cuya plantilla se ajusta) van primero; dentro de cada
+    // estado, las más recientes
+    contratos.value = [...lista].sort(
+      (a, b) => compararEstados(a.estado, b.estado) || new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
+    )
   } catch (err) {
     console.warn('Error al cargar contratos:', err.message)
     contratos.value = []

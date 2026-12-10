@@ -77,12 +77,15 @@ lleva a `/app/no-permisos`.
   - El supervisor aprueba firmando la fila 14 ("+ firmar y aprobar") y firma las filas de las
     dependencias por las que responde.
   - Impresión en tamaño carta con el formato oficial.
-- **Solicitudes** (`SolicitudesPage.vue`): búsqueda de texto y filtros por estado (con cuántas hay
+- **Solicitudes** (`SolicitudesPage.vue`): ordenada por estado (primero «En revisión», luego
+  Pendiente de Firmas, Firma del Contratista, Rechazado, Borrador y Paz y Salvo) y, dentro de cada
+  estado, de la más reciente a la más antigua; la columna Estado ordena con ese mismo criterio. Búsqueda de texto y filtros por estado (con cuántas hay
   de cada uno), dependencia, supervisor (solo si la lista tiene más de uno) y rango de fecha de
   terminación. Se combinan, muestran «Mostrando X de Y», se limpian con «Limpiar filtros» y se
   conservan en la pestaña (por usuario) al ir al certificado y volver.
 - **Plantillas** (`PlantillasPage.vue`): plantilla predeterminada del coordinador y configuración
-  por contrato (usa el mismo `PlantillaContratoDialog`).
+  por contrato (usa el mismo `PlantillaContratoDialog`). Los contratos en revisión, los únicos
+  cuya plantilla se ajusta, aparecen primero.
 - **Responsables** (`ResponsablesPage.vue`): el Administrador y el Supervisor crean Responsables de
   Área; el Supervisor edita y desactiva cualquiera, pero el correo, la contraseña y el rol solo de
   los que él creó.
@@ -114,7 +117,10 @@ lleva a `/app/no-permisos`.
   El formato GCCON-F-088 del certificado se desplaza de lado dentro de su recuadro.
 - **Plantillas** (`utils/plantillasContrato.js`, igual que el servidor): solo la Personalizada
   se edita; con una predefinida el diálogo muestra sus dependencias en modo consulta.
-- Los estados se muestran con nombre y color únicos (`utils/estados.js`).
+- Los estados se muestran con nombre y color únicos (`utils/estados.js`). Ahí mismo están los dos
+  órdenes de estados: `PRIORIDAD_ESTADOS` (listas: lo que espera revisión primero) y `ORDEN_TRAMITE`
+  (conteos y gráficas, de principio a fin). Use `compararEstados` y `ordenColumnaEstado` en vez de
+  listas propias en cada vista.
 - Al hacer clic en una notificación se redirige al recurso correspondiente.
 - Cierre de sesión por inactividad (15 minutos).
 - **Seguridad en producción:** `vercel.json` envía una CSP estricta a las páginas de la SPA

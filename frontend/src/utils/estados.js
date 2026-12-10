@@ -42,3 +42,37 @@ export function textColorEstado(estado) {
   if (c === 'warning') return 'dark'
   return 'white'
 }
+
+// Orden de atención de las listas: primero lo que espera revisión del supervisor, luego lo que
+// está en firmas, lo que espera al contratista y al final lo cerrado.
+export const PRIORIDAD_ESTADOS = [
+  'EnProceso',
+  'Pendiente de Firmas',
+  'Pendiente de Firma del Contratista',
+  'Rechazado',
+  'Borrador',
+  'Finalizado',
+]
+
+// Orden del trámite, de principio a fin (gráficas y conteos por estado)
+export const ORDEN_TRAMITE = [
+  'Borrador',
+  'EnProceso',
+  'Pendiente de Firmas',
+  'Pendiente de Firma del Contratista',
+  'Rechazado',
+  'Finalizado',
+]
+
+// Posición de un estado en un orden; los estados desconocidos van al final
+export function posicionEstado(estado, orden = PRIORIDAD_ESTADOS) {
+  const i = orden.indexOf(estado || 'Borrador')
+  return i === -1 ? orden.length : i
+}
+
+export function compararEstados(a, b, orden = PRIORIDAD_ESTADOS) {
+  return posicionEstado(a, orden) - posicionEstado(b, orden)
+}
+
+// Para `sort` de una columna de q-table: ordena por la fila (estado real), no por la etiqueta
+export const ordenColumnaEstado = (_a, _b, filaA, filaB) => compararEstados(filaA.estado, filaB.estado)

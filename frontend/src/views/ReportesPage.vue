@@ -287,7 +287,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore'
 import { useAuthStore } from '../stores/authStore'
-import { etiquetaEstado, colorEstado, textColorEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, textColorEstado, compararEstados, ordenColumnaEstado, ORDEN_TRAMITE } from '../utils/estados'
 import { plazoVencido, aDMY } from '../utils/rangoFechas.js'
 
 const $q = useQuasar()
@@ -296,15 +296,6 @@ const solicitudesStore = useSolicitudesStore()
 
 const esAdmin = computed(() => String(auth.usuario?.rol || '').toUpperCase().includes('ADMIN'))
 
-// Orden del trámite (los demás estados van al final)
-const ORDEN_ESTADOS = [
-  'Borrador',
-  'EnProceso',
-  'Pendiente de Firmas',
-  'Pendiente de Firma del Contratista',
-  'Rechazado',
-  'Finalizado',
-]
 const EN_TRAMITE = ['EnProceso', 'Pendiente de Firmas', 'Pendiente de Firma del Contratista']
 
 const zona = 'America/Bogota'
@@ -452,9 +443,8 @@ const porEstado = computed(() => {
   const conteo = new Map()
   enPeriodo.value.forEach((s) => conteo.set(s.estado, (conteo.get(s.estado) || 0) + 1))
   const total = enPeriodo.value.length
-  const posicion = (e) => (ORDEN_ESTADOS.includes(e) ? ORDEN_ESTADOS.indexOf(e) : 99)
   return [...conteo.entries()]
-    .sort(([a], [b]) => posicion(a) - posicion(b))
+    .sort(([a], [b]) => compararEstados(a, b, ORDEN_TRAMITE))
     .map(([estado, cantidad]) => ({ estado, cantidad, porcentaje: pct(cantidad, total) }))
 })
 const maxEstado = computed(() => Math.max(1, ...porEstado.value.map((e) => e.cantidad)))
@@ -514,7 +504,7 @@ const columnasDetalle = computed(() => [
   ...(esAdmin.value
     ? [{ name: 'supervisor', label: 'Supervisor', field: 'supervisor', align: 'left', sortable: true }]
     : []),
-  { name: 'estado', label: 'Estado', field: (r) => etiquetaEstado(r.estado), align: 'left', sortable: true },
+  { name: 'estado', label: 'Estado', field: (r) => etiquetaEstado(r.estado), align: 'left', sortable: true, sort: ordenColumnaEstado },
   { name: 'firmas', label: 'Firmas de áreas', field: 'firmasAprobadas', align: 'center' },
   {
     name: 'creada',

@@ -1041,7 +1041,7 @@ import { useRouter } from 'vue-router'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
 import { useAuthStore } from '../stores/authStore.js'
-import { etiquetaEstado, colorEstado } from '../utils/estados'
+import { etiquetaEstado, colorEstado, compararEstados, ordenColumnaEstado } from '../utils/estados'
 import {
   aISO,
   aDMY,
@@ -1182,7 +1182,9 @@ function esRecienCreada(row) {
   }
 }
 
-function ordenarPorMasReciente(lista) {
+// Orden de la lista: primero por estado (las que esperan revisión arriba, ver PRIORIDAD_ESTADOS)
+// y dentro de cada estado, las recién creadas en la sesión y luego las más recientes.
+function ordenarSolicitudes(lista) {
   let creadasOrden = []
   try {
     creadasOrden = JSON.parse(sessionStorage.getItem('solicitudes_creadas_orden') || '[]')
@@ -1198,6 +1200,9 @@ function ordenarPorMasReciente(lista) {
   })
 
   return [...lista].sort((a, b) => {
+    const porEstado = compararEstados(a.estado, b.estado)
+    if (porEstado) return porEstado
+
     const aCon = normalizarTexto(a.numeroContrato || a.contrato)
     const aSol = normalizarTexto(a.numeroSolicitud || a.solicitud)
     const aId = normalizarTexto(a._id || a.id)
@@ -1294,20 +1299,12 @@ function abrirModalNovedades(fila) {
 // El servidor ya entrega a cada rol solo lo que le corresponde (el contratista, las suyas; el
 // supervisor, las que supervisa, las del coordinador al que apoya y las que firma por una
 // dependencia a su cargo; el responsable, las de su área). Aquí solo se ordenan.
-const todas = computed(() => ordenarPorMasReciente(store.solicitudes || []))
+const todas = computed(() => ordenarSolicitudes(store.solicitudes || []))
 
 // ---------------------------------------------------------------------------
 // Filtros de la lista: estado, dependencia, supervisor y fecha de terminación. Se suman a la
 // búsqueda de texto y se conservan (por usuario, en la pestaña) al ir al certificado y volver.
 // ---------------------------------------------------------------------------
-const ORDEN_ESTADOS = [
-  'Borrador',
-  'EnProceso',
-  'Pendiente de Firmas',
-  'Pendiente de Firma del Contratista',
-  'Rechazado',
-  'Finalizado',
-]
 const CLAVE_FILTROS = `filtrosSolicitudes:${auth.usuario?.id || auth.usuario?._id || ''}`
 const filtrosGuardados = (() => {
   try {
@@ -1333,16 +1330,12 @@ const contar = (filas, clave) => {
   })
   return conteo
 }
-const posicionEstado = (e) => {
-  const i = ORDEN_ESTADOS.indexOf(e)
-  return i === -1 ? ORDEN_ESTADOS.length : i
-}
 
 // Las opciones salen de las solicitudes que el usuario ve, con cuántas hay de cada una
 const opcionesEstadoFiltro = computed(() => {
   const conteo = contar(todas.value, (r) => r.estado || 'Borrador')
   return [...conteo.keys()]
-    .sort((a, b) => posicionEstado(a) - posicionEstado(b))
+    .sort(compararEstados)
     .map((e) => ({ value: e, label: etiquetaEstado(e), total: conteo.get(e) }))
 })
 const opcionesDependenciaFiltro = computed(() => {
@@ -1512,6 +1505,7 @@ const columns = [
     field: (row) => etiquetaEstado(row.estado),
     align: 'center',
     sortable: true,
+    sort: ordenColumnaEstado,
   },
   {
     name: 'acciones',
