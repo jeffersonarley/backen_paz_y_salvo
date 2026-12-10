@@ -17,20 +17,125 @@
       />
     </div>
 
-    <!-- Filtro de Búsqueda -->
-    <div class="row q-mb-md">
-      <q-input
-        v-model="filtro"
-        outlined
-        dense
-        clearable
-        style="width: 320px"
-        placeholder="Buscar solicitud, contrato, contratista..."
-      >
-        <template #prepend>
-          <q-icon name="search" />
-        </template>
-      </q-input>
+    <!-- Búsqueda y filtros (se combinan entre sí) -->
+    <div class="row q-col-gutter-sm items-start q-mb-md filtros-solicitudes">
+      <div class="col-12 col-sm-6 col-md-3">
+        <q-input
+          v-model="filtro"
+          outlined
+          dense
+          clearable
+          placeholder="Buscar solicitud, contrato, contratista..."
+          aria-label="Buscar solicitudes"
+        >
+          <template #prepend>
+            <q-icon name="search" />
+          </template>
+        </q-input>
+      </div>
+      <div class="col-12 col-sm-6 col-md-2">
+        <q-select
+          v-model="filtroEstados"
+          :options="opcionesEstadoFiltro"
+          multiple
+          emit-value
+          map-options
+          clearable
+          outlined
+          dense
+          options-dense
+          label="Estado"
+          :display-value="textoEstadosElegidos"
+        >
+          <template #prepend>
+            <q-icon name="flag" />
+          </template>
+          <template #option="{ itemProps, opt, selected, toggleOption }">
+            <q-item v-bind="itemProps">
+              <q-item-section side>
+                <q-checkbox :model-value="selected" dense @update:model-value="toggleOption(opt)" />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ opt.label }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-badge :color="colorEstado(opt.value)" :label="opt.total" rounded />
+              </q-item-section>
+            </q-item>
+          </template>
+        </q-select>
+      </div>
+      <div class="col-12 col-sm-6 col-md-3">
+        <q-select
+          v-model="filtroDependencia"
+          :options="opcionesDependenciaFiltro"
+          emit-value
+          map-options
+          clearable
+          outlined
+          dense
+          options-dense
+          label="Dependencia"
+        >
+          <template #prepend>
+            <q-icon name="apartment" />
+          </template>
+        </q-select>
+      </div>
+      <div v-if="opcionesSupervisorFiltro.length > 1" class="col-12 col-sm-6 col-md-3">
+        <q-select
+          v-model="filtroSupervisor"
+          :options="opcionesSupervisorFiltro"
+          emit-value
+          map-options
+          clearable
+          outlined
+          dense
+          options-dense
+          label="Supervisor"
+        >
+          <template #prepend>
+            <q-icon name="supervisor_account" />
+          </template>
+        </q-select>
+      </div>
+      <div class="col-6 col-sm-3 col-md-2 col-fecha">
+        <q-input
+          v-model="filtroFinDesde"
+          type="date"
+          outlined
+          dense
+          stack-label
+          clearable
+          label="Terminación desde"
+          :max="filtroFinHasta || undefined"
+        />
+      </div>
+      <div class="col-6 col-sm-3 col-md-2 col-fecha">
+        <q-input
+          v-model="filtroFinHasta"
+          type="date"
+          outlined
+          dense
+          stack-label
+          clearable
+          label="Terminación hasta"
+          :min="filtroFinDesde || undefined"
+        />
+      </div>
+      <div class="col-12 row items-center q-gutter-x-sm filtros-solicitudes__resumen">
+        <span class="text-caption text-grey-7" aria-live="polite">{{ resumenFiltros }}</span>
+        <q-btn
+          v-if="hayFiltros"
+          flat
+          dense
+          no-caps
+          color="primary"
+          icon="filter_alt_off"
+          label="Limpiar filtros"
+          @click="limpiarFiltros"
+        />
+      </div>
     </div>
 
     <!-- Tabla de Solicitudes -->
@@ -57,7 +162,10 @@
       :loading="store.cargando"
       :rows-per-page-options="[10, 25, 50, 0]"
       v-model:pagination="paginationTable"
-      :no-data-label="store.errorCarga || 'No hay solicitudes registradas'"
+      :no-data-label="
+        store.errorCarga ||
+        (hayFiltros ? 'Ninguna solicitud coincide con los filtros' : 'No hay solicitudes registradas')
+      "
       no-results-label="No se encontraron coincidencias"
     >
       <!-- Celda Número de Solicitud con badge si es recién creada -->
@@ -927,7 +1035,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useRouter } from 'vue-router'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
@@ -1186,7 +1294,133 @@ function abrirModalNovedades(fila) {
 // El servidor ya entrega a cada rol solo lo que le corresponde (el contratista, las suyas; el
 // supervisor, las que supervisa, las del coordinador al que apoya y las que firma por una
 // dependencia a su cargo; el responsable, las de su área). Aquí solo se ordenan.
-const rows = computed(() => ordenarPorMasReciente(store.solicitudes || []))
+const todas = computed(() => ordenarPorMasReciente(store.solicitudes || []))
+
+// ---------------------------------------------------------------------------
+// Filtros de la lista: estado, dependencia, supervisor y fecha de terminación. Se suman a la
+// búsqueda de texto y se conservan (por usuario, en la pestaña) al ir al certificado y volver.
+// ---------------------------------------------------------------------------
+const ORDEN_ESTADOS = [
+  'Borrador',
+  'EnProceso',
+  'Pendiente de Firmas',
+  'Pendiente de Firma del Contratista',
+  'Rechazado',
+  'Finalizado',
+]
+const CLAVE_FILTROS = `filtrosSolicitudes:${auth.usuario?.id || auth.usuario?._id || ''}`
+const filtrosGuardados = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem(CLAVE_FILTROS) || '{}') || {}
+  } catch {
+    return {}
+  }
+})()
+const filtroEstados = ref(Array.isArray(filtrosGuardados.estados) ? filtrosGuardados.estados : [])
+const filtroDependencia = ref(filtrosGuardados.dependencia || null)
+const filtroSupervisor = ref(filtrosGuardados.supervisor || null)
+const filtroFinDesde = ref(filtrosGuardados.finDesde || '')
+const filtroFinHasta = ref(filtrosGuardados.finHasta || '')
+
+const nombreDependencia = (r) =>
+  r.dependencia?.nombre_dependencia || (typeof r.dependencia === 'string' ? r.dependencia : '') || ''
+const diaTerminacion = (r) => String(r.fecha_fin || '').slice(0, 10)
+const contar = (filas, clave) => {
+  const conteo = new Map()
+  filas.forEach((r) => {
+    const k = clave(r)
+    if (k) conteo.set(k, (conteo.get(k) || 0) + 1)
+  })
+  return conteo
+}
+const posicionEstado = (e) => {
+  const i = ORDEN_ESTADOS.indexOf(e)
+  return i === -1 ? ORDEN_ESTADOS.length : i
+}
+
+// Las opciones salen de las solicitudes que el usuario ve, con cuántas hay de cada una
+const opcionesEstadoFiltro = computed(() => {
+  const conteo = contar(todas.value, (r) => r.estado || 'Borrador')
+  return [...conteo.keys()]
+    .sort((a, b) => posicionEstado(a) - posicionEstado(b))
+    .map((e) => ({ value: e, label: etiquetaEstado(e), total: conteo.get(e) }))
+})
+const opcionesDependenciaFiltro = computed(() => {
+  const conteo = contar(todas.value, nombreDependencia)
+  return [...conteo.keys()]
+    .sort((a, b) => a.localeCompare(b, 'es'))
+    .map((d) => ({ value: d, label: `${d} (${conteo.get(d)})` }))
+})
+const opcionesSupervisorFiltro = computed(() => {
+  const conteo = contar(todas.value, (r) => r.supervisor || '')
+  return [...conteo.keys()]
+    .sort((a, b) => a.localeCompare(b, 'es'))
+    .map((s) => ({ value: s, label: `${s} (${conteo.get(s)})` }))
+})
+const textoEstadosElegidos = computed(() => {
+  const n = filtroEstados.value.length
+  if (!n) return ''
+  if (n === 1) return etiquetaEstado(filtroEstados.value[0])
+  return `${n} estados`
+})
+
+const hayFiltros = computed(
+  () =>
+    filtroEstados.value.length > 0 ||
+    !!filtroDependencia.value ||
+    !!filtroSupervisor.value ||
+    !!filtroFinDesde.value ||
+    !!filtroFinHasta.value,
+)
+
+const rows = computed(() =>
+  todas.value.filter((r) => {
+    if (filtroEstados.value.length && !filtroEstados.value.includes(r.estado || 'Borrador')) return false
+    if (filtroDependencia.value && nombreDependencia(r) !== filtroDependencia.value) return false
+    if (filtroSupervisor.value && (r.supervisor || '') !== filtroSupervisor.value) return false
+    if (filtroFinDesde.value || filtroFinHasta.value) {
+      const dia = diaTerminacion(r)
+      if (!dia) return false
+      if (filtroFinDesde.value && dia < filtroFinDesde.value) return false
+      if (filtroFinHasta.value && dia > filtroFinHasta.value) return false
+    }
+    return true
+  }),
+)
+
+const resumenFiltros = computed(() => {
+  const total = todas.value.length
+  const visibles = filtro.value ? metodoFiltro(rows.value, filtro.value).length : rows.value.length
+  if (!hayFiltros.value && !filtro.value) return `${total} ${total === 1 ? 'solicitud' : 'solicitudes'}`
+  return `Mostrando ${visibles} de ${total}`
+})
+
+function limpiarFiltros() {
+  filtroEstados.value = []
+  filtroDependencia.value = null
+  filtroSupervisor.value = null
+  filtroFinDesde.value = ''
+  filtroFinHasta.value = ''
+}
+
+watch([filtroEstados, filtroDependencia, filtroSupervisor, filtroFinDesde, filtroFinHasta, filtro], () => {
+  // Al filtrar se vuelve a la primera página
+  paginationTable.value = { ...paginationTable.value, page: 1 }
+  try {
+    sessionStorage.setItem(
+      CLAVE_FILTROS,
+      JSON.stringify({
+        estados: filtroEstados.value,
+        dependencia: filtroDependencia.value,
+        supervisor: filtroSupervisor.value,
+        finDesde: filtroFinDesde.value || '',
+        finHasta: filtroFinHasta.value || '',
+      }),
+    )
+  } catch {
+    // sin almacenamiento de sesión: los filtros solo duran mientras la vista está abierta
+  }
+})
 
 const formularioVacio = () => ({
   _id: null,

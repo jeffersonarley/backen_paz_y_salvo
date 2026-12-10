@@ -57,7 +57,7 @@ lleva a `/app/no-permisos`.
     borrador y se avisa cuándo se puede enviar.
 - **Certificado GCCON-F-088** (`CertificadoPdfPage.vue`):
   - *Editar Formato*: clasificación de la información, ciudad, dirección u oficina donde se ejecutó
-    el contrato (por defecto «Centro Agroturístico y jurisdicción», máx. 100 caracteres) y causal de
+    el contrato (por defecto «Centro Agroturístico», máx. 100 caracteres) y causal de
     terminación. Ciudad y regional son San Gil / Santander por defecto. Solo el contratista lo usa,
     en Borrador o Rechazado; si algo está mal, la supervisión devuelve la solicitud. Las zonas
     clicables del formato abren la edición solo a quien puede editar.
@@ -77,6 +77,10 @@ lleva a `/app/no-permisos`.
   - El supervisor aprueba firmando la fila 14 ("+ firmar y aprobar") y firma las filas de las
     dependencias por las que responde.
   - Impresión en tamaño carta con el formato oficial.
+- **Solicitudes** (`SolicitudesPage.vue`): búsqueda de texto y filtros por estado (con cuántas hay
+  de cada uno), dependencia, supervisor (solo si la lista tiene más de uno) y rango de fecha de
+  terminación. Se combinan, muestran «Mostrando X de Y», se limpian con «Limpiar filtros» y se
+  conservan en la pestaña (por usuario) al ir al certificado y volver.
 - **Plantillas** (`PlantillasPage.vue`): plantilla predeterminada del coordinador y configuración
   por contrato (usa el mismo `PlantillaContratoDialog`).
 - **Responsables** (`ResponsablesPage.vue`): el Administrador y el Supervisor crean Responsables de
