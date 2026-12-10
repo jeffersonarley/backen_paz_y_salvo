@@ -1343,6 +1343,19 @@ function alCambiarCheckBien() {
 }
 
 async function confirmarDictamenRechazo() {
+  // Con el motivo de bienes hay que decir cuáles faltan (si la solicitud tiene bienes listados);
+  // los demás motivos se explican solo en la observación.
+  if (
+    motivoSeleccionado.value === opcionesMotivos[0] &&
+    bienesParaRechazo.value.length > 0 &&
+    !bienesParaRechazo.value.some((b) => b.marcadoFaltante)
+  ) {
+    $q.notify({
+      type: 'warning',
+      message: 'Marque los bienes que faltan por devolver o elija otro motivo.',
+    })
+    return
+  }
   if (!textoObservacionesRechazo.value || textoObservacionesRechazo.value.trim().length < 5) {
     $q.notify({
       type: 'warning',
