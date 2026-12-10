@@ -80,6 +80,21 @@ describe('generarPdf (T10)', () => {
     expect(texto).toContain('1.005.229.628');
     expect(texto).toContain('Centro Agroturístico y jurisdicción');
   });
+
+  test('la dirección u oficina que escribe el contratista reemplaza la del centro, aunque sea larga', async () => {
+    const corta = extraerTexto(await generarPdf({ contrato: { ...contrato, direccion_oficina: 'Sede Comercial PRUEBA' }, bienes, firmas }));
+    expect(corta).toContain('Sede Comercial PRUEBA');
+    expect(corta).not.toContain('Centro Agroturístico y jurisdicción');
+
+    // 100 caracteres (el máximo): se imprime con letra más pequeña sin romper el formato
+    const larga = 'Sede PRUEBA ' + 'Calle Larga 123 '.repeat(6);
+    const direccion = larga.slice(0, 100);
+    const pdf = await generarPdf({ contrato: { ...contrato, direccion_oficina: direccion }, bienes, firmas });
+    expect(extraerTexto(pdf)).toContain('Sede PRUEBA');
+    expect((pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length).toBe(
+      (await generarPdf({ contrato: { ...contrato, direccion_oficina: null }, bienes, firmas })).toString('latin1').match(/\/Type \/Page\b/g).length
+    );
+  });
 });
 
 describe('generarPdf: filas del formato, firmas, QR y sello', () => {

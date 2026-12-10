@@ -33,6 +33,9 @@ router.delete('/me/disponibilidad', verificarToken, verificarRol('Supervisor'), 
 router.get('/me/apoyo/candidatos', verificarToken, verificarRol('Supervisor'), usuarioController.candidatosApoyo);
 router.put('/me/apoyo', verificarToken, verificarRol('Supervisor'), usuarioController.elegirApoyo);
 
+// Firmantes que se pueden asignar en una plantilla (también para el apoyo de supervisión)
+router.get('/firmantes', verificarToken, verificarRol('Administrador', 'Supervisor', 'ResponsableArea'), usuarioController.firmantesPlantilla);
+
 // Consultar y actualizar un usuario específico
 router.get('/:id', verificarToken, usuarioController.obtenerUsuario);
 router.patch('/:id', verificarToken, verificarRol('Administrador', 'Supervisor'), usuarioController.actualizarUsuario);

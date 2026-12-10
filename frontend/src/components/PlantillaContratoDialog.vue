@@ -255,9 +255,11 @@ const columnasVisibles = computed(() =>
 async function cargarUsuarios() {
   const opciones = []
   const vistos = new Set()
+  // /usuarios/firmantes: Responsables de Área y Supervisores activos. También responde al apoyo de
+  // supervisión, que ajusta plantillas pero no tiene acceso a la lista de usuarios.
   for (const rol of ['ResponsableArea', 'Supervisor']) {
     try {
-      const resp = await api.get(`/usuarios?rol=${rol}`)
+      const resp = await api.get(`/usuarios/firmantes?rol=${rol}`)
       const lista = Array.isArray(resp.data) ? resp.data : resp.data?.usuarios || []
       lista.forEach((u) => {
         const id = String(u._id || u.id || '')

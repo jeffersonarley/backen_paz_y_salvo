@@ -199,6 +199,14 @@ const paths = {
       respuestas: { 200: R.ok('Estado actualizado'), 403: R[403], 404: R[404], 409: R[409] }
     })
   },
+  '/api/usuarios/firmantes': {
+    get: op({
+      tag: 'Usuarios', roles: ['Administrador', 'Supervisor', 'ResponsableArea'], resumen: 'Firmantes que se pueden asignar en una plantilla',
+      descripcion: 'Responsables de Área y Supervisores activos, solo con nombre, correo institucional y rol. La consultan el administrador, los supervisores y el apoyo de supervisión de un coordinador (otro Responsable de Área: 403).',
+      params: [query('rol', 'Solo un rol (otro rol: 400)', { type: 'string', enum: ['ResponsableArea', 'Supervisor'] })],
+      respuestas: { 200: R.ok('Lista de firmantes'), 400: R[400], 403: R[403] }
+    })
+  },
   '/api/usuarios/me/apoyo/candidatos': {
     get: op({
       tag: 'Usuarios', roles: ['Supervisor'], resumen: 'Personas que pueden ser su apoyo de supervisión',
@@ -368,12 +376,13 @@ const paths = {
   '/api/contratos/{id}/formato': {
     put: op({
       tag: 'Contratos', roles: ['Contratista'], resumen: 'Datos del formato GCCON-F-088 (RF-15/RF-16)',
-      descripcion: 'Solo el contratista dueño, con la solicitud en Borrador o Rechazado (otro estado: 409; otro usuario: 403). Solo se modifican la clasificación, la ciudad (municipio de Santander de la lista) y la causal: cualquier otro campo responde 400. El nombre y la identificación salen de la cuenta del contratista; la regional es Santander y la oficina, la dependencia de la solicitud.',
+      descripcion: 'Solo el contratista dueño, con la solicitud en Borrador o Rechazado (otro estado: 409; otro usuario: 403). Solo se modifican la clasificación, la ciudad (municipio de Santander de la lista), la dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico y jurisdicción») y la causal: cualquier otro campo responde 400. El nombre y la identificación salen de la cuenta del contratista; la regional es Santander.',
       params: [pathId()],
       body: cuerpo(objeto({
         causal_terminacion: { type: 'string', enum: CAUSALES, nullable: true },
         clasificacion: { type: 'string', enum: ['Publica', 'Publica Clasificada', 'Publica Reservada'], nullable: true },
-        ciudad: texto('Municipio de Santander (de la lista del formulario)', { maxLength: 100 })
+        ciudad: texto('Municipio de Santander (de la lista del formulario)', { maxLength: 100 }),
+        direccion_oficina: texto('Dirección u oficina donde se ejecutó el contrato (vacía: valor por defecto)', { maxLength: 100, nullable: true })
       }), false),
       respuestas: { 200: R.ok('Datos guardados'), 400: R[400], 403: R[403], 404: R[404], 409: R[409] }
     })

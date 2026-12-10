@@ -93,7 +93,9 @@ const validarDatosFormato = [
     if (v === null || !ciudadValida(v)) throw new Error('Elija la ciudad de la lista de municipios de Santander.');
     return true;
   }),
-  // El resto de campos (nombre, identificación, regional, oficina) no se envían: el controlador responde 400
+  // Dirección u oficina donde se ejecutó el contrato: texto de una línea (el controlador la valida)
+  body('direccion_oficina').optional({ nullable: true }).isString().withMessage('La dirección u oficina debe ser texto.'),
+  // El resto de campos (nombre, identificación, regional) no se envían: el controlador responde 400
   validarCampos
 ];
 

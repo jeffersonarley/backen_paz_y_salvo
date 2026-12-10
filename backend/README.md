@@ -223,6 +223,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 |---|---|---|---|
 | POST | `/api/usuarios` | Admin / Supervisor | Creación jerárquica |
 | GET | `/api/usuarios` | Admin / Supervisor | Listar (Supervisor solo ve los suyos) |
+| GET | `/api/usuarios/firmantes` | Admin / Supervisor / apoyo de supervisión | Responsables de Área y Supervisores activos (nombre, correo y rol) para asignar en la plantilla; `?rol=` filtra |
 | GET | `/api/usuarios/:id` | autenticado | Detalle |
 | PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla) |
 | PATCH | `/api/usuarios/estado/:id` | Admin / Supervisor | Habilitar/deshabilitar en tiempo real |
@@ -239,7 +240,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista (los demás reciben `403`; igual en observaciones, adjunto y plantilla) |
 | PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia) |
 | PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario y horario de oficina) |
-| PUT | `/api/contratos/:id/formato` | Contratista dueño | Clasificación, ciudad y causal del encabezado, en `Borrador` o `Rechazado`. Si algo está mal, la supervisión devuelve la solicitud con la observación |
+| PUT | `/api/contratos/:id/formato` | Contratista dueño | Clasificación, ciudad, dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico y jurisdicción») y causal del encabezado, en `Borrador` o `Rechazado`. Si algo está mal, la supervisión devuelve la solicitud con la observación |
 | POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 5 MB) |
 | GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. GET acepta `?tipo=` (vista previa de otra plantilla). PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Solo la `PERSONALIZADA` acepta `filas`: las predefinidas responden `400` si se envían y descartan los ajustes guardados. Los nombres escritos a mano se guardan como texto plano |
 | PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
@@ -353,7 +354,7 @@ que ya tienen su casilla. Apoyo a Novedades ocupa la fila 15 (espacio "OTRO" del
 
 ## 7. Pruebas
 
-Suite automatizada con **Jest + supertest** (455 pruebas en 16 archivos) usando la base local
+Suite automatizada con **Jest + supertest** (459 pruebas en 16 archivos) usando la base local
 `pazysalvo_sena_test` (MongoDB debe estar corriendo):
 
 ```bash
@@ -557,7 +558,7 @@ http://localhost:3000/api-docs
 ## 11. Verificación
 
 - Sintaxis verificada con `node --check` en todos los archivos.
-- **Suite automatizada**: `npm test` → 455/455 OK (Jest + supertest), 10/12/2026.
+- **Suite automatizada**: `npm test` → 459/459 OK (Jest + supertest), 10/12/2026.
 - **Pruebas de QA** (09/12/2026, base de pruebas): flujo completo 91/91, matriz de permisos por rol
   sin hallazgos, acceso a datos ajenos y escalada 40/40 bloqueados, 19 tipos de correo revisados.
 - **Escenarios end-to-end** (06/12/2026): 112/112 OK contra la API y la SPA compilada; barrido de

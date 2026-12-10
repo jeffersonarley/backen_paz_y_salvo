@@ -159,7 +159,12 @@ const generarPdf = async ({ contrato, bienes = [], firmas = [], filas = null }) 
   });
   y += 14;
   celda(M, y, 230, 14, 'DIRECCIÓN U OFICINA DONDE SE EJECUTÓ EL CONTRATO:', { negrita: true });
-  celda(M + 230, y, W - 230, 14, contrato.direccion_oficina || OFICINA_EJECUCION, { alinear: 'center' });
+  // La dirección la escribe el contratista (máx. 100 caracteres): si no cabe en la línea, letra más pequeña
+  const direccion = contrato.direccion_oficina || OFICINA_EJECUCION;
+  let tamDireccion = 7;
+  doc.font('Helvetica');
+  while (tamDireccion > 5 && doc.fontSize(tamDireccion).widthOfString(direccion) > W - 230 - 6) tamDireccion -= 0.5;
+  celda(M + 230, y, W - 230, 14, direccion, { alinear: 'center', tam: tamDireccion });
   y += 14;
   celda(M, y, 150, 16, 'NÚMERO Y FECHA DE CONTRATO:', { negrita: true });
   celda(M + 150, y, W - 150, 16, numeroYFechaContrato(contrato), { tam: 9 });

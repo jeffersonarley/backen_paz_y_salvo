@@ -36,13 +36,29 @@ const datosDelContrato = ({ numero_secop, fecha_contrato }) => {
 };
 
 // Datos del formato que elige el contratista; el resto sale de su cuenta o del trámite
-const CAMPOS_FORMATO_EDITABLES = ['clasificacion', 'ciudad', 'causal_terminacion'];
+const CAMPOS_FORMATO_EDITABLES = ['clasificacion', 'ciudad', 'causal_terminacion', 'direccion_oficina'];
 const NOMBRES_CAMPOS_FORMATO = {
     identificacion_contratista: 'identificación',
     nombre_contratista: 'nombre',
     regional: 'regional',
-    direccion_oficina: 'dirección u oficina',
     valor_obligaciones_pendientes: 'valor de obligaciones pendientes'
+};
+// La dirección u oficina cabe en una línea de su celda del formato impreso
+const MAX_DIRECCION_OFICINA = 100;
+
+// Dirección u oficina donde se ejecutó el contrato: texto de una línea. Vacía vuelve al valor por
+// defecto del formato (Centro Agroturístico y jurisdicción).
+const direccionOficinaValida = (valor) => {
+    if (valor === null) return null;
+    if (typeof valor !== 'string') {
+        throw new AppError('La dirección u oficina debe ser texto.', 400);
+    }
+    const limpia = valor.replace(/\s+/g, ' ').trim();
+    if (!limpia) return null;
+    if (limpia.length > MAX_DIRECCION_OFICINA) {
+        throw new AppError(`La dirección u oficina admite máximo ${MAX_DIRECCION_OFICINA} caracteres.`, 400);
+    }
+    return limpia;
 };
 
 // Coordinadores a los que el usuario autenticado apoya en la supervisión
@@ -1056,21 +1072,23 @@ exports.actualizarDatosFormato = asyncHandler(async (req, res) => {
     // Mientras la solicitud está en sus manos (Borrador o Rechazado)
     exigirEditableContratista(contrato);
 
-    // Del formato, el contratista solo elige la clasificación, la ciudad y la causal. El nombre y la
-    // identificación salen de su cuenta (si están mal, los corrige el supervisor o el administrador
-    // en la cuenta y la solicitud abierta se actualiza sola); la regional y la oficina, del trámite.
+    // Del formato, el contratista elige la clasificación, la ciudad, la dirección u oficina y la
+    // causal. El nombre y la identificación salen de su cuenta (si están mal, los corrige el
+    // supervisor o el administrador en la cuenta y la solicitud abierta se actualiza sola); la
+    // regional, del trámite.
     const noEditables = Object.keys(req.body || {}).filter((campo) => !CAMPOS_FORMATO_EDITABLES.includes(campo));
     if (noEditables.length > 0) {
         throw new AppError(
-            `Del formato solo puede modificar la clasificación de la información, la ciudad y la causal de terminación (no: ${noEditables.map((c) => NOMBRES_CAMPOS_FORMATO[c] || c).join(', ')}). El nombre y la identificación salen de su cuenta: si están mal, pida a su supervisor o al administrador que los corrijan.`,
+            `Del formato solo puede modificar la clasificación de la información, la ciudad, la dirección u oficina y la causal de terminación (no: ${noEditables.map((c) => NOMBRES_CAMPOS_FORMATO[c] || c).join(', ')}). El nombre y la identificación salen de su cuenta: si están mal, pida a su supervisor o al administrador que los corrijan.`,
             400
         );
     }
-    const { causal_terminacion, clasificacion, ciudad } = req.body;
+    const { causal_terminacion, clasificacion, ciudad, direccion_oficina } = req.body;
 
     if (causal_terminacion !== undefined) contrato.causal_terminacion = causal_terminacion;
     if (clasificacion !== undefined) contrato.clasificacion = clasificacion;
     if (ciudad !== undefined) contrato.ciudad = ciudadValida(ciudad);
+    if (direccion_oficina !== undefined) contrato.direccion_oficina = direccionOficinaValida(direccion_oficina);
 
     // La cédula de la cuenta (por si la solicitud se creó sin ella)
     const dueno = await Usuario.findById(usuarioId).select('documento');

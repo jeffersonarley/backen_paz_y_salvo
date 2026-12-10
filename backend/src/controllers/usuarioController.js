@@ -858,6 +858,37 @@ exports.candidatosApoyo = asyncHandler(async (req, res) => {
     })));
 });
 
+// Personas que pueden firmar una fila de la plantilla (Responsables de Área y Supervisores activos),
+// con lo justo para elegirlas: nombre, correo institucional y rol. La consultan el administrador, los
+// supervisores y el apoyo de supervisión de un coordinador, que también ajusta plantillas (este no
+// tiene acceso a la lista de usuarios).
+const ROLES_FIRMANTES = ['ResponsableArea', 'Supervisor'];
+exports.firmantesPlantilla = asyncHandler(async (req, res) => {
+    const rol = req.usuario?.rol;
+    const esApoyo = (req.usuario?.coordinadores_apoyados || []).length > 0;
+    if (rol !== 'Administrador' && rol !== 'Supervisor' && !esApoyo) {
+        throw new AppError('Solo el supervisor, su apoyo de supervisión o el administrador consultan los firmantes.', 403);
+    }
+    let roles = ROLES_FIRMANTES;
+    if (typeof req.query.rol === 'string' && req.query.rol.trim()) {
+        const pedido = normalizarRol(req.query.rol);
+        if (!ROLES_FIRMANTES.includes(pedido)) {
+            throw new AppError('Rol inválido: use ResponsableArea o Supervisor.', 400);
+        }
+        roles = [pedido];
+    }
+    const firmantes = await Usuario.find({ rol: { $in: roles }, activo: { $ne: false } })
+        .select('nombre_completo correo_institucional rol')
+        .sort({ nombre_completo: 1 })
+        .lean();
+    res.status(200).json(firmantes.map((u) => ({
+        _id: u._id,
+        nombre_completo: u.nombre_completo,
+        correo_institucional: u.correo_institucional,
+        rol: u.rol
+    })));
+});
+
 // Elige (o quita, con apoyo_id null) su apoyo. Se avisa por correo al nuevo y al anterior; los
 // pedidos que tenía hechos al anterior dejan de aplicar.
 exports.elegirApoyo = asyncHandler(async (req, res) => {

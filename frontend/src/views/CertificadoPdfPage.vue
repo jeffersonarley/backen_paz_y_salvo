@@ -716,11 +716,13 @@
           <div class="q-mb-md">
             <q-input
               v-model="formularioEdicion.direccion"
-              readonly
               label="Dirección u oficina donde se ejecutó el contrato *"
               outlined
               dense
-              hint="La dependencia de su solicitud"
+              maxlength="100"
+              counter
+              :rules="[(v) => !!(v || '').trim() || 'Escriba la dirección u oficina']"
+              hint="Sede u oficina donde prestó sus servicios"
             >
               <template #prepend>
                 <q-icon name="apartment" color="primary" />
@@ -1958,11 +1960,18 @@ async function guardarDatosFormato() {
     return
   }
   const f = formularioEdicion.value
+  const direccion = (f.direccion || '').replace(/\s+/g, ' ').trim()
+  if (!direccion) {
+    $q.notify({ type: 'warning', message: 'Escriba la dirección u oficina donde se ejecutó el contrato.' })
+    return
+  }
   try {
     await api.put(`/contratos/${contratoId}/formato`, {
       causal_terminacion: f.causalTerminacion,
       clasificacion: f.clasificacion,
       ciudad: (f.ciudad || '').trim() || null,
+      // La de siempre se guarda vacía: el formato muestra el valor por defecto
+      direccion_oficina: direccion === OFICINA_EJECUCION ? null : direccion,
     })
     await recargarDesdeServidor()
     store.cargarSolicitudes()
@@ -2035,7 +2044,8 @@ const contratoActualId = ref(null)
 const errorCarga = ref('')
 const guardandoFirma = ref(false)
 
-// Igual que el servidor: solo el contratista elige la clasificación, la ciudad y la causal, mientras la
+// Igual que el servidor: solo el contratista elige la clasificación, la ciudad, la dirección u oficina y
+// la causal, mientras la
 // solicitud está en sus manos (Borrador o Rechazado). La supervisión, si algo está mal, la devuelve.
 const puedeEditarFormato = computed(() => {
   if (!contratoActualId.value || auth.rolUsuario !== 'CONTRATISTA') return false

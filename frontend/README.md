@@ -56,13 +56,15 @@ lleva a `/app/no-permisos`.
   - Fuera del horario de oficina (lunes a viernes, 8:00 a. m. – 6:00 p. m.) la solicitud queda en
     borrador y se avisa cuándo se puede enviar.
 - **Certificado GCCON-F-088** (`CertificadoPdfPage.vue`):
-  - *Editar Formato*: clasificación de la información, ciudad y causal de terminación. Ciudad y
-    regional son San Gil / Santander por defecto. Solo el contratista lo usa, en Borrador o
-    Rechazado; si algo está mal, la supervisión devuelve la solicitud. Las zonas clicables del
-    formato abren la edición solo a quien puede editar.
+  - *Editar Formato*: clasificación de la información, ciudad, dirección u oficina donde se ejecutó
+    el contrato (por defecto «Centro Agroturístico y jurisdicción», máx. 100 caracteres) y causal de
+    terminación. Ciudad y regional son San Gil / Santander por defecto. Solo el contratista lo usa,
+    en Borrador o Rechazado; si algo está mal, la supervisión devuelve la solicitud. Las zonas
+    clicables del formato abren la edición solo a quien puede editar.
   - *Ajustar Plantilla*: el supervisor del contrato (o su apoyo de supervisión) o el administrador
     eligen las dependencias que firman durante la revisión (`EnProceso`), antes de aprobar; al
-    aprobar queda fija. El certificado se recarga al guardar.
+    aprobar queda fija. El certificado se recarga al guardar. Las personas que se pueden asignar
+    salen de `GET /api/usuarios/firmantes` (también disponible para el apoyo de supervisión).
   - Una solicitud devuelta muestra al contratista el aviso «Su supervisor devolvió la solicitud
     para corrección» con el motivo. Si alguien abre una solicitud que no puede ver (por ejemplo,
     un borrador ajeno), aparece «No puede ver esta solicitud» con el motivo y un botón para volver,

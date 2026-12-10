@@ -993,13 +993,12 @@ describe('Datos del formato y firma del contratista (T9)', () => {
     expect(det.body.contrato.regional).toBe('Santander');
   });
 
-  test('el contratista no cambia identificación, nombre, regional ni oficina (400 y nada cambia)', async () => {
+  test('el contratista no cambia identificación, nombre ni regional (400 y nada cambia)', async () => {
     const put = (datos) => request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send(datos);
     for (const datos of [
       { identificacion_contratista: '999999999' },
       { nombre_contratista: 'Otro Nombre' },
       { regional: 'Antioquia' },
-      { direccion_oficina: 'Otra oficina' },
       { valor_obligaciones_pendientes: '0' },
       { ciudad: 'Socorro', identificacion_contratista: '123456789' }
     ]) {
@@ -1013,6 +1012,36 @@ describe('Datos del formato y firma del contratista (T9)', () => {
     expect(c.regional).toBe('Santander');
     expect(c.direccion_oficina).toBeFalsy();
     expect(c.ciudad).toBe('San Gil');
+  });
+
+  test('el contratista escribe la dirección u oficina; vacía vuelve al valor por defecto', async () => {
+    const put = (datos) => request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenC}`).send(datos);
+    const ok = await put({ direccion_oficina: '  Sede   Comercial PRUEBA,  Calle 10 #5-20 ' });
+    expect(ok.status).toBe(200);
+    expect((await Contrato.findById(id)).direccion_oficina).toBe('Sede Comercial PRUEBA, Calle 10 #5-20');
+    const det = await request(app).get(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`);
+    expect(det.body.contrato.direccion_oficina).toBe('Sede Comercial PRUEBA, Calle 10 #5-20');
+
+    // Más de 100 caracteres o algo que no es texto: 400 y no cambia
+    const larga = await put({ direccion_oficina: 'x'.repeat(101) });
+    expect(larga.status).toBe(400);
+    expect(larga.body.mensaje).toMatch(/máximo 100/);
+    expect((await put({ direccion_oficina: 12345 })).status).toBe(400);
+    expect((await put({ direccion_oficina: { $ne: null } })).status).toBe(400);
+    expect((await Contrato.findById(id)).direccion_oficina).toBe('Sede Comercial PRUEBA, Calle 10 #5-20');
+
+    // Vacía (o null): el formato vuelve a mostrar el valor por defecto
+    expect((await put({ direccion_oficina: '   ' })).status).toBe(200);
+    expect((await Contrato.findById(id)).direccion_oficina).toBeNull();
+    expect((await put({ direccion_oficina: 'Otra sede PRUEBA' })).status).toBe(200);
+    expect((await put({ direccion_oficina: null })).status).toBe(200);
+    expect((await Contrato.findById(id)).direccion_oficina).toBeNull();
+  });
+
+  test('la supervisión no cambia la dirección u oficina (403)', async () => {
+    const r = await request(app).put(`/api/contratos/${id}/formato`).set('Authorization', `Bearer ${tokenS}`).send({ direccion_oficina: 'Sede PRUEBA' });
+    expect(r.status).toBe(403);
+    expect((await Contrato.findById(id)).direccion_oficina).toBeNull();
   });
 
   test('la ciudad debe ser un municipio de Santander de la lista (400 si no)', async () => {
@@ -2202,6 +2231,36 @@ describe('Apoyo de supervisión', () => {
     const delSup = (await request(app).get('/api/contratos').set(auth(tokenS))).body.find((c) => String(c._id) === String(id));
     expect(delSup.puede_supervisar).toBe(true);
     expect(delSup.como_apoyo_supervision).toBe(false);
+  });
+
+  test('el apoyo consulta los firmantes de la plantilla; otro responsable de área no', async () => {
+    const inactivo = await crearUsuario({ nombre_completo: 'Responsable Inactivo PRUEBA', correo_institucional: 'resp.inactivo.firmantes@institucion.edu.co', password_hash: 'x', rol: 'ResponsableArea', activo: false });
+    const res = await request(app).get('/api/usuarios/firmantes?rol=ResponsableArea').set(auth(tokenApoyo));
+    expect(res.status).toBe(200);
+    const ids = res.body.map((u) => String(u._id));
+    expect(ids).toContain(String(responsable._id));
+    expect(ids).not.toContain(String(inactivo._id));
+    expect(res.body.every((u) => u.rol === 'ResponsableArea')).toBe(true);
+    // Solo lo justo para elegir: nada de contraseñas, documentos ni teléfonos
+    res.body.forEach((u) => expect(Object.keys(u).sort()).toEqual(['_id', 'correo_institucional', 'nombre_completo', 'rol']));
+
+    const sup = await request(app).get('/api/usuarios/firmantes?rol=Supervisor').set(auth(tokenApoyo));
+    expect(sup.status).toBe(200);
+    expect(sup.body.map((u) => String(u._id))).toContain(String(supervisor._id));
+    // Sin filtro: responsables y supervisores, nunca contratistas ni administradores
+    const todos = await request(app).get('/api/usuarios/firmantes').set(auth(tokenApoyo));
+    expect(todos.body.every((u) => ['ResponsableArea', 'Supervisor'].includes(u.rol))).toBe(true);
+    expect((await request(app).get('/api/usuarios/firmantes?rol=Contratista').set(auth(tokenApoyo))).status).toBe(400);
+
+    // La lista completa de usuarios sigue cerrada para el apoyo
+    expect((await request(app).get('/api/usuarios?rol=ResponsableArea').set(auth(tokenApoyo))).status).toBe(403);
+    // Otro responsable de área (no apoyo) y el contratista no la consultan
+    expect((await request(app).get('/api/usuarios/firmantes').set(auth(tokenOtro))).status).toBe(403);
+    expect((await request(app).get('/api/usuarios/firmantes').set(auth(tokenC))).status).toBe(403);
+    // El supervisor y el administrador, sí
+    expect((await request(app).get('/api/usuarios/firmantes').set(auth(tokenS))).status).toBe(200);
+    expect((await request(app).get('/api/usuarios/firmantes').set(auth(tokenAdmin))).status).toBe(200);
+    await Usuario.deleteOne({ _id: inactivo._id });
   });
 
   test('otro responsable de área (no apoyo) no puede evaluar', async () => {
