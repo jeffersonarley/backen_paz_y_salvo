@@ -78,13 +78,14 @@ describe('generarPdf (T10)', () => {
     const texto = extraerTexto(pdf);
     expect(texto).toContain('CO1.PCCNTR.9937174 del 11/09/2026');
     expect(texto).toContain('1.005.229.628');
-    expect(texto).toContain('Centro Agroturístico y jurisdicción');
+    expect(texto).toContain('Centro Agroturístico');
+    expect(texto).not.toContain('jurisdicción');
   });
 
   test('la dirección u oficina que escribe el contratista reemplaza la del centro, aunque sea larga', async () => {
     const corta = extraerTexto(await generarPdf({ contrato: { ...contrato, direccion_oficina: 'Sede Comercial PRUEBA' }, bienes, firmas }));
     expect(corta).toContain('Sede Comercial PRUEBA');
-    expect(corta).not.toContain('Centro Agroturístico y jurisdicción');
+    expect(corta).not.toContain('Centro Agroturístico');
 
     // 100 caracteres (el máximo): se imprime con letra más pequeña sin romper el formato
     const larga = 'Sede PRUEBA ' + 'Calle Larga 123 '.repeat(6);

@@ -47,7 +47,7 @@ const NOMBRES_CAMPOS_FORMATO = {
 const MAX_DIRECCION_OFICINA = 100;
 
 // Dirección u oficina donde se ejecutó el contrato: texto de una línea. Vacía vuelve al valor por
-// defecto del formato (Centro Agroturístico y jurisdicción).
+// defecto del formato (Centro Agroturístico).
 const direccionOficinaValida = (valor) => {
     if (valor === null) return null;
     if (typeof valor !== 'string') {

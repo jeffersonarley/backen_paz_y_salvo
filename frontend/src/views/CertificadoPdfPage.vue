@@ -868,7 +868,7 @@ import { fechaISOColombia, fechaLargaColombia, fechaDMY } from '../utils/fechas.
 import { documentoConPuntos } from '../utils/validaciones.js'
 
 // Oficina donde se ejecuta el contrato (igual que en el servidor: backend/src/utils/datosFormato.js)
-const OFICINA_EJECUCION = 'Centro Agroturístico y jurisdicción'
+const OFICINA_EJECUCION = 'Centro Agroturístico'
 
 const $q = useQuasar()
 const router = useRouter()

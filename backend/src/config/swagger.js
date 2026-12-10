@@ -376,7 +376,7 @@ const paths = {
   '/api/contratos/{id}/formato': {
     put: op({
       tag: 'Contratos', roles: ['Contratista'], resumen: 'Datos del formato GCCON-F-088 (RF-15/RF-16)',
-      descripcion: 'Solo el contratista dueño, con la solicitud en Borrador o Rechazado (otro estado: 409; otro usuario: 403). Solo se modifican la clasificación, la ciudad (municipio de Santander de la lista), la dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico y jurisdicción») y la causal: cualquier otro campo responde 400. El nombre y la identificación salen de la cuenta del contratista; la regional es Santander.',
+      descripcion: 'Solo el contratista dueño, con la solicitud en Borrador o Rechazado (otro estado: 409; otro usuario: 403). Solo se modifican la clasificación, la ciudad (municipio de Santander de la lista), la dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico») y la causal: cualquier otro campo responde 400. El nombre y la identificación salen de la cuenta del contratista; la regional es Santander.',
       params: [pathId()],
       body: cuerpo(objeto({
         causal_terminacion: { type: 'string', enum: CAUSALES, nullable: true },
