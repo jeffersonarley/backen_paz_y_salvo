@@ -28,6 +28,11 @@
           icon="notifications"
           :to="{ name: 'notificaciones' }"
           class="q-mr-xs notif-btn-header"
+          :aria-label="
+            notifStore.totalNoLeidas > 0
+              ? `Notificaciones: ${notifStore.totalNoLeidas} sin leer`
+              : 'Notificaciones'
+          "
         >
           <q-badge
             v-if="notifStore.totalNoLeidas > 0"
@@ -48,7 +53,12 @@
         </q-btn>
 
         <!-- Botón de Identidad de Usuario con Menú Desplegable -->
-        <q-btn flat no-caps class="text-white q-ml-xs q-px-sm header-user-btn">
+        <q-btn
+          flat
+          no-caps
+          class="text-white q-ml-xs q-px-sm header-user-btn"
+          :aria-label="`Menú de usuario: ${auth.usuario?.nombre || 'Usuario'}`"
+        >
           <div class="row items-center no-wrap">
             <q-avatar
               size="26px"
@@ -160,14 +170,16 @@
 
     <!-- Contenido -->
     <q-page-container>
-      <router-view />
+      <!-- Con otro codigo en la misma vista (p. ej. de un certificado a otro con Atrás/Adelante) la
+           vista se monta de nuevo para no seguir mostrando la solicitud anterior -->
+      <router-view :key="claveVista" />
     </q-page-container>
   </q-layout>
 </template>
 
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/authStore.js'
 import { useNotificacionesStore } from '../stores/useNotificacionesStore.js'
@@ -188,8 +200,15 @@ const $q = useQuasar()
 // En pantallas pequeñas el menú empieza cerrado (antes se abría encima del contenido al entrar)
 const leftDrawerOpen = ref($q.screen.gt.sm)
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 const notifStore = useNotificacionesStore()
+
+// El certificado carga su solicitud al montarse: si solo cambia el codigo (Atrás/Adelante entre
+// dos certificados) se vuelve a montar. Las demás vistas se reutilizan como siempre.
+const claveVista = computed(() =>
+  route.name === 'certificado-pdf' ? `certificado:${route.query.codigo || ''}` : String(route.name || ''),
+)
 
 // ---- Control de inactividad (RF-03) ----
 const TIEMPO_INACTIVIDAD = 15 * 60 * 1000 // 15 minutos
@@ -219,10 +238,12 @@ onBeforeUnmount(() => {
   EVENTOS_ACTIVIDAD.forEach((e) => window.removeEventListener(e, registrarActividad))
 })
 
+// Al cambiar de cuenta se recargan los avisos. Al cerrar sesión (usuario null) no: la consulta
+// saldría sin token, el servidor respondería 401 y la página se recargaba entera.
 watch(
   () => auth.usuario,
-  () => {
-    notifStore.cargarNotificaciones()
+  (usuario) => {
+    if (usuario) notifStore.cargarNotificaciones()
   },
 )
 

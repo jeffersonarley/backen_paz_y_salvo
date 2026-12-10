@@ -56,6 +56,7 @@
       bordered
       :rows-per-page-options="[10, 25, 50, 0]"
       :pagination="{ rowsPerPage: 25 }"
+      :loading="store.cargando"
       no-data-label="No hay supervisores registrados"
       no-results-label="No se encontraron coincidencias"
       wrap-cells
@@ -121,7 +122,7 @@
               color="primary"
               icon="edit"
               @click="editarSupervisor(props.row)"
-              aria-label="Editar Supervisor"
+              :aria-label="`Editar a ${props.row.nombre}`"
               class="btn-accion btn-accion--editar"
             >
               <q-tooltip>Editar Supervisor</q-tooltip>
@@ -133,7 +134,7 @@
               :color="props.row.activo ? 'negative' : 'positive'"
               :icon="props.row.activo ? 'person_off' : 'person_add_alt'"
               :class="props.row.activo ? 'btn-accion--alerta' : 'btn-accion--ver'"
-              :aria-label="`${props.row.activo ? 'Desactivar' : 'Activar'} supervisor`"
+              :aria-label="`${props.row.activo ? 'Desactivar' : 'Activar'} a ${props.row.nombre}`"
               @click="eliminarSupervisor(props.row)"
               class="btn-accion"
             >

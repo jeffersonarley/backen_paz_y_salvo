@@ -38,10 +38,6 @@ export default defineRouter(() => {
     const usuarioRaw = localStorage.getItem('gccon_user')
     const usuario = usuarioRaw ? JSON.parse(usuarioRaw) : null
 
-    if (to.meta && to.meta.titulo) {
-      document.title = `${to.meta.titulo} - GCCON-F-088`
-    }
-
     // Páginas públicas: se pueden abrir aunque quede guardada una sesión anterior (por ejemplo,
     // una cuenta que nunca terminó el cambio obligatorio de contraseña).
     if (['login', 'recuperar', 'restablecer'].includes(to.name)) {
@@ -67,6 +63,14 @@ export default defineRouter(() => {
     }
 
     return true
+  })
+
+  // El título se pone con la ruta final, ya resueltas las redirecciones (p. ej. a "Sin permisos").
+  // Una ruta sin título muestra solo el nombre del formato y no el de la vista anterior.
+  Router.afterEach((to, _from, fallo) => {
+    // Una navegación cancelada (p. ej. "Seguir editando") deja la vista y el título como estaban
+    if (fallo) return
+    document.title = to.meta?.titulo ? `${to.meta.titulo} - GCCON-F-088` : 'GCCON-F-088'
   })
 
   // Tras publicar una versión nueva, quien ya tenía la aplicación abierta pide archivos que ya

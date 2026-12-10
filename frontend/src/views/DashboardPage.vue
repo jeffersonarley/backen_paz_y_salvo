@@ -526,13 +526,16 @@ const pasoActual = computed(() => ORDEN_ESTADOS[solicitudActual.value?.estado] ?
 const pasosContratista = computed(() => {
   const c = solicitudActual.value
   const f = c ? firmasAreas(c) : { firmadas: 0, total: 0 }
+  // Al rechazar un área, las casillas que faltaban se cancelan: en Rechazado el conteo no
+  // reflejaría cuántas áreas firman (decía "0 de 1"), así que solo se muestra durante las firmas
+  const conConteo = ['Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Finalizado'].includes(c?.estado)
   return [
     { titulo: 'Registro y envío', icono: 'edit_note' },
     { titulo: 'Aprobación del supervisor', icono: 'how_to_reg' },
     {
       titulo: 'Firmas de las áreas',
       icono: 'groups',
-      detalle: f.total ? `${f.firmadas} de ${f.total}` : '',
+      detalle: conConteo && f.total ? `${f.firmadas} de ${f.total}` : '',
     },
     { titulo: 'Su firma', icono: 'draw' },
     { titulo: 'Paz y salvo', icono: 'verified' },

@@ -140,7 +140,7 @@
               color="primary"
               icon="edit"
               @click="editarDependencia(props.row)"
-              aria-label="Editar dependencia y responsables"
+              :aria-label="`Editar ${props.row.nombre} y sus responsables`"
               class="btn-accion btn-accion--editar"
             >
               <q-tooltip>Editar dependencia y responsables</q-tooltip>
@@ -161,7 +161,7 @@
               "
               :aria-label="`${
                 props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva' ? 'Activar' : 'Desactivar'
-              } dependencia`"
+              } ${props.row.nombre}`"
               class="btn-accion"
               :class="
                 props.row.estado === 'Inactivo' || props.row.estado === 'Inactiva'

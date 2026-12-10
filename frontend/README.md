@@ -43,7 +43,9 @@ src/
   `perfil` y `no-permisos`.
 
 El menú y el guard de rutas filtran las vistas según el rol del usuario; una ruta sin permiso
-lleva a `/app/no-permisos`.
+lleva a `/app/no-permisos`. El título de la pestaña se pone en `afterEach` con la ruta final
+(después de redirigir; la 404 dice «Página no encontrada»). El certificado se vuelve a montar
+cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
 
 ## Pantallas principales
 
@@ -55,6 +57,8 @@ lleva a `/app/no-permisos`.
     pasados y debe quedar entre 15 días y 1 mes después del inicio.
   - Fuera del horario de oficina (lunes a viernes, 8:00 a. m. – 6:00 p. m.) la solicitud queda en
     borrador y se avisa cuándo se puede enviar.
+  - «Volver» y «Cancelar» regresan a la vista de donde llegó. Si hay datos escritos sin registrar,
+    pregunta antes de salir («Seguir editando» / «Salir sin guardar»); al cerrar sesión no pregunta.
 - **Certificado GCCON-F-088** (`CertificadoPdfPage.vue`):
   - *Editar Formato*: clasificación de la información, ciudad, dirección u oficina donde se ejecutó
     el contrato (por defecto «Centro Agroturístico», máx. 100 caracteres) y causal de

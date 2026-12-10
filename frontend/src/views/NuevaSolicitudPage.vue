@@ -4,7 +4,16 @@
       <div class="col-12 col-md-10 col-lg-8">
         <!-- Encabezado -->
         <div class="row items-center q-mb-md">
-          <q-btn icon="arrow_back" flat round dense color="grey-8" to="/app" class="q-mr-sm" />
+          <q-btn
+            icon="arrow_back"
+            flat
+            round
+            dense
+            color="grey-8"
+            class="q-mr-sm"
+            aria-label="Volver"
+            @click="volver"
+          />
           <div>
             <h5 class="text-h5 text-weight-bold q-my-none text-positive">
               Nueva solicitud de paz y salvo
@@ -385,7 +394,7 @@
 
             <!-- Botones de Acción -->
             <div class="row justify-end q-gutter-sm q-mt-xl">
-              <q-btn label="Cancelar" flat color="grey-7" to="/app" />
+              <q-btn label="Cancelar" flat color="grey-7" @click="volver" />
               <q-btn
                 type="submit"
                 color="positive"
@@ -403,8 +412,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { Notify, Dialog } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useDependenciasStore } from '../stores/useDependenciasStore.js'
@@ -450,6 +459,52 @@ const form = ref({
 })
 
 const inventario = ref(null)
+
+// Datos que escribió el contratista (los que se llenan solos desde su cuenta no cuentan). Al salir
+// sin registrar se pide confirmación para no perderlos; después de registrar ya no se pregunta.
+const registrada = ref(false)
+const hayDatosSinGuardar = computed(() => {
+  const f = form.value
+  const bienEscrito = (f.bienes || []).some(
+    (b) => String(b?.descripcion || '').trim() || String(b?.codigo_inventario || '').trim(),
+  )
+  const escrito =
+    String(f.objeto || '').trim() ||
+    f.numeroSecop ||
+    f.fechaContrato ||
+    f.fechaInicio ||
+    f.fechaFin ||
+    f.dependencia ||
+    f.adjunto ||
+    bienEscrito
+  return !registrada.value && !!escrito
+})
+
+// Al cerrar sesión (a mano o por inactividad) no se pregunta: el cierre no se puede detener
+let confirmacionSalida = null
+onBeforeRouteLeave((to) => {
+  if (!hayDatosSinGuardar.value || to.name === 'login') return true
+  return new Promise((resolve) => {
+    confirmacionSalida = Dialog.create({
+      title: '¿Salir sin registrar?',
+      message: 'La solicitud aún no se ha registrado. Si sale ahora se perderán los datos que escribió.',
+      cancel: { label: 'Seguir editando', flat: true },
+      ok: { label: 'Salir sin guardar', color: 'negative', flat: true },
+      persistent: true,
+    })
+      .onOk(() => resolve(true))
+      .onCancel(() => resolve(false))
+  })
+})
+// Si la sesión se cierra con la pregunta abierta, la vista se desmonta: no dejar el diálogo encima
+onBeforeUnmount(() => confirmacionSalida?.hide())
+
+// Volver y Cancelar regresan a la vista de donde llegó (Solicitudes o el inicio)
+function volver() {
+  if (window.history.state?.back?.startsWith('/app')) router.back()
+  else router.push({ name: 'solicitudes' })
+}
+
 // Los avisos de "falta un bien" solo aparecen después de intentar registrar
 const intentoGuardar = ref(false)
 
@@ -648,6 +703,7 @@ async function guardarSolicitud() {
 
   try {
     const contratoId = await store.agregarSolicitud(nuevaSolicitud)
+    registrada.value = true
 
     // Subir el adjunto PDF (máx. 5 MB) al contrato recién creado (RF-06 / T13)
     let certificadoSubido = false

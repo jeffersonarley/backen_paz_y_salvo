@@ -2062,7 +2062,7 @@ const puedeAjustarPlantilla = computed(() => {
 })
 const contratoParaPlantilla = computed(() => ({
   _id: contratoActualId.value,
-  numero_contrato: datosSolicitud.value.numeroContrato,
+  numero_contrato: datosSolicitud.value.consecutivo || datosSolicitud.value.numeroContrato,
   nombre_contratista: datosSolicitud.value.contratista,
 }))
 
@@ -2133,6 +2133,8 @@ async function cargarDesdeServidor(id) {
     direccion: c.direccion_oficina || OFICINA_EJECUCION,
     // Número del contrato en SECOP y fecha en que se firmó; las solicitudes antiguas no lo tienen
     numeroContrato: c.numero_secop || c.numero_contrato || '',
+    // Consecutivo interno (CNT-AAAA-NNN), el que identifica la solicitud en las demás vistas
+    consecutivo: c.numero_contrato || '',
     fechaContrato: c.fecha_contrato ? fechaDMY(c.fecha_contrato) : '',
     contrato: c.numero_secop || c.numero_contrato || '',
     causalTerminacion: c.causal_terminacion || 'LIQUIDACION_MUTUO_ACUERDO',

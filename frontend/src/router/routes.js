@@ -216,6 +216,7 @@ const routes = [
   {
     path: '/:catchAll(.*)*',
     component: () => import('@/views/ErrorNotFound.vue'),
+    meta: { titulo: 'Página no encontrada' },
   },
 ]
 
