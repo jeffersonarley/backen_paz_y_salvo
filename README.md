@@ -132,8 +132,13 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   terminación no puede ser pasada ni anterior al inicio. Entre ambas debe haber **mínimo 15 días y
   máximo 1 mes**.
 - **Envío:** solo en horario de oficina (lunes a viernes no festivos, 8:00 a. m.–6:00 p. m., hora de
-  Colombia), con el **certificado de Mi Inventario** adjunto (PDF), y si el contratista tiene un
-  supervisor activo o un apoyo que lo atienda.
+  Colombia), con el **certificado de Mi Inventario** adjunto (PDF de máximo 3 MB), el objeto contractual,
+  el número del contrato en SECOP y la fecha del contrato, y si el contratista tiene un supervisor
+  activo o un apoyo que lo atienda. Si un dato de fecha no sirve, el mensaje sugiere un día hábil
+  (DD/MM/AAAA).
+- **Rechazo de un área:** la observación es obligatoria (máx. 1000 caracteres). Si el motivo son
+  bienes, el área marca cuáles faltan: el contratista los ve en su panel, en «Corregir» y en el correo,
+  y quedan en la auditoría.
 - **Ampliar plazo:** el coordinador, su apoyo o el administrador eligen un día hábil posterior a la
   terminación actual y como máximo un mes después de hoy. Si la terminación ya llega a ese límite,
   el botón aparece deshabilitado y explica por qué.
@@ -151,6 +156,9 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   - el apoyo de alguien;
   - un firmante con casillas pendientes.
 - Un usuario inactivo no puede asignarse como responsable ni como apoyo.
+- Solo los Responsables de Área y los Coordinadores quedan a cargo de una dependencia y firman en
+  la plantilla. Si cambian a otro rol, dejan de estar a cargo y el siguiente responsable queda como
+  principal.
 - No se desactiva al apoyo de supervisión de un coordinador con un periodo de no disponible vigente
   o programado: primero el coordinador elige otro apoyo o termina ese periodo.
 - El supervisor edita y desactiva cualquier Responsable de Área, pero el correo, la contraseña y el
@@ -167,6 +175,14 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   funciona con el correo o el número de documento, mediante un enlace con un código de un solo uso.
 
 ---
+
+## Notificaciones en la aplicación
+
+La campana muestra los avisos de las solicitudes que le corresponden a cada usuario. Cada vuelta
+del trámite (un reenvío, un nuevo rechazo, una nueva aprobación) vuelve a avisar como no leída. Las
+notificaciones se eliminan solas a los **7 días**, y en la vista Notificaciones el botón **«Eliminar
+leídas»** (pide confirmación) quita las ya leídas. Lo leído y lo eliminado se recuerda en cada
+navegador.
 
 ## Correos que envía el sistema
 

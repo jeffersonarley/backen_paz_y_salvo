@@ -51,7 +51,7 @@ const validarContrato = [
   body('vigencia').optional({ values: 'falsy' }).isInt({ min: 2000, max: 2100 }).withMessage('La vigencia no es válida.'),
   body('telefono').isString().withMessage('El teléfono debe ser texto.').bail().trim().notEmpty().withMessage('El teléfono es obligatorio.').isLength({ max: 30 }).withMessage('El teléfono es demasiado largo.'),
   body('dependencia').isString().withMessage('La dependencia debe ser texto.').bail().trim().notEmpty().withMessage('La dependencia es obligatoria.'),
-  body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }).withMessage('El objeto contractual es demasiado largo.'),
+  body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }).withMessage('El objeto contractual es demasiado largo (máximo 2000 caracteres).'),
   ...validarDatosContrato,
   ...validarFechas,
   body('bienes').isArray({ min: 1, max: 200 }).withMessage('Debe incluir entre 1 y 200 bienes.'),
@@ -65,10 +65,10 @@ const validarContrato = [
 
 // Validación de la actualización de un contrato en Borrador (RF-002)
 const validarActualizacion = [
-  body('numero').optional().isString().withMessage('El número de contrato debe ser texto.').bail().trim().notEmpty().withMessage('El número de contrato no puede estar vacío.').isLength({ max: 100 }),
-  body('telefono').optional().isString().withMessage('El teléfono debe ser texto.').isLength({ max: 30 }),
+  body('numero').optional().isString().withMessage('El número de contrato debe ser texto.').bail().trim().notEmpty().withMessage('El número de contrato no puede estar vacío.').isLength({ max: 100 }).withMessage('El número de contrato es demasiado largo.'),
+  body('telefono').optional().isString().withMessage('El teléfono debe ser texto.').isLength({ max: 30 }).withMessage('El teléfono es demasiado largo.'),
   body('dependencia').optional().isString().withMessage('La dependencia debe ser texto.'),
-  body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }),
+  body('objeto_contractual').optional({ nullable: true }).isString().withMessage('El objeto contractual debe ser texto.').isLength({ max: 2000 }).withMessage('El objeto contractual es demasiado largo (máximo 2000 caracteres).'),
   ...validarDatosContrato,
   ...validarFechas,
   // Inventario opcional: si se envía, reemplaza la lista completa

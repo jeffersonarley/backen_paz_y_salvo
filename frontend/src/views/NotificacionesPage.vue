@@ -16,6 +16,9 @@
         <div class="text-subtitle1 text-grey-7 q-mt-xs">
           Avisos de solicitudes, firmas y novedades que le corresponden
         </div>
+        <div class="text-caption text-grey-6">
+          Las notificaciones se eliminan solas a los {{ DIAS_VIGENCIA_NOTIFICACIONES }} días.
+        </div>
       </div>
       <div class="row items-center q-gutter-x-sm">
         <q-btn
@@ -29,6 +32,19 @@
           class="q-px-sm"
         >
           <q-tooltip>Marcar todas como leídas</q-tooltip>
+        </q-btn>
+        <q-btn
+          v-if="notifStore.totalLeidas > 0"
+          flat
+          dense
+          size="sm"
+          color="negative"
+          icon="delete_sweep"
+          label="Eliminar leídas"
+          @click="confirmarEliminarLeidas"
+          class="q-px-sm"
+        >
+          <q-tooltip>Eliminar las notificaciones que ya leyó</q-tooltip>
         </q-btn>
         <q-btn
           flat
@@ -117,10 +133,36 @@
 <script setup>
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { useNotificacionesStore } from '../stores/useNotificacionesStore'
+import { useQuasar } from 'quasar'
+import {
+  useNotificacionesStore,
+  DIAS_VIGENCIA_NOTIFICACIONES,
+} from '../stores/useNotificacionesStore'
 
 const notifStore = useNotificacionesStore()
 const router = useRouter()
+const $q = useQuasar()
+
+function confirmarEliminarLeidas() {
+  const total = notifStore.totalLeidas
+  if (!total) return
+  $q.dialog({
+    title: 'Eliminar notificaciones leídas',
+    message:
+      total === 1
+        ? '¿Eliminar la notificación que ya leyó? No se puede deshacer.'
+        : `¿Eliminar las ${total} notificaciones que ya leyó? No se puede deshacer.`,
+    cancel: { label: 'Cancelar', flat: true, color: 'grey-8' },
+    ok: { label: 'Eliminar', color: 'negative', unelevated: true },
+    persistent: true,
+  }).onOk(() => {
+    const eliminadas = notifStore.eliminarLeidas()
+    $q.notify({
+      type: 'positive',
+      message: eliminadas === 1 ? 'Se eliminó 1 notificación.' : `Se eliminaron ${eliminadas} notificaciones.`,
+    })
+  })
+}
 
 onMounted(() => {
   notifStore.cargarNotificaciones()

@@ -126,6 +126,13 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   (conteos y gráficas, de principio a fin). Use `compararEstados` y `ordenColumnaEstado` en vez de
   listas propias en cada vista.
 - Al hacer clic en una notificación se redirige al recurso correspondiente.
+- **Notificaciones** (`stores/useNotificacionesStore.js`): se arman en el navegador a partir de las
+  solicitudes (no hay colección en el servidor). El id de cada aviso lleva la vuelta del trámite
+  (`cicloAviso`: fecha del envío, del rechazo o de la aprobación del supervisor), así un segundo
+  rechazo o un reenvío vuelve a salir como no leído. Se eliminan solas a los 7 días
+  (`DIAS_VIGENCIA_NOTIFICACIONES`) y el botón «Eliminar leídas» (con confirmación) las quita de la
+  lista. Leídas y eliminadas se guardan por usuario en `localStorage` (`notifs_leidas_<id>`,
+  `notifs_eliminadas_<id>`, máx. 1000 ids): en otro navegador o equipo vuelven a aparecer.
 - Cierre de sesión por inactividad (15 minutos).
 - **Seguridad en producción:** `vercel.json` envía una CSP estricta a las páginas de la SPA
   (`script-src 'self'`, imágenes `data:`/`blob:` para firmas y PDF, `frame-ancestors 'none'`). No

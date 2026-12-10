@@ -225,7 +225,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | GET | `/api/usuarios` | Admin / Supervisor | Listar (Supervisor solo ve los suyos) |
 | GET | `/api/usuarios/firmantes` | Admin / Supervisor / apoyo de supervisión | Responsables de Área y Supervisores activos (nombre, correo y rol) para asignar en la plantilla; `?rol=` filtra |
 | GET | `/api/usuarios/:id` | autenticado | Detalle |
-| PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla) |
+| PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla). Solo un `ResponsableArea` o `Supervisor` queda a cargo de la dependencia que se le asigna; si pasa a otro rol, deja de estar a cargo y el siguiente responsable queda como principal |
 | PATCH | `/api/usuarios/estado/:id` | Admin / Supervisor | Habilitar/deshabilitar en tiempo real |
 | DELETE | `/api/usuarios/:id` | Admin | Eliminar |
 
@@ -239,10 +239,10 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | GET | `/api/contratos` | todos los roles | Listar por rol. Los `Borrador` (también los devueltos por el supervisor) solo los ve su contratista |
 | GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista (los demás reciben `403`; igual en observaciones, adjunto y plantilla) |
 | PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia) |
-| PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario y horario de oficina) |
+| PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario, objeto contractual, número SECOP, fecha del contrato, plazo vigente y horario de oficina). Guarda `fecha_envio` en cada envío |
 | PUT | `/api/contratos/:id/formato` | Contratista dueño | Clasificación, ciudad, dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico») y causal del encabezado, en `Borrador` o `Rechazado`. Si algo está mal, la supervisión devuelve la solicitud con la observación |
-| POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 5 MB) |
-| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. GET acepta `?tipo=` (vista previa de otra plantilla). PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Solo la `PERSONALIZADA` acepta `filas`: las predefinidas responden `400` si se envían y descartan los ajustes guardados. Los nombres escritos a mano se guardan como texto plano |
+| POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 3 MB: Vercel corta los cuerpos de más de 4,5 MB y el base64 crece un tercio; ante un `413` el frontend muestra el límite) |
+| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. GET acepta `?tipo=` (vista previa de otra plantilla). PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Solo la `PERSONALIZADA` acepta `filas`: las predefinidas responden `400` si se envían y descartan los ajustes guardados. Los nombres escritos a mano se guardan como texto plano. Los firmantes elegidos deben ser Responsables de Área o Supervisores activos (si no, `400`) |
 | PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
 | PUT | `/api/contratos/:id/firma-contratista` | Contratista | Firma final; cierra el trámite (`Finalizado`) y envía el PDF por correo |
 | GET | `/api/contratos/:id/pdf` | Contratista dueño / Supervisor (o su apoyo) / Admin | Descargar PDF (solo `Finalizado`) |
@@ -264,7 +264,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con firma) o rechazar (con observación) |
+| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con firma) o rechazar (con observación de máx. 1000 caracteres y, si el motivo son bienes, `bienes_faltantes`: ids de bienes de esa solicitud) |
 | POST | `/api/firmas/adicional` | otro responsable de la misma dependencia | Firma opcional en una casilla ya aprobada, con su propio código de verificación |
 | GET | `/api/firmas/pendientes` | ResponsableArea / Supervisor / Admin | Casillas pendientes |
 | GET | `/api/firmas/historial` | ResponsableArea / Supervisor / Admin | Historial gestionado |
@@ -298,11 +298,11 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | Colección | Modelo | Campos clave |
 |---|---|---|
 | `usuarios` | `Usuario` | `nombre_completo`, `correo_institucional`, `documento` (único), `telefono`, `password_hash`, `rol`, `dependencia_id`, `supervisor_id`, `apoyo_supervision_id`, `plantilla_predeterminada`, `cargo`, `activo`, `intentos_fallidos`, `bloqueado_hasta`, `password_changed_at`, `token_recuperacion`, `token_expiracion`. **`password_hash` y los tokens nunca salen en las respuestas** (transformación `toJSON` del modelo). |
-| `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `nombre_contratista`, `telefono`, `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
+| `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `nombre_contratista`, `telefono`, `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `fecha_envio` (último envío a revisión), `fecha_firma_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
 | `adjuntos_contrato` | `AdjuntoContrato` | `contrato_id`, certificado de Mi Inventario (PDF) |
 | `bienes_entregados` | `BienEntregado` | `contrato_id`, `descripcion`, `codigo_inventario`, `cantidad`, `estado_bien` |
 | `dependencias_areas` | `DependenciaArea` | `nombre_dependencia`, `activo`, `responsable_id`, `responsables_ids`. «Almacén e Inventarios» no es una dependencia: es una fila fija del formato sin casilla de firma |
-| `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `nombre_area` (se conserva si se elimina la dependencia), `usuario_id`, `nombre_firmante`, `estado`, `observacion_rechazo`, `hash_verificacion`, `fecha_firma`, `firmas_adicionales[]` |
+| `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `nombre_area` (se conserva si se elimina la dependencia), `usuario_id`, `nombre_firmante`, `estado`, `observacion_rechazo` (máx. 1000 caracteres), `bienes_faltantes[]` (copia de descripción y código de los bienes que el área marcó como pendientes al rechazar), `hash_verificacion`, `fecha_firma`, `firmas_adicionales[]` |
 | `formato_config` | `FormatoConfig` | `codigo_formato`, `numero_version`, `fecha_vigencia`, `texto_encabezado`, `campos_obligatorios` |
 | `historial_auditoria` | `HistorialAuditoria` | `usuario_id`, `accion`, `entidad_afectada`, `detalles` |
 

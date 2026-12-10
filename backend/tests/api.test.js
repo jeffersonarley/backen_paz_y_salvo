@@ -650,6 +650,18 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     expect(new Date(enLista.fecha_envio).getTime()).toBe(segundo.getTime());
   });
 
+  test('textos demasiado largos al editar responden con un mensaje en español', async () => {
+    const id = await crearContrato('CT-LARGO-1');
+    const editar = (datos) => request(app).put(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`).send(datos);
+    const objeto = await editar({ objeto_contractual: 'A'.repeat(2001) });
+    expect(objeto.status).toBe(400);
+    expect(objeto.body.mensaje).toBe('El objeto contractual es demasiado largo (máximo 2000 caracteres).');
+    const telefono = await editar({ telefono: '3'.repeat(31) });
+    expect(telefono.status).toBe(400);
+    expect(telefono.body.mensaje).toBe('El teléfono es demasiado largo.');
+    expect((await editar({ objeto_contractual: 'A'.repeat(2000) })).status).toBe(200);
+  });
+
   test('cantidad inválida y fechas incoherentes son rechazadas (400)', async () => {
     const base = { telefono: '3000000000', dependencia: area._id.toString() };
     const cantidad = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({ ...base, numero: 'CT-VAL-1', bienes: [{ descripcion: 'A', codigo_inventario: 'B', cantidad: -3 }] });

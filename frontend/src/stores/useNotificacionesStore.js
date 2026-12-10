@@ -103,40 +103,56 @@ function construirAvisoSegunEstado(s, rol) {
   }
 }
 
-const MAX_LEIDAS_GUARDADAS = 1000
+const MAX_IDS_GUARDADOS = 1000
+// Las notificaciones se eliminan solas pasados estos días desde su fecha
+export const DIAS_VIGENCIA_NOTIFICACIONES = 7
 
 export const useNotificacionesStore = defineStore('notificaciones', () => {
   const notificaciones = ref([])
   const cargando = ref(false)
   const leidasSet = ref(new Set())
+  // Las que el usuario eliminó: no vuelven a salir (una nueva vuelta del trámite trae otro id)
+  const eliminadasSet = ref(new Set())
 
   const auth = useAuthStore()
   const solicitudesStore = useSolicitudesStore()
 
-  function cargarLeidasDeStorage() {
+  const claveUsuario = () =>
+    auth.usuario?.id || auth.usuario?._id || auth.usuario?.correo || 'default'
+
+  function leerIds(nombre) {
     try {
-      const uId = auth.usuario?.id || auth.usuario?._id || auth.usuario?.correo || 'default'
-      const guardadas = JSON.parse(localStorage.getItem(`notifs_leidas_${uId}`) || '[]')
-      leidasSet.value = new Set(guardadas)
+      const guardadas = JSON.parse(localStorage.getItem(`${nombre}_${claveUsuario()}`) || '[]')
+      return new Set(Array.isArray(guardadas) ? guardadas : [])
     } catch {
-      leidasSet.value = new Set()
+      return new Set()
     }
   }
 
-  function guardarLeidasEnStorage() {
+  function guardarIds(nombre, set) {
     try {
-      const uId = auth.usuario?.id || auth.usuario?._id || auth.usuario?.correo || 'default'
       // Cada vuelta de un trámite agrega un id: se guardan solo los más recientes
-      const ids = [...leidasSet.value].slice(-MAX_LEIDAS_GUARDADAS)
-      localStorage.setItem(`notifs_leidas_${uId}`, JSON.stringify(ids))
+      const ids = [...set].slice(-MAX_IDS_GUARDADOS)
+      localStorage.setItem(`${nombre}_${claveUsuario()}`, JSON.stringify(ids))
     } catch {
       /* noop */
     }
   }
 
+  function cargarLeidasDeStorage() {
+    leidasSet.value = leerIds('notifs_leidas')
+    eliminadasSet.value = leerIds('notifs_eliminadas')
+  }
+
+  function guardarLeidasEnStorage() {
+    guardarIds('notifs_leidas', leidasSet.value)
+  }
+
   const totalNoLeidas = computed(() => {
     return notificaciones.value.filter((n) => !n.leida).length
   })
+
+  const totalLeidas = computed(() => notificaciones.value.filter((n) => n.leida).length)
 
   async function cargarNotificaciones() {
     cargando.value = true
@@ -156,7 +172,12 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
       solicitudes.forEach((s) => {
         const aviso = construirAviso(s, rol)
         if (!aviso) return
-        const fecha = s.updatedAt || s.createdAt || new Date().toISOString()
+        // Fecha del aviso: la del último cambio (o la del rechazo, que se guarda en la casilla)
+        const cambio = s.updatedAt || s.createdAt || new Date().toISOString()
+        const fecha =
+          s.cicloAviso && new Date(s.cicloAviso).getTime() > new Date(cambio).getTime()
+            ? s.cicloAviso
+            : cambio
         // El id cambia con el estado y con cada vuelta del trámite (reenvío, nuevo rechazo o nueva
         // aprobación): un aviso que se repite vuelve a aparecer como nuevo
         const ciclo = s.cicloAviso ? `_${new Date(s.cicloAviso).getTime() || s.cicloAviso}` : ''
@@ -206,14 +227,20 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
         }
       }
 
+      // Fuera las eliminadas por el usuario y las que pasaron los días de vigencia
+      const limite = Date.now() - DIAS_VIGENCIA_NOTIFICACIONES * 24 * 60 * 60 * 1000
+      const vigentes = lista.filter(
+        (n) => !eliminadasSet.value.has(n.id) && !(n.timestamp > 0 && n.timestamp < limite),
+      )
+
       // Ordenar: primero no leídas, luego por fecha más reciente
-      lista.sort((a, b) => {
+      vigentes.sort((a, b) => {
         if (!a.leida && b.leida) return -1
         if (a.leida && !b.leida) return 1
         return (b.timestamp || 0) - (a.timestamp || 0)
       })
 
-      notificaciones.value = lista
+      notificaciones.value = vigentes
     } catch (err) {
       console.error('Error cargando notificaciones:', err)
     } finally {
@@ -237,12 +264,24 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
     guardarLeidasEnStorage()
   }
 
+  // Quita de la lista las notificaciones ya leídas; devuelve cuántas se eliminaron
+  function eliminarLeidas() {
+    const leidas = notificaciones.value.filter((n) => n.leida)
+    if (!leidas.length) return 0
+    leidas.forEach((n) => eliminadasSet.value.add(n.id))
+    guardarIds('notifs_eliminadas', eliminadasSet.value)
+    notificaciones.value = notificaciones.value.filter((n) => !n.leida)
+    return leidas.length
+  }
+
   return {
     notificaciones,
     cargando,
     totalNoLeidas,
+    totalLeidas,
     cargarNotificaciones,
     marcarLeida,
     marcarTodasLeidas,
+    eliminarLeidas,
   }
 })

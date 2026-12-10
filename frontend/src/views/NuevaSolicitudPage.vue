@@ -169,6 +169,7 @@
               dense
               type="textarea"
               rows="3"
+              maxlength="2000"
               label="Objeto contractual *"
               placeholder="Descripción breve del objeto del contrato"
               :rules="[(val) => !!val || 'El objeto contractual es obligatorio']"
