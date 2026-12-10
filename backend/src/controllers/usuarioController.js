@@ -16,6 +16,10 @@ const AppError = require('../utils/AppError');
 const { ROLES_QUE_PUEDEN_APOYAR } = require('../utils/apoyoSupervision');
 const { ESTADOS_ANTES_DE_APROBAR, ESTADOS_CERRADOS } = require('../utils/flujo');
 const { hoyColombia } = require('../utils/reglasContrato');
+
+// Solo estos roles pueden quedar como responsables de una dependencia (igual que en Dependencias):
+// antes un contratista con dependencia_id quedaba como responsable de esa área
+const ROLES_RESPONSABLE_DEPENDENCIA = ['ResponsableArea', 'Supervisor'];
 const {
     validarDependenciasDelUsuario,
     sincronizarDependenciasDelUsuario,
@@ -250,8 +254,9 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
 
     await nuevoUsuario.save();
 
-    // Si se asignó una dependencia, el usuario queda como responsable de ella
-    if (dependencia) {
+    // Si se asignó una dependencia, el usuario queda como responsable de ella (solo los roles que
+    // pueden serlo; para los demás es solo su dependencia de adscripción)
+    if (dependencia && ROLES_RESPONSABLE_DEPENDENCIA.includes(nuevoUsuario.rol)) {
         const ids = (dependencia.responsables_ids || []).map((id) => String(id));
         if (!ids.includes(String(nuevoUsuario._id))) {
             dependencia.responsables_ids = [...dependencia.responsables_ids, nuevoUsuario._id];
@@ -644,7 +649,7 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         if (anterior && anterior !== nueva) dependenciaALiberar = anterior;
         usuario.dependencia_id = nueva;
         // Al asignar una dependencia al responsable, se agrega a la lista de responsables
-        if (dependencia) {
+        if (dependencia && ROLES_RESPONSABLE_DEPENDENCIA.includes(usuario.rol)) {
             const ids = (dependencia.responsables_ids || []).map((id) => String(id));
             if (!ids.includes(String(usuario._id))) {
                 dependencia.responsables_ids = [...dependencia.responsables_ids, usuario._id];
@@ -736,6 +741,17 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         }
     }
 
+    // Con un rol que no puede ser responsable, deja de serlo en todas las dependencias (las firmas
+    // pendientes ya se revisaron en validarCambioDeRol)
+    if (cambioDeRol && !ROLES_RESPONSABLE_DEPENDENCIA.includes(usuario.rol)) {
+        await DependenciaArea.updateMany({ responsables_ids: usuario._id }, { $pull: { responsables_ids: usuario._id } });
+        // El responsable principal pasa al siguiente de la lista (o queda vacío si no hay otro)
+        await DependenciaArea.updateMany(
+            { responsable_id: usuario._id },
+            [{ $set: { responsable_id: { $ifNull: [{ $arrayElemAt: ['$responsables_ids', 0] }, null] } } }],
+            { updatePipeline: true }
+        );
+    }
     if (dependenciaALiberar) {
         await DependenciaArea.updateOne({ _id: dependenciaALiberar }, { $pull: { responsables_ids: usuario._id } });
         await DependenciaArea.updateOne(

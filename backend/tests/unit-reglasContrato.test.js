@@ -78,6 +78,16 @@ describe('Duración entre inicio y terminación (mínimo 15 días, máximo 1 mes
     expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2027-01-04' }, ahora)).toThrow(/máximo 1 mes/);
   });
 
+  test('los mensajes sugieren un día hábil en formato DD/MM/AAAA', () => {
+    // Inicio 1 dic: el máximo exacto (1 ene) es festivo -> se sugiere el último hábil, 31/12/2026
+    expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2027-01-04' }, ahora)).toThrow('terminación hasta el 31/12/2026');
+    // Inicio 5 ene 2026: el mínimo (20 ene) es hábil y se muestra tal cual
+    expect(() => validarFechasContrato({ inicio: '2026-01-05', fin: '2026-01-09' }, ahora)).toThrow('terminación desde el 20/01/2026');
+    // Ampliar el 10 dic 2026: el máximo (10 ene 2027) es domingo -> viernes 08/01/2027
+    const { validarAmpliacionPlazo } = require('../src/utils/reglasContrato');
+    expect(() => validarAmpliacionPlazo('2027-01-26', new Date(Date.UTC(2026, 11, 10, 15)))).toThrow('hasta el 08/01/2027');
+  });
+
   test('se puede omitir al editar un borrador antiguo', () => {
     expect(() => validarFechasContrato({ inicio: '2026-12-01', fin: '2027-03-01', validarDuracion: false }, ahora)).not.toThrow();
   });

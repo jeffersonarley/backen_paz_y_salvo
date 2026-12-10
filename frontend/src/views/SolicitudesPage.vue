@@ -1004,11 +1004,11 @@
             outlined
             dense
             accept=".pdf,application/pdf"
-            max-file-size="5242880"
-            label="Certificado en PDF (máx. 5 MB)"
+            max-file-size="3145728"
+            label="Certificado en PDF (máx. 3 MB)"
             class="q-mt-md"
             @rejected="
-              $q.notify({ type: 'warning', message: 'Solo se acepta un PDF de máximo 5 MB.' })
+              $q.notify({ type: 'warning', message: 'Solo se acepta un PDF de máximo 3 MB.' })
             "
           >
             <template #prepend><q-icon name="picture_as_pdf" /></template>

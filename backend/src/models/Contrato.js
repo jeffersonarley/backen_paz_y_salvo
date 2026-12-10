@@ -114,6 +114,12 @@ const contratoSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
+    // Último envío a revisión del supervisor: distingue cada vuelta del trámite (p. ej. los avisos
+    // de una solicitud reenviada vuelven a salir como nuevos)
+    fecha_envio: {
+        type: Date,
+        default: null
+    },
     // Quién firmó la fila 14: el Coordinador o su apoyo de supervisión (null en solicitudes antiguas:
     // en ese caso firmó el supervisor asignado)
     firmante_supervisor: {

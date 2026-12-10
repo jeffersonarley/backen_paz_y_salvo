@@ -49,6 +49,14 @@ const sumarUnMes = (dia) => {
     return new Date(Date.UTC(anio, mes, Math.min(d, ultimoDiaMesSiguiente), 12)).toISOString().slice(0, 10);
 };
 
+// Primer día hábil desde "dia" hacia adelante (paso 1) o hacia atrás (paso -1): para que los
+// mensajes no sugieran un sábado, un domingo o un festivo
+const habilDesde = (dia, paso) => {
+    let d = dia;
+    for (let i = 0; i < 15 && !esDiaHabil(d); i++) d = sumarDias(d, paso);
+    return d;
+};
+
 // Rango de terminación permitido para un inicio dado: { minimo, maximo } en 'YYYY-MM-DD'
 const rangoTerminacion = (inicio) => {
     const dia = aDia(inicio);
@@ -87,10 +95,10 @@ const validarFechasContrato = ({ inicio, fin, validarInicioFutura = true, valida
     if (diaInicio && diaFin && validarDuracion) {
         const { minimo, maximo } = rangoTerminacion(diaInicio);
         if (diaFin < minimo) {
-            throw new AppError(`Entre la fecha de inicio y la de terminación debe haber mínimo ${DURACION_MINIMA_DIAS} días (terminación desde el ${minimo}).`, 400);
+            throw new AppError(`Entre la fecha de inicio y la de terminación debe haber mínimo ${DURACION_MINIMA_DIAS} días (terminación desde el ${aDMY(habilDesde(minimo, 1))}).`, 400);
         }
         if (diaFin > maximo) {
-            throw new AppError(`Entre la fecha de inicio y la de terminación puede haber máximo 1 mes (terminación hasta el ${maximo}).`, 400);
+            throw new AppError(`Entre la fecha de inicio y la de terminación puede haber máximo 1 mes (terminación hasta el ${aDMY(habilDesde(maximo, -1))}).`, 400);
         }
     }
 };
@@ -119,7 +127,8 @@ const validarAmpliacionPlazo = (valor, ahora = new Date()) => {
     }
     const maximo = sumarUnMes(hoy);
     if (dia > maximo) {
-        throw new AppError(`El plazo se puede ampliar como máximo un mes: hasta el ${aDMY(maximo)}.`, 400);
+        // Se informa el último día hábil del límite (antes podía decir un domingo o un festivo)
+        throw new AppError(`El plazo se puede ampliar como máximo un mes: hasta el ${aDMY(habilDesde(maximo, -1))}.`, 400);
     }
     return dia;
 };

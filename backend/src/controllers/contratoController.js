@@ -738,7 +738,7 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
     const enviado = await Contrato.findOneAndUpdate(
         { _id: contrato._id, estado: { $in: ESTADOS_EDITABLES_CONTRATISTA } },
         // Cada envío es una revisión nueva: un pedido anterior al apoyo ya no aplica
-        { $set: { estado: 'EnProceso', atencion_apoyo: null } },
+        { $set: { estado: 'EnProceso', atencion_apoyo: null, fecha_envio: new Date() } },
         { returnDocument: 'after' }
     );
     if (!enviado) {
@@ -1224,8 +1224,9 @@ exports.guardarFirmaContratista = asyncHandler(async (req, res) => {
     });
 });
 
-// RF-06 / T13: subir el adjunto PDF (máx. 5 MB)
-const MAX_ADJUNTO_BYTES = 5 * 1024 * 1024; // 5 MB
+// RF-06 / T13: subir el adjunto PDF (máx. 3 MB). En Vercel una petición no puede pasar de
+// 4,5 MB y el PDF viaja en base64 (un tercio más grande): con 5 MB fallaba desde unos 3,2 MB.
+const MAX_ADJUNTO_BYTES = 3 * 1024 * 1024; // 3 MB
 const PDF_SIGNATURE = '%PDF-';
 
 exports.subirAdjunto = asyncHandler(async (req, res) => {
@@ -1250,7 +1251,7 @@ exports.subirAdjunto = asyncHandler(async (req, res) => {
 
     const buffer = Buffer.from(limpio, 'base64');
     if (buffer.length === 0 || buffer.length > MAX_ADJUNTO_BYTES) {
-        throw new AppError('El adjunto debe ser un PDF de máximo 5 MB.', 400);
+        throw new AppError('El adjunto debe ser un PDF de máximo 3 MB.', 400);
     }
     if (!buffer.subarray(0, 5).toString('latin1').startsWith(PDF_SIGNATURE)) {
         throw new AppError('El adjunto debe ser un archivo PDF válido.', 400);

@@ -184,9 +184,18 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
             .map((r) => (typeof r === 'string' ? r : r?.id))
             .filter((id) => typeof id === 'string' && mongoose.isValidObjectId(id));
 
+        // Solo firman Responsables de Área y Coordinadores activos (los mismos que ofrece la lista
+        // de firmantes): antes se aceptaba cualquier usuario, p. ej. el propio contratista
         const usuarios = responsablesIds.length
             ? await Usuario.find({ _id: { $in: responsablesIds } })
             : [];
+        const invalido = usuarios.find((u) => !['ResponsableArea', 'Supervisor'].includes(u.rol) || u.activo === false);
+        if (invalido) {
+            throw new AppError(
+                `${invalido.nombre_completo} no puede firmar en la plantilla: ${invalido.activo === false ? 'su cuenta está desactivada' : `su rol es ${invalido.rol}`}.`,
+                400
+            );
+        }
         const nombres = usuarios.map((u) => u.nombre_completo);
 
         const dependencia = fila.dependencia_id

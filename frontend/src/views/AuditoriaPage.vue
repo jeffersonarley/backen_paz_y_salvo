@@ -330,6 +330,8 @@ const CAMPOS = {
   estado_previo: ['Estado anterior', (v) => v],
   observaciones_supervisor: ['Observación', (v) => v],
   observacion_rechazo: ['Motivo', (v) => v],
+  // Códigos de los bienes que el área marcó como pendientes de devolver al rechazar
+  bienes_faltantes: ['Bienes pendientes', (v) => (Array.isArray(v) ? v.join(', ') : '')],
   casilleros_abiertos: ['Áreas que deben firmar', (v) => v],
   correo_enviado: ['Correo enviado', siNo],
   como_apoyo_de: ['Como apoyo de', nombreUsuario],

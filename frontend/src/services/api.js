@@ -31,6 +31,13 @@ api.interceptors.response.use(
   (error) => {
     const status = error.response?.status
     const url = error.config?.url || ''
+    // El servidor de Vercel corta las peticiones de más de 4,5 MB con un texto (no JSON): sin esto
+    // la pantalla decía "Error de conexión" al subir un archivo grande
+    if (status === 413 && !error.response?.data?.mensaje) {
+      error.response.data = {
+        mensaje: 'El archivo es demasiado grande. El certificado debe ser un PDF de máximo 3 MB.',
+      }
+    }
     const mensaje = error.response?.data?.mensaje || 'Error de conexión con el servidor.'
 
     // Sesión expirada en rutas protegidas (no en el login, que devuelve 401 por credenciales).

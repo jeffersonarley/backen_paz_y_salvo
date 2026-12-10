@@ -30,6 +30,21 @@ function mapearContrato(c, idx) {
   const trazabilidad = Array.isArray(c.trazabilidad) ? c.trazabilidad : []
   const rechazos = trazabilidad.filter((t) => t.estado === 'Rechazado' && t.observacion_rechazo)
 
+  // Marca de la vuelta actual del trámite: cambia en cada envío, rechazo o aprobación del
+  // supervisor, aunque el estado se repita (p. ej. un segundo rechazo o un reenvío)
+  const estado = c.estado || 'Borrador'
+  let cicloAviso = null
+  if (estado === 'Rechazado') {
+    cicloAviso = rechazos.reduce((max, t) => {
+      const f = t.fecha_firma || t.fecha || ''
+      return f > max ? f : max
+    }, '')
+  } else if (['Pendiente de Firmas', 'Pendiente de Firma del Contratista', 'Finalizado'].includes(estado)) {
+    cicloAviso = c.fecha_firma_supervisor || null
+  } else {
+    cicloAviso = c.fecha_envio || null
+  }
+
   return {
     _id: c._id,
     id: c._id || num,
@@ -60,7 +75,8 @@ function mapearContrato(c, idx) {
     miCasillaPendiente: c.mi_casilla_pendiente === true,
     // Rango vigente en que el coordinador no está disponible: { desde, hasta } (AAAA-MM-DD)
     supervisorNoDisponible: c.supervisor_no_disponible || null,
-    estado: c.estado || 'Borrador',
+    estado,
+    cicloAviso: cicloAviso || null,
     fecha: fch,
     fechaSolicitud: fch,
     createdAt: c.createdAt || new Date().toISOString(),
@@ -273,7 +289,7 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
     return resp.data
   }
 
-  // Certificado de Mi Inventario (PDF, máx. 5 MB): lo adjunta el contratista antes de enviar
+  // Certificado de Mi Inventario (PDF, máx. 3 MB): lo adjunta el contratista antes de enviar
   async function subirCertificado(contratoId, archivo) {
     const base64 = await new Promise((resolve, reject) => {
       const lector = new FileReader()

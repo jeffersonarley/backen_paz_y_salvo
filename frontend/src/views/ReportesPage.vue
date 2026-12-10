@@ -359,7 +359,9 @@ const limites = computed(() => {
 // ---------- Datos normalizados ----------
 const todas = computed(() =>
   (solicitudesStore.solicitudes || []).map((s) => {
-    const firmas = (s.firmas || []).filter((f) => f.estado !== 'Cancelado')
+    // Todas las casillas cuentan en el total: las que un rechazo canceló también se requerían
+    // (antes una solicitud rechazada de 11 áreas salía "0 / 1")
+    const firmas = s.firmas || []
     return {
       id: s._id || s.id,
       numeroContrato: s.numeroContrato,

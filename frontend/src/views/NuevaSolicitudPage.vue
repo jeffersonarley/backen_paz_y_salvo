@@ -383,7 +383,7 @@
               v-model="form.adjunto"
               outlined
               dense
-              label="Certificado de Mi Inventario (PDF, máx. 5 MB)"
+              label="Certificado de Mi Inventario (PDF, máx. 3 MB)"
               accept=".pdf,application/pdf"
               hint="Puede adjuntarlo ahora o después desde Solicitudes, antes de enviar la solicitud."
             >
@@ -705,14 +705,14 @@ async function guardarSolicitud() {
     const contratoId = await store.agregarSolicitud(nuevaSolicitud)
     registrada.value = true
 
-    // Subir el adjunto PDF (máx. 5 MB) al contrato recién creado (RF-06 / T13)
+    // Subir el adjunto PDF (máx. 3 MB) al contrato recién creado (RF-06 / T13)
     let certificadoSubido = false
     if (contratoId && form.value.adjunto) {
       try {
-        if (form.value.adjunto.size > 5 * 1024 * 1024) {
+        if (form.value.adjunto.size > 3 * 1024 * 1024) {
           Notify.create({
             type: 'warning',
-            message: 'El adjunto supera 5 MB. No se subió; la solicitud sí quedó registrada.',
+            message: 'El adjunto supera 3 MB. No se subió; la solicitud sí quedó registrada.',
             position: 'top-right',
           })
         } else {

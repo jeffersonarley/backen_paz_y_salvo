@@ -103,6 +103,8 @@ function construirAvisoSegunEstado(s, rol) {
   }
 }
 
+const MAX_LEIDAS_GUARDADAS = 1000
+
 export const useNotificacionesStore = defineStore('notificaciones', () => {
   const notificaciones = ref([])
   const cargando = ref(false)
@@ -124,7 +126,9 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
   function guardarLeidasEnStorage() {
     try {
       const uId = auth.usuario?.id || auth.usuario?._id || auth.usuario?.correo || 'default'
-      localStorage.setItem(`notifs_leidas_${uId}`, JSON.stringify([...leidasSet.value]))
+      // Cada vuelta de un trámite agrega un id: se guardan solo los más recientes
+      const ids = [...leidasSet.value].slice(-MAX_LEIDAS_GUARDADAS)
+      localStorage.setItem(`notifs_leidas_${uId}`, JSON.stringify(ids))
     } catch {
       /* noop */
     }
@@ -153,8 +157,10 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
         const aviso = construirAviso(s, rol)
         if (!aviso) return
         const fecha = s.updatedAt || s.createdAt || new Date().toISOString()
-        // El id cambia con el estado: un cambio de estado vuelve a aparecer como nuevo
-        const notifId = `${s._id}_${s.estado}_${s.observacionRechazo ? 'obs' : 'ok'}`
+        // El id cambia con el estado y con cada vuelta del trámite (reenvío, nuevo rechazo o nueva
+        // aprobación): un aviso que se repite vuelve a aparecer como nuevo
+        const ciclo = s.cicloAviso ? `_${new Date(s.cicloAviso).getTime() || s.cicloAviso}` : ''
+        const notifId = `${s._id}_${s.estado}_${s.observacionRechazo ? 'obs' : 'ok'}${ciclo}`
         lista.push({
           id: notifId,
           ...aviso,

@@ -22,7 +22,7 @@ const adjuntoContratoSchema = new mongoose.Schema({
         type: Number,
         default: 0
     },
-    // Contenido binario del PDF (máx. 5 MB)
+    // Contenido binario del PDF (máx. 3 MB)
     datos: {
         type: Buffer
     }

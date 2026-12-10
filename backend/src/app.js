@@ -79,7 +79,7 @@ app.use(cors({
     }
 }));
 
-// 8 MB: permite el adjunto PDF (máx. 5 MB, ~7 MB en base64). La imagen de firma se valida
+// 8 MB: permite el adjunto PDF (máx. 3 MB, ~4 MB en base64). La imagen de firma se valida
 // aparte con un máximo de 512 KB (utils/firma.js), así que el límite global no afloja esa regla.
 app.use(express.json({ limit: '8mb' }));
 

@@ -633,6 +633,23 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     expect(res.status).toBe(400);
   });
 
+  test('cada envío a revisión guarda su fecha (los avisos de un reenvío salen como nuevos)', async () => {
+    const id = await crearContrato('CT-ENVIO-1');
+    expect((await Contrato.findById(id)).fecha_envio).toBeNull();
+    expect((await enviar(id)).status).toBe(200);
+    const primero = (await Contrato.findById(id)).fecha_envio;
+    expect(primero).toBeInstanceOf(Date);
+    expect((await evaluar(id, false, { observaciones_supervisor: 'Corregir PRUEBA' })).status).toBe(200);
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await enviar(id)).status).toBe(200);
+    const segundo = (await Contrato.findById(id)).fecha_envio;
+    expect(segundo.getTime()).toBeGreaterThan(primero.getTime());
+    // La lista del contratista la incluye (el panel arma el id del aviso con ella)
+    const lista = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenC}`);
+    const enLista = (Array.isArray(lista.body) ? lista.body : lista.body.contratos).find((c) => c._id === id);
+    expect(new Date(enLista.fecha_envio).getTime()).toBe(segundo.getTime());
+  });
+
   test('cantidad inválida y fechas incoherentes son rechazadas (400)', async () => {
     const base = { telefono: '3000000000', dependencia: area._id.toString() };
     const cantidad = await request(app).post('/api/contratos/nuevo').set('Authorization', `Bearer ${tokenC}`).send({ ...base, numero: 'CT-VAL-1', bienes: [{ descripcion: 'A', codigo_inventario: 'B', cantidad: -3 }] });
@@ -1199,6 +1216,18 @@ describe('Adjunto PDF (T13)', () => {
   test('rechaza un archivo que no es PDF (400)', async () => {
     const res = await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`).send({ nombre: 'x.docx', archivo_base64: Buffer.from('esto no es pdf').toString('base64') });
     expect(res.status).toBe(400);
+  });
+
+  test('el PDF puede pesar hasta 3 MB: en base64 cabe en el límite de 4,5 MB por petición de Vercel', async () => {
+    const pdf = (bytes) => Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(bytes - 9, 0x20)]).toString('base64');
+    const limite = pdf(3 * 1024 * 1024);
+    // El cuerpo JSON completo debe quedar por debajo de lo que acepta Vercel
+    expect(Buffer.byteLength(JSON.stringify({ nombre: 'certificado.pdf', archivo_base64: limite }))).toBeLessThan(4.4 * 1024 * 1024);
+    const ok = await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`).send({ nombre: 'certificado.pdf', archivo_base64: limite });
+    expect(ok.status).toBe(200);
+    const grande = await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`).send({ nombre: 'grande.pdf', archivo_base64: pdf(3 * 1024 * 1024 + 1) });
+    expect(grande.status).toBe(400);
+    expect(grande.body.mensaje).toMatch(/máximo 3 MB/);
   });
 
   test('descarga el adjunto (200, application/pdf)', async () => {
@@ -3553,5 +3582,47 @@ describe('Formato vigente GCCON-F-088 (RF-004)', () => {
     const res = await request(app).get('/api/formatos/vigente');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ codigo_formato: 'GCCON-F-088', numero_version: 1, predeterminado: true });
+  });
+});
+
+describe('Solo responsables y coordinadores quedan a cargo de una dependencia', () => {
+  let tokenS, tokenA, dep;
+  const crear = (datos) => request(app).post('/api/usuarios').set('Authorization', `Bearer ${tokenS}`).send({ password: PASS, ...datos });
+  const aCargo = async () => {
+    const d = await DependenciaArea.findById(dep._id).lean();
+    return { principal: d.responsable_id ? String(d.responsable_id) : null, todos: (d.responsables_ids || []).map(String) };
+  };
+
+  beforeAll(async () => {
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    tokenA = (await login(admin.correo_institucional)).body.token;
+    // Inactiva para no sumar casillas a los flujos de firma de otras pruebas
+    dep = await DependenciaArea.create({ nombre_dependencia: 'Dependencia Roles PRUEBA', activo: false });
+  });
+
+  test('un contratista creado o editado con dependencia NO queda como responsable de ella', async () => {
+    const res = await crear({ nombre_completo: 'Contratista Con Dependencia', correo_institucional: 'cont.condep@empresa.edu', rol: 'Contratista', documento: '1095999101', dependencia_id: String(dep._id) });
+    expect(res.status).toBe(201);
+    const id = String((await Usuario.findOne({ correo_institucional: 'cont.condep@empresa.edu' }))._id);
+    expect((await aCargo()).todos).not.toContain(id);
+
+    const edicion = await request(app).patch(`/api/usuarios/${id}`).set('Authorization', `Bearer ${tokenA}`).send({ dependencia_id: String(dep._id) });
+    expect(edicion.status).toBe(200);
+    expect(await aCargo()).toEqual({ principal: null, todos: [] });
+    // Sin vínculos, la cuenta recién creada se puede eliminar
+    expect((await request(app).delete(`/api/usuarios/${id}`).set('Authorization', `Bearer ${tokenA}`)).status).toBe(200);
+  });
+
+  test('un responsable que pasa a contratista deja de estar a cargo y el siguiente queda como principal', async () => {
+    const r1 = await crear({ nombre_completo: 'Responsable Uno', correo_institucional: 'resp.uno.roles@institucion.edu.co', rol: 'ResponsableArea', documento: '1095999102', dependencia_id: String(dep._id) });
+    const r2 = await crear({ nombre_completo: 'Responsable Dos', correo_institucional: 'resp.dos.roles@institucion.edu.co', rol: 'ResponsableArea', documento: '1095999103', dependencia_id: String(dep._id) });
+    expect([r1.status, r2.status]).toEqual([201, 201]);
+    const id1 = String((await Usuario.findOne({ correo_institucional: 'resp.uno.roles@institucion.edu.co' }))._id);
+    const id2 = String((await Usuario.findOne({ correo_institucional: 'resp.dos.roles@institucion.edu.co' }))._id);
+    expect(await aCargo()).toEqual({ principal: id1, todos: [id1, id2] });
+
+    const cambio = await request(app).patch(`/api/usuarios/${id1}`).set('Authorization', `Bearer ${tokenS}`).send({ rol: 'Contratista' });
+    expect(cambio.status).toBe(200);
+    expect(await aCargo()).toEqual({ principal: id2, todos: [id2] });
   });
 });

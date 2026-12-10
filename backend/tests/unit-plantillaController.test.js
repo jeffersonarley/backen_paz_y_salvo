@@ -226,6 +226,25 @@ describe('plantillaController.actualizarPlantilla', () => {
     expect(error.message).toMatch(/plantilla indicada no existe/i);
   });
 
+  test.each([
+    [{ rol: 'Contratista', nombre_completo: 'Laura PRUEBA' }, /Laura PRUEBA no puede firmar en la plantilla: su rol es Contratista/],
+    [{ rol: 'Administrador', nombre_completo: 'Admin PRUEBA' }, /su rol es Administrador/],
+    [{ rol: 'ResponsableArea', activo: false, nombre_completo: 'Inactivo PRUEBA' }, /su cuenta está desactivada/],
+  ])('no acepta como firmante a quien no puede firmar (%o)', async (datos, mensaje) => {
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: 'PERSONALIZADA', save: jest.fn() };
+    Contrato.findById.mockResolvedValue(contrato);
+    Usuario.find.mockResolvedValue([usuarioSimulado({ _id: ID_RESPONSABLE, ...datos })]);
+
+    const error = await ejecutarEsperandoError(
+      controlador.actualizarPlantilla,
+      reqDe(undefined, { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, responsables: [ID_RESPONSABLE] }] }, { id: ID_CONTRATO })
+    );
+
+    expect(error.statusCode).toBe(400);
+    expect(error.message).toMatch(mensaje);
+    expect(contrato.save).not.toHaveBeenCalled();
+  });
+
   test('normaliza y guarda la plantilla con sus firmantes', async () => {
     const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: 'COMPLETA', save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
