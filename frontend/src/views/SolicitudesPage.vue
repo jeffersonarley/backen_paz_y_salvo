@@ -611,6 +611,7 @@
               <template #avatar><q-icon name="report_problem" color="negative" /></template>
               <div class="text-weight-bold">Observación a corregir</div>
               <div class="text-body2">{{ solicitud.observacionRechazo }}</div>
+              <BienesFaltantes :bienes="solicitud.bienesFaltantes" class="q-mt-sm" />
             </q-banner>
 
             <!-- Datos asignados por el sistema: solo lectura -->
@@ -1062,6 +1063,7 @@ const reglasFechaContrato = reglasFechaContratoHasta(hoyContrato)
 const opcionesFechaContrato = (dia) => dia <= hoyContrato.replace(/-/g, '/')
 const popupContrato = ref(null)
 import InventarioBienes from '../components/InventarioBienes.vue'
+import BienesFaltantes from '../components/BienesFaltantes.vue'
 import api from '../services/api'
 
 const $q = useQuasar()
@@ -1976,6 +1978,7 @@ async function editarSolicitud(fila) {
     fechaFinOriginal: aISO(fila.fecha_fin),
     fechaInicioOriginal: aISO(fila.fecha_inicio),
     observacionRechazo: fila.observacionRechazo || '',
+    bienesFaltantes: fila.bienesFaltantes || [],
     bienes: [],
   }
   original.value = huella(solicitud.value)

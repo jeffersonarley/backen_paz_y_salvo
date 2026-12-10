@@ -84,6 +84,11 @@ function mapearContrato(c, idx) {
       c.observacion_rechazo ||
       (rechazos.length ? rechazos[rechazos.length - 1].observacion_rechazo : ''),
     observaciones_supervisor: c.observaciones_supervisor || null,
+    // Bienes que el área marcó como pendientes de devolver en el último rechazo
+    bienesFaltantes:
+      c.estado === 'Rechazado' && rechazos.length
+        ? rechazos[rechazos.length - 1].bienes_faltantes || []
+        : [],
     firmas: Array.isArray(c.firmas) ? c.firmas : trazabilidad,
     trazabilidad,
     // Certificado de Mi Inventario adjunto (fila ALMACÉN E INVENTARIOS del formato)
@@ -314,6 +319,8 @@ export const useSolicitudesStore = defineStore('solicitudes', () => {
       contratoId,
       accion: 'Rechazar',
       observacion_rechazo: observacion,
+      // El servidor guarda cuáles faltan (descripción y código) para mostrárselos al contratista
+      bienes_faltantes: bienesFaltantes.map((b) => String(b._id || b.id || '')).filter(Boolean),
     })
 
     await cargarSolicitudes()

@@ -38,6 +38,16 @@ const trazabilidadFirmaSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Bienes que el área marcó como pendientes de devolver al rechazar. Se copian la descripción y
+    // el código del momento: siguen visibles aunque el contratista luego edite o elimine el bien.
+    bienes_faltantes: {
+        type: [new mongoose.Schema({
+            bien_id: { type: mongoose.Schema.Types.ObjectId, ref: 'BienEntregado' },
+            descripcion: { type: String, default: '' },
+            codigo_inventario: { type: String, default: '' }
+        }, { _id: false })],
+        default: []
+    },
     // Imagen de la firma manuscrita del responsable (PNG/JPEG base64, máx. 512 KB).
     // select:false para no inflar los listados; se pide explícitamente con '+firma_imagen'.
     firma_imagen: {

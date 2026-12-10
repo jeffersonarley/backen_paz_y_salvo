@@ -126,6 +126,11 @@
                 <template #avatar><q-icon :name="siguientePaso.icono" /></template>
                 <div class="text-weight-medium">{{ siguientePaso.titulo }}</div>
                 <div class="text-body2">{{ siguientePaso.texto }}</div>
+                <BienesFaltantes
+                  v-if="siguientePaso.bienesFaltantes"
+                  :bienes="siguientePaso.bienesFaltantes"
+                  class="q-mt-sm"
+                />
                 <template v-if="siguientePaso.accion" #action>
                   <q-btn
                     v-if="siguientePaso.accion.to"
@@ -289,6 +294,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 import DashboardCard from '../components/DashboardCard.vue'
+import BienesFaltantes from '../components/BienesFaltantes.vue'
 import api from '../services/api'
 import { useAuthStore } from '../stores/authStore'
 import { etiquetaEstado, colorEstado, textColorEstado, compararEstados, ORDEN_TRAMITE } from '../utils/estados'
@@ -566,6 +572,7 @@ const siguientePaso = computed(() => {
       clase: 'bg-red-1 text-negative',
       icono: 'block',
       titulo: `Rechazada${motivo?.area ? ` por ${motivo.area}` : ''}`,
+      bienesFaltantes: motivo?.bienes_faltantes || [],
       texto: `${motivo?.observacion_rechazo || 'El área reportó una novedad.'} — Resuelva la novedad, corrija si es necesario y vuelva a enviarla. Las áreas que ya firmaron conservan su firma si no cambia el inventario.`,
       accion: {
         label: 'Corregir',

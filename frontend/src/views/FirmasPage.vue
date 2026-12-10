@@ -326,6 +326,10 @@
                   }}"
                 </div>
               </div>
+              <BienesFaltantes
+                :bienes="solicitudActual.bienesFaltantes || []"
+                class="q-mt-sm"
+              />
             </q-banner>
 
             <div class="row q-col-gutter-sm text-body2">
@@ -818,6 +822,8 @@
             type="textarea"
             rows="3"
             placeholder="Describa claramente los elementos pendientes por devolver o la justificación del no paz y salvo..."
+            :maxlength="MAX_OBSERVACION"
+            counter
             :rules="[
               (val) =>
                 (!!val && val.trim().length >= 5) ||
@@ -849,6 +855,7 @@ import { useQuasar } from 'quasar'
 import { useSolicitudesStore } from '../stores/useSolicitudesStore.js'
 import { useAuthStore } from '../stores/authStore.js'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
+import BienesFaltantes from '../components/BienesFaltantes.vue'
 import api from '../services/api'
 import { etiquetaEstado, colorEstado } from '../utils/estados'
 import { plazoVencido, aDMY } from '../utils/rangoFechas.js'
@@ -1280,16 +1287,10 @@ async function abrirModalRechazo(fila) {
     marcadoFaltante: false,
   }))
 
-  const faltantesIniciales = bienesParaRechazo.value
-    .filter((b) => b.marcadoFaltante)
-    .map((b) => b.descripcion)
-    .join(', ')
   textoAutoRechazo = ''
   textoObservacionesRechazo.value = ''
   ponerTextoAutoRechazo(
-    faltantesIniciales
-      ? `El contratista no ha devuelto en el área los siguientes bienes a cargo: ${faltantesIniciales}. Trámite pendiente hasta su entrega física.`
-      : 'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.',
+    'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.',
   )
 
   dialogoRechazo.value = true
@@ -1306,15 +1307,37 @@ function ponerTextoAutoRechazo(nuevo) {
   textoObservacionesRechazo.value = nuevo + agregado
 }
 
+// El servidor acepta observaciones de hasta 1000 caracteres
+const MAX_OBSERVACION = 1000
+
+// Texto con los bienes marcados que cabe en el límite junto con lo que el responsable agregó:
+// primero «descripción (código)»; si no cabe, solo los códigos; si aún no cabe, los que quepan
+// y «y N bienes más». Con muchos bienes la lista completa superaba el límite y el rechazo fallaba.
+function textoBienesMarcados() {
+  const marcados = bienesParaRechazo.value.filter((b) => b.marcadoFaltante)
+  if (marcados.length === 0) return null
+  const actual = textoObservacionesRechazo.value || ''
+  const agregado = actual.startsWith(textoAutoRechazo) ? actual.slice(textoAutoRechazo.length) : ''
+  const limite = MAX_OBSERVACION - agregado.length
+  const intro = 'El contratista tiene pendiente la devolución en el área de los siguientes bienes: '
+  const armar = (items, resto = 0) =>
+    `${intro}${items.join(', ')}${resto ? ` y ${resto} ${resto === 1 ? 'bien' : 'bienes'} más` : ''}.`
+
+  const completos = armar(marcados.map((b) => `${b.descripcion} (${b.codigo_inventario || 'S/C'})`))
+  if (completos.length <= limite) return completos
+  const codigos = marcados.map((b) => b.codigo_inventario || b.descripcion)
+  for (let n = codigos.length; n > 0; n--) {
+    const texto = armar(codigos.slice(0, n), codigos.length - n)
+    if (texto.length <= limite) return texto
+  }
+  return `El contratista tiene pendiente la devolución en el área de ${marcados.length} bienes.`
+}
+
 function alCambiarMotivo(nuevoMotivo) {
   if (nuevoMotivo === 'Bienes o inventario pendiente por entregar / devolver') {
-    const marcados = bienesParaRechazo.value
-      .filter((b) => b.marcadoFaltante)
-      .map((b) => b.descripcion)
     ponerTextoAutoRechazo(
-      marcados.length > 0
-        ? `Pendiente entrega y devolución física de: ${marcados.join(', ')}.`
-        : 'Pendiente devolución de inventario institucional a cargo en el área.',
+      textoBienesMarcados() ||
+        'Pendiente devolución de inventario institucional a cargo en el área.',
     )
   } else if (nuevoMotivo === 'Falta carnet institucional o credencial de acceso') {
     ponerTextoAutoRechazo(
@@ -1332,13 +1355,9 @@ function alCambiarMotivo(nuevoMotivo) {
 }
 
 function alCambiarCheckBien() {
-  const marcados = bienesParaRechazo.value
-    .filter((b) => b.marcadoFaltante)
-    .map((b) => `${b.descripcion} (${b.codigo_inventario || 'S/C'})`)
   ponerTextoAutoRechazo(
-    marcados.length > 0
-      ? `El contratista tiene pendiente la devolución en el área de los siguientes bienes: ${marcados.join(', ')}.`
-      : 'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.',
+    textoBienesMarcados() ||
+      'Novedad registrada en el área: No se concede el paz y salvo por requerimientos pendientes.',
   )
 }
 
@@ -1373,7 +1392,11 @@ async function confirmarDictamenRechazo() {
       solicitudRechazar.value?.id ||
       solicitudRechazar.value?.codigo
 
-    const faltantes = bienesParaRechazo.value.filter((b) => b.marcadoFaltante)
+    // Los bienes marcados se guardan como "pendientes de devolver" solo con ese motivo
+    const faltantes =
+      motivoSeleccionado.value === opcionesMotivos[0]
+        ? bienesParaRechazo.value.filter((b) => b.marcadoFaltante)
+        : []
 
     await store.rechazarSolicitudConDictamen(idBusqueda, textoObservacionesRechazo.value, faltantes)
 

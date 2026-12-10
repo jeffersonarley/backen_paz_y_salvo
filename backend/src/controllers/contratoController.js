@@ -722,6 +722,18 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
         throw new AppError(`El plazo de la solicitud venció el ${aDMY(finISO)}. Actualice la fecha de inicio y la de terminación antes de enviarla.`, 400);
     }
 
+    // Datos del contrato que el formulario exige y el formato GCCON-F-088 imprime: sin ellos el
+    // supervisor revisaría un formato incompleto. Una solicitud antigua sin ellos se completa al editarla.
+    const faltan = [
+        !String(contrato.objeto_contractual || '').trim() && 'el objeto contractual',
+        !String(contrato.numero_secop || '').trim() && 'el número del contrato en SECOP',
+        !contrato.fecha_contrato && 'la fecha del contrato'
+    ].filter(Boolean);
+    if (faltan.length) {
+        const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}`;
+        throw new AppError(`Complete ${lista} antes de enviar la solicitud.`, 400);
+    }
+
     const estadoPrevio = contrato.estado;
     const enviado = await Contrato.findOneAndUpdate(
         { _id: contrato._id, estado: { $in: ESTADOS_EDITABLES_CONTRATISTA } },

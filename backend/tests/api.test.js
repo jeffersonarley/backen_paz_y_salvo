@@ -40,12 +40,20 @@ function lunesHabilFuturo(distancias = [18]) {
 }
 // Las fechas del contrato son obligatorias para enviar; los borradores de prueba que no las
 // traen reciben unas válidas (lunes y viernes hábiles de semanas futuras)
+// (también el objeto contractual, el número SECOP y la fecha del contrato, que se exigen al enviar)
 async function asegurarFechas(id) {
-  const c = await Contrato.findById(id).select('fecha_inicio fecha_fin');
-  if (!c || (c.fecha_inicio && c.fecha_fin)) return;
-  const inicio = lunesHabilFuturo([18]);
-  const fin = new Date(inicio.getTime() + 18 * 86400000);
-  await Contrato.updateOne({ _id: id }, { $set: { fecha_inicio: inicio, fecha_fin: fin } });
+  const c = await Contrato.findById(id).select('fecha_inicio fecha_fin objeto_contractual numero_secop fecha_contrato');
+  if (!c) return;
+  const datos = {};
+  if (!c.objeto_contractual) datos.objeto_contractual = 'Objeto contractual PRUEBA';
+  if (!c.numero_secop) datos.numero_secop = 'CO1.PCCNTR.1234567';
+  if (!c.fecha_contrato) datos.fecha_contrato = new Date(Date.now() - 30 * 86400000);
+  if (!c.fecha_inicio || !c.fecha_fin) {
+    const inicio = lunesHabilFuturo([18]);
+    datos.fecha_inicio = inicio;
+    datos.fecha_fin = new Date(inicio.getTime() + 18 * 86400000);
+  }
+  if (Object.keys(datos).length) await Contrato.updateOne({ _id: id }, { $set: datos });
 }
 async function enviarConCertificado(id, token) {
   await asegurarFechas(id);
@@ -644,6 +652,79 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
       ...base, bienes: [{ descripcion: 'Silla', codigo_inventario: 'N/A' }, { descripcion: 'Mesa', codigo_inventario: 'n/a' }, { descripcion: 'Lámpara', codigo_inventario: 'S/N' }]
     });
     expect(sinPlaca.status).toBe(201);
+  });
+
+  test('al rechazar se guardan los bienes faltantes marcados (copia de descripción y código)', async () => {
+    const id = await crearContrato('CT-FALT-1');
+    expect((await enviar(id)).status).toBe(200);
+    expect((await evaluar(id)).status).toBe(200);
+    const bien = await BienEntregado.findOne({ contrato_id: id });
+    const res = await firmar(tokenR, id, 'Rechazar', {
+      observacion_rechazo: 'Falta devolver el monitor',
+      // Repetido a propósito: se guarda una sola vez
+      bienes_faltantes: [String(bien._id), String(bien._id)]
+    });
+    expect(res.status).toBe(200);
+    const traz = await TrazabilidadFirma.findOne({ contrato_id: id, estado: 'Rechazado' }).lean();
+    expect(traz.bienes_faltantes).toEqual([
+      { bien_id: bien._id, descripcion: 'Monitor', codigo_inventario: 'INV-CT-FALT-1' }
+    ]);
+    // El contratista los recibe con su solicitud aunque luego edite o borre el bien
+    await BienEntregado.deleteOne({ _id: bien._id });
+    const detalle = await request(app).get(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`);
+    expect(detalle.status).toBe(200);
+    const rechazo = detalle.body.trazabilidad.find((t) => t.estado === 'Rechazado');
+    expect(rechazo.bienes_faltantes).toEqual([
+      { bien_id: String(bien._id), descripcion: 'Monitor', codigo_inventario: 'INV-CT-FALT-1' }
+    ]);
+    // Rechazar sin marcar bienes sigue funcionando (motivos que no son de inventario)
+    const id2 = await crearContrato('CT-FALT-2');
+    expect((await enviar(id2)).status).toBe(200);
+    expect((await evaluar(id2)).status).toBe(200);
+    expect((await firmar(tokenR, id2, 'Rechazar', { observacion_rechazo: 'Falta el carnet institucional' })).status).toBe(200);
+    expect((await TrazabilidadFirma.findOne({ contrato_id: id2, estado: 'Rechazado' }).lean()).bienes_faltantes).toEqual([]);
+  });
+
+  test('un bien de otra solicitud o un id no válido no se acepta y la casilla sigue pendiente', async () => {
+    const id = await crearContrato('CT-FALT-3');
+    const ajeno = await crearContrato('CT-FALT-4');
+    expect((await enviar(id)).status).toBe(200);
+    expect((await evaluar(id)).status).toBe(200);
+    const bienAjeno = await BienEntregado.findOne({ contrato_id: ajeno });
+
+    const otro = await firmar(tokenR, id, 'Rechazar', { observacion_rechazo: 'Novedad PRUEBA', bienes_faltantes: [String(bienAjeno._id)] });
+    expect(otro.status).toBe(400);
+    expect(otro.body.mensaje).toMatch(/no pertenecen a esta solicitud/i);
+    const invalido = await firmar(tokenR, id, 'Rechazar', { observacion_rechazo: 'Novedad PRUEBA', bienes_faltantes: ['no-es-un-id'] });
+    expect(invalido.status).toBe(400);
+    const noLista = await firmar(tokenR, id, 'Rechazar', { observacion_rechazo: 'Novedad PRUEBA', bienes_faltantes: 'texto' });
+    expect(noLista.status).toBe(400);
+
+    expect((await Contrato.findById(id)).estado).toBe('Pendiente de Firmas');
+    expect(await TrazabilidadFirma.countDocuments({ contrato_id: id, estado: 'Pendiente' })).toBeGreaterThan(0);
+  });
+
+  test('sin objeto contractual, número SECOP ni fecha del contrato no se envía a revisión; al completarlos sí', async () => {
+    const id = await crearContrato('CT-DATOS-1');
+    await request(app).post(`/api/contratos/${id}/adjunto`).set('Authorization', `Bearer ${tokenC}`)
+      .send({ nombre: 'certificado-miinventario.pdf', archivo_base64: PDF_CERTIFICADO });
+    const inicio = lunesHabilFuturo([18]);
+    await Contrato.updateOne({ _id: id }, { $set: { fecha_inicio: inicio, fecha_fin: new Date(inicio.getTime() + 18 * 86400000) } });
+
+    const sinDatos = await request(app).put(`/api/contratos/${id}/enviar`).set('Authorization', `Bearer ${tokenC}`);
+    expect(sinDatos.status).toBe(400);
+    expect(sinDatos.body.mensaje).toBe('Complete el objeto contractual, el número del contrato en SECOP y la fecha del contrato antes de enviar la solicitud.');
+    expect((await Contrato.findById(id)).estado).toBe('Borrador');
+
+    const fechaContrato = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+    const editar = (datos) => request(app).put(`/api/contratos/${id}`).set('Authorization', `Bearer ${tokenC}`).send(datos);
+    expect((await editar({ objeto_contractual: 'Objeto PRUEBA', numero_secop: 'CO1.PCCNTR.7654321' })).status).toBe(200);
+    const falta1 = await request(app).put(`/api/contratos/${id}/enviar`).set('Authorization', `Bearer ${tokenC}`);
+    expect(falta1.status).toBe(400);
+    expect(falta1.body.mensaje).toBe('Complete la fecha del contrato antes de enviar la solicitud.');
+
+    expect((await editar({ fecha_contrato: fechaContrato })).status).toBe(200);
+    expect((await request(app).put(`/api/contratos/${id}/enviar`).set('Authorization', `Bearer ${tokenC}`)).status).toBe(200);
   });
 
   test('un rechazo de un área deja el contrato Rechazado y NO puede finalizarse', async () => {

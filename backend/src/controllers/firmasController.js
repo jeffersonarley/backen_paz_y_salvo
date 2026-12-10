@@ -85,7 +85,7 @@ async function suplenciasPendientes(usuario) {
 
 // Diagrama 4: Dictamen de área, sello criptográfico y motor PDF
 exports.procesarFirma = asyncHandler(async (req, res) => {
-    const { contratoId, accion, firma_base64, observacion_rechazo, dependencia_id } = req.body;
+    const { contratoId, accion, firma_base64, observacion_rechazo, dependencia_id, bienes_faltantes } = req.body;
 
     if (typeof contratoId !== 'string' || !mongoose.isValidObjectId(contratoId) || typeof accion !== 'string') {
         throw new AppError('Faltan campos obligatorios: contratoId o accion.', 400);
@@ -239,10 +239,31 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
             throw new AppError('La observación no puede superar 1000 caracteres.', 400);
         }
 
+        // Bienes marcados como pendientes de devolver: deben ser de esta solicitud. Se guarda una
+        // copia de su descripción y código para mostrárselos al contratista.
+        const idsFaltantes = Array.isArray(bienes_faltantes) ? [...new Set(bienes_faltantes.map(String))] : [];
+        let bienesFaltantes = [];
+        if (idsFaltantes.length > 0) {
+            const bienes = await BienEntregado.find({ _id: { $in: idsFaltantes }, contrato_id: contrato._id })
+                .select('descripcion codigo_inventario');
+            if (bienes.length !== idsFaltantes.length) {
+                throw new AppError('Uno o más de los bienes marcados no pertenecen a esta solicitud. Recargue e intente de nuevo.', 400);
+            }
+            const porId = new Map(bienes.map((b) => [String(b._id), b]));
+            bienesFaltantes = idsFaltantes.map((id) => ({
+                bien_id: porId.get(id)._id,
+                descripcion: porId.get(id).descripcion || '',
+                codigo_inventario: porId.get(id).codigo_inventario || ''
+            }));
+        }
+        const listaFaltantes = bienesFaltantes
+            .map((b) => (b.codigo_inventario ? `${b.descripcion} (${b.codigo_inventario})` : b.descripcion))
+            .join(', ');
+
         // Cambio atómico: solo prospera si el casillero sigue Pendiente
         const rechazada = await TrazabilidadFirma.findOneAndUpdate(
             { _id: traz._id, estado: 'Pendiente' },
-            { $set: { estado: 'Rechazado', observacion_rechazo: observacion, usuario_id: usuarioId, nombre_firmante: nombreFirmante(req), fecha_firma: new Date(), ...enNombreDe } },
+            { $set: { estado: 'Rechazado', observacion_rechazo: observacion, bienes_faltantes: bienesFaltantes, usuario_id: usuarioId, nombre_firmante: nombreFirmante(req), fecha_firma: new Date(), ...enNombreDe } },
             { returnDocument: 'after' }
         );
         if (!rechazada) {
@@ -268,7 +289,7 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
             to: contrato.correo_contratista,
             subject: `Paz y Salvo Rechazado - Contrato ${contrato.numero_contrato}`,
             text: `Su trámite fue rechazado por el área. Motivo: ${observacion}
-
+${listaFaltantes ? `\nBienes pendientes de devolver: ${listaFaltantes}\n` : ''}
 Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el sistema.`,
             html: plantillaHtml({
                 titulo: 'Una dependencia rechazó su solicitud',
@@ -279,6 +300,7 @@ Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el siste
                 detalles: [
                     ['Contrato', contrato.numero_contrato],
                     ['Dependencia', areaRechazo?.nombre_dependencia],
+                    ['Bienes pendientes', listaFaltantes],
                     ['Estado', 'Rechazado']
                 ],
                 boton: { texto: 'Corregir solicitud', color: '#c62828' }
@@ -310,6 +332,7 @@ Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el siste
                         ['Contrato', contrato.numero_contrato],
                         ['Contratista', contrato.nombre_contratista],
                         ['Dependencia', areaRechazo?.nombre_dependencia],
+                        ['Bienes pendientes', listaFaltantes],
                         ['Estado', 'Rechazado']
                     ],
                     boton: { texto: 'Ver solicitudes', color: '#c62828' }
@@ -321,7 +344,7 @@ Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el siste
             usuario_id: usuarioId,
             accion: 'RECHAZAR_FIRMA',
             entidad_afectada: 'trazabilidad_firmas',
-            detalles: { contrato_id: contrato._id, area_id: areaId, observacion_rechazo: observacion, correo_enviado: correo.ok, correo_supervision: correoSupervision.ok, en_nombre_de: suplido?.id || null, nombre_en_nombre_de: suplido?.nombre || null }
+            detalles: { contrato_id: contrato._id, area_id: areaId, observacion_rechazo: observacion, bienes_faltantes: bienesFaltantes.map((b) => b.codigo_inventario || b.descripcion), correo_enviado: correo.ok, correo_supervision: correoSupervision.ok, en_nombre_de: suplido?.id || null, nombre_en_nombre_de: suplido?.nombre || null }
         });
 
         const contratoActual = await Contrato.findById(contrato._id);

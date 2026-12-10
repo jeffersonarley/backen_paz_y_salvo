@@ -9,6 +9,9 @@
 
 body {
   background-color: var(--sena-bg);
+  // Una palabra muy larga sin espacios (un enlace pegado en una observación, un código) se parte
+  // en lugar de ensanchar la página con desplazamiento horizontal
+  overflow-wrap: break-word;
 }
 
 // Botones y pestañas con mayúscula inicial (Quasar los pone en MAYÚSCULAS por defecto

@@ -10,6 +10,8 @@ const validarFirma = [
   body('contratoId').isString().bail().isMongoId().withMessage('contratoId debe ser un ObjectId válido.'),
   body('accion').isIn(['Aprobar', 'Rechazar']).withMessage('La acción debe ser "Aprobar" o "Rechazar".'),
   body('observacion_rechazo').optional({ nullable: true }).isString().withMessage('La observación debe ser texto.'),
+  body('bienes_faltantes').optional({ nullable: true }).isArray({ max: 200 }).withMessage('Los bienes faltantes deben ser una lista de máximo 200.'),
+  body('bienes_faltantes.*').isMongoId().withMessage('Cada bien faltante debe ser un identificador válido.'),
   body('firma_base64').optional({ nullable: true }).isString().withMessage('La firma debe enviarse como cadena base64.'),
   validarCampos
 ];

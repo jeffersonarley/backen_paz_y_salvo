@@ -481,6 +481,7 @@ const paths = {
         accion: { type: 'string', enum: ['Aprobar', 'Rechazar'] },
         firma_base64: { ...firmaPng, description: 'Obligatoria al aprobar. ' + firmaPng.description },
         observacion_rechazo: texto('Obligatoria al rechazar'),
+        bienes_faltantes: { type: 'array', maxItems: 200, items: { type: 'string', pattern: '^[a-f0-9]{24}$' }, description: 'Al rechazar: ids de los bienes de la solicitud que faltan por devolver (opcional)' },
         dependencia_id: idMongo('Área por la que firma (si el usuario responde por varias)')
       }, ['contratoId', 'accion'])),
       respuestas: { 200: R.ok('Firma registrada'), 404: R[404], 409: R[409] }
