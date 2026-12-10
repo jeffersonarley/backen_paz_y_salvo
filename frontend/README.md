@@ -102,7 +102,8 @@ lleva a `/app/no-permisos`.
   como Aprobar, Enviar o Firmar). Respetan `prefers-reduced-motion`. Los botones de solo icono
   llevan `aria-label`. Use las mismas clases en las tablas nuevas.
 - **Responsividad:** probada desde 300 px de ancho. Por debajo de 600 px las tablas con
-  `.tabla-movil` pasan a tarjetas y sus `.acciones-fila` bajan de línea si no caben; por debajo de
+  `.tabla-movil` pasan a tarjetas, sus `.acciones-fila` bajan de línea si no caben y las etiquetas
+  (`q-badge`, `q-chip`) con nombres largos parten el texto en varias líneas; por debajo de
   380 px el encabezado se compacta y los filtros de fecha con `.col-fecha` ocupan cada uno su fila.
   El formato GCCON-F-088 del certificado se desplaza de lado dentro de su recuadro.
 - **Plantillas** (`utils/plantillasContrato.js`, igual que el servidor): solo la Personalizada
