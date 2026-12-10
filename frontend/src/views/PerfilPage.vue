@@ -11,8 +11,8 @@
         </q-avatar>
         <div class="col">
           <q-skeleton v-if="cargando" type="text" width="220px" />
-          <div v-else class="text-h6 text-weight-bold ellipsis">{{ perfil.nombre || '—' }}</div>
-          <div class="text-body2 text-grey-7 ellipsis">{{ perfil.correo }}</div>
+          <div v-else class="text-h6 text-weight-bold" style="overflow-wrap: anywhere; line-height: 1.3">{{ perfil.nombre || '—' }}</div>
+          <div class="text-body2 text-grey-7" style="overflow-wrap: anywhere">{{ perfil.correo }}</div>
           <div class="q-mt-xs row q-gutter-xs">
             <q-badge color="primary" class="q-pa-xs text-weight-bold">
               <q-icon :name="iconoRol" class="q-mr-xs" />{{ rolLegible }}

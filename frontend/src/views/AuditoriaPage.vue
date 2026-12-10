@@ -49,7 +49,7 @@
             @update:model-value="cargar"
           />
         </div>
-        <div class="col-6 col-sm-3 col-md-2">
+        <div class="col-6 col-sm-3 col-md-2 col-fecha">
           <q-input
             v-model="desde"
             type="date"
@@ -61,7 +61,7 @@
             @update:model-value="cargar"
           />
         </div>
-        <div class="col-6 col-sm-3 col-md-2">
+        <div class="col-6 col-sm-3 col-md-2 col-fecha">
           <q-input
             v-model="hasta"
             type="date"

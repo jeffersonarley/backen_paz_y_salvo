@@ -8,7 +8,7 @@ jest.mock('../src/models/TrazabilidadFirma');
 const DependenciaArea = require('../src/models/DependenciaArea');
 const Usuario = require('../src/models/Usuario');
 const TrazabilidadFirma = require('../src/models/TrazabilidadFirma');
-const { FILAS_GCCON, TEMPLATAS, normalizar } = require('../src/constants/plantillas');
+const { FILAS_GCCON, FILAS_VIGENTES, TEMPLATAS, normalizar } = require('../src/constants/plantillas');
 const {
   obtenerDependenciasConResponsables,
   responsablesDeDependencia,
@@ -19,9 +19,40 @@ const {
 const { cadenaConsulta } = require('./helpers/mocks');
 
 describe('constants/plantillas', () => {
-  test('FILAS_GCCON contiene las 14 filas oficiales con identificadores únicos', () => {
-    expect(FILAS_GCCON).toHaveLength(14);
-    expect(FILAS_GCCON.map((f) => f.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+  // Orden del formato; 10 y 11 (Líder SIGA, Administración Educativa) ya no son dependencias del
+  // Centro y la 15 (Apoyo a Novedades) ocupa el espacio "OTRO"
+  const ORDEN_VIGENTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 12, 13, 14];
+
+  test('FILAS_GCCON conserva las filas retiradas y FILAS_VIGENTES trae las del formato actual', () => {
+    expect(FILAS_GCCON.map((f) => f.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 12, 13, 14]);
+    expect(new Set(FILAS_GCCON.map((f) => f.id)).size).toBe(FILAS_GCCON.length);
+    expect(FILAS_GCCON.filter((f) => f.retirada).map((f) => f.id)).toEqual([10, 11]);
+    expect(FILAS_VIGENTES.map((f) => f.id)).toEqual(ORDEN_VIGENTE);
+  });
+
+  test('las 11 dependencias del Centro tienen su fila (sin Almacén, que no firma, ni el supervisor)', () => {
+    const firmantes = FILAS_VIGENTES.filter((f) => !f.sinFirma && f.id !== 14);
+    expect(firmantes).toHaveLength(11);
+    const dependenciasDelCentro = [
+      'Administración de Documentos',
+      'Apoyo Etapa Productiva',
+      'Apoyo a Novedades',
+      'Apoyo al Seguimiento de los Procesos Administrativos y Novedades',
+      'Biblioteca',
+      'Contabilidad',
+      'Coordinación del Área/Grupo/Academica',
+      'Entrega Carné / Secretaría General',
+      'Gestión de TIC',
+      'Servicios Generales, Adquisiciones',
+      'Tesorería',
+    ];
+    const filasUsadas = dependenciasDelCentro.map((nombre) => {
+      const coinciden = firmantes.filter((f) => f.alias.some((a) => normalizar(nombre).includes(normalizar(a))));
+      // Cada dependencia cae en una sola fila
+      expect([nombre, coinciden.length]).toEqual([nombre, 1]);
+      return coinciden[0].id;
+    });
+    expect(new Set(filasUsadas).size).toBe(11);
   });
 
   test('cada fila tiene el texto oficial, el nombre corto y la lista de alias', () => {
@@ -50,10 +81,19 @@ describe('constants/plantillas', () => {
       'INSTRUCTORES',
       'PERSONALIZADA',
     ]);
-    expect(TEMPLATAS.COMPLETA.filasAplica).toHaveLength(14);
+    expect(TEMPLATAS.COMPLETA.filasAplica).toEqual(ORDEN_VIGENTE);
     expect(TEMPLATAS.INSTRUCTORES.filasAplica).toEqual([1, 3, 4, 8, 9, 13, 14]);
-    expect(TEMPLATAS.SERVICIOS_PROFESIONALES.filasAplica).not.toContain(8);
+    expect(TEMPLATAS.SERVICIOS_PROFESIONALES.filasAplica).toEqual([1, 2, 3, 4, 6, 7, 14]);
     expect(TEMPLATAS.PERSONALIZADA.filasAplica).toBeNull();
+    // El nombre cuenta las dependencias que firman (sin Almacén ni el supervisor)
+    expect(TEMPLATAS.COMPLETA.nombre).toBe('Plantilla Completa Institucional (11 Dependencias)');
+    expect(TEMPLATAS.SERVICIOS_PROFESIONALES.nombre).toMatch(/\(5 Dependencias\)$/);
+    expect(TEMPLATAS.INSTRUCTORES.nombre).toMatch(/\(5 Dependencias\)$/);
+    // Solo la Personalizada se edita
+    expect(Object.values(TEMPLATAS).filter((t) => t.editable).map((t) => t.id)).toEqual(['PERSONALIZADA']);
+    for (const plantilla of Object.values(TEMPLATAS).filter((t) => t.filasAplica)) {
+      expect(plantilla.filasAplica.some((id) => [10, 11].includes(id))).toBe(false);
+    }
     for (const plantilla of Object.values(TEMPLATAS)) {
       expect(plantilla.nombre.length).toBeGreaterThan(0);
       expect(plantilla.descripcion.length).toBeGreaterThan(0);
@@ -116,6 +156,8 @@ describe('plantillaService.responsablesDeDependencia', () => {
   });
 });
 
+const ORDEN_VIGENTE_SERVICIO = [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 12, 13, 14];
+
 describe('plantillaService.construirFilas', () => {
   const dependenciaTic = {
     _id: 'dep-tic',
@@ -126,10 +168,10 @@ describe('plantillaService.construirFilas', () => {
     responsable_id: { _id: 'u-tic', nombre_completo: 'Franklin', correo_institucional: 'tic@x.co', rol: 'ResponsableArea' },
   };
 
-  test('genera las 14 filas y marca N/A las que no tienen dependencia en la base', () => {
+  test('genera las filas vigentes del formato y marca N/A las que no tienen dependencia en la base', () => {
     const filas = construirFilas({ dependencias: [dependenciaTic] });
 
-    expect(filas).toHaveLength(14);
+    expect(filas.map((f) => f.id_fila)).toEqual(ORDEN_VIGENTE_SERVICIO);
     const filaTic = filas.find((f) => f.id_fila === 1);
     expect(filaTic.aplica).toBe(true);
     expect(filaTic.marca).toBe('X');
@@ -141,6 +183,77 @@ describe('plantillaService.construirFilas', () => {
     expect(filaSinDependencia.aplica).toBe(false);
     expect(filaSinDependencia.marca).toBe('N/A');
     expect(filaSinDependencia.dependencia_id).toBeNull();
+  });
+
+  // Dependencias del Centro tal como están registradas
+  const dependenciasDelCentro = [
+    ['dep-doc', 'Administración de Documentos', 2],
+    ['dep-ep', 'Apoyo Etapa Productiva', 13],
+    ['dep-nov', 'Apoyo a Novedades', 15],
+    ['dep-seg', 'Apoyo al Seguimiento de los Procesos Administrativos y Novedades', 12],
+    ['dep-bib', 'Biblioteca', 9],
+    ['dep-cont', 'Contabilidad', 6],
+    ['dep-coord', 'Coordinación del Área/Grupo/Academica', 8],
+    ['dep-carne', 'Entrega Carné / Secretaría General', 3],
+    ['dep-tic', 'Gestión de TIC', 1],
+    ['dep-sg', 'Servicios Generales, Adquisiciones', 5],
+    ['dep-tes', 'Tesorería', 7],
+  ];
+  const dependenciasReales = dependenciasDelCentro.map(([_id, nombre_dependencia]) => ({
+    _id, nombre_dependencia, activo: true,
+    responsables_ids: [{ _id: `u-${_id}`, nombre_completo: `Resp ${nombre_dependencia}`, rol: 'ResponsableArea' }],
+  }));
+
+  test('cada una de las 11 dependencias del Centro ocupa su fila y la Completa las pide todas', () => {
+    const filas = construirFilas({ dependencias: dependenciasReales, tipoPlantilla: 'COMPLETA' });
+
+    for (const [id, nombre, idFila] of dependenciasDelCentro) {
+      expect(filas.find((f) => f.id_fila === idFila)).toMatchObject({ dependencia_id: id, dependencia_nombre: nombre, aplica: true });
+    }
+    // "Apoyo a Novedades" ya no le quita la fila 12 a "Apoyo al Seguimiento…"
+    expect(filas.find((f) => f.id_fila === 15).dependenciaSimple).toBe('Apoyo a Novedades');
+    expect(filas.filter((f) => f.aplica && !f.sin_firma && f.id_fila !== 14)).toHaveLength(11);
+  });
+
+  test('Servicios Profesionales e Instructores piden 5 dependencias cada una', () => {
+    for (const [tipo, esperadas] of [
+      ['SERVICIOS_PROFESIONALES', [1, 2, 3, 6, 7]],
+      ['INSTRUCTORES', [1, 3, 8, 9, 13]],
+    ]) {
+      const filas = construirFilas({ dependencias: dependenciasReales, tipoPlantilla: tipo });
+      const firman = filas.filter((f) => f.aplica && !f.sin_firma && f.id_fila !== 14).map((f) => f.id_fila);
+      expect([tipo, firman]).toEqual([tipo, esperadas]);
+    }
+  });
+
+  test('una fila guardada con una dependencia que ya no le corresponde se recalcula', () => {
+    // Antes "Apoyo a Novedades" ocupaba la fila 12
+    const filas = construirFilas({
+      dependencias: dependenciasReales,
+      tipoPlantilla: 'PERSONALIZADA',
+      filasGuardadas: [{ id_fila: 12, dependencia_id: 'dep-nov', aplica: true, responsables: [], nombres: [] }],
+    });
+    expect(filas.find((f) => f.id_fila === 12).dependencia_id).toBe('dep-seg');
+    expect(filas.find((f) => f.id_fila === 15).dependencia_id).toBe('dep-nov');
+
+    // Una dependencia que no es de ninguna fila del formato sí se respeta (asignación manual)
+    const manual = construirFilas({
+      dependencias: [...dependenciasReales, { _id: 'dep-x', nombre_dependencia: 'Dependencia X PRUEBA', activo: true, responsables_ids: [] }],
+      tipoPlantilla: 'PERSONALIZADA',
+      filasGuardadas: [{ id_fila: 2, dependencia_id: 'dep-x', aplica: true, responsables: [], nombres: [] }],
+    });
+    expect(manual.find((f) => f.id_fila === 2).dependencia_id).toBe('dep-x');
+  });
+
+  test('con las firmas abiertas, una dependencia sin casillero queda en N/A', () => {
+    const filas = construirFilas({
+      dependencias: dependenciasReales,
+      idsConCasillero: new Set(['dep-tic']),
+      conFirmas: true,
+    });
+    expect(filas.find((f) => f.id_fila === 1).aplica).toBe(true);
+    expect(filas.find((f) => f.id_fila === 15)).toMatchObject({ aplica: false, marca: 'N/A' });
+    expect(filas.find((f) => f.id_fila === 4).aplica).toBe(true);
   });
 
   test('Almacén es una fila fija: aplica sin dependencia y nunca toma una ni sus responsables', () => {
@@ -292,7 +405,7 @@ describe('plantillaService.obtenerPlantillaContrato', () => {
     const resultado = await obtenerPlantillaContrato(contrato);
 
     expect(resultado.tipo).toBe('INSTRUCTORES');
-    expect(resultado.filas).toHaveLength(14);
+    expect(resultado.filas.map((f) => f.id_fila)).toEqual(ORDEN_VIGENTE_SERVICIO);
   });
 
   test('con las firmas abiertas, una dependencia desactivada después sigue en el formato', async () => {
@@ -330,9 +443,40 @@ describe('plantillaService.obtenerPlantillaContrato', () => {
       aplica: true, dependencia_id: 'dep-siga', dependencia_nombre: 'Líder SIGA', nombres: ['Zaida PRUEBA'],
     });
 
-    // Una solicitud nueva ya no la tiene: la fila queda N/A
+    // Una solicitud nueva ya no la tiene: la fila retirada no aparece
     const borrador = await obtenerPlantillaContrato({ _id: 'c2', estado: 'Borrador', plantilla_firmantes: [] });
-    expect(borrador.filas.find((f) => f.id_fila === 10)).toMatchObject({ aplica: false, marca: 'N/A' });
+    expect(borrador.filas.find((f) => f.id_fila === 10)).toBeUndefined();
+  });
+
+  test('las predefinidas no usan las filas guardadas; la Personalizada sí', async () => {
+    DependenciaArea.find.mockReturnValue(cadenaConsulta([
+      { _id: 'dep-tic', nombre_dependencia: 'Gestión de TIC', activo: true, responsables_ids: [{ _id: 'u-tic', nombre_completo: 'Franklin', rol: 'ResponsableArea' }] },
+    ]));
+    Usuario.findById.mockResolvedValue(null);
+    const guardadas = [{ id_fila: 1, dependencia_id: 'dep-tic', aplica: false, responsables: [], nombres: [] }];
+    const contrato = (tipo) => ({ _id: 'c1', estado: 'EnProceso', plantilla_tipo: tipo, plantilla_firmantes: guardadas, populate: jest.fn() });
+
+    const completa = await obtenerPlantillaContrato(contrato('COMPLETA'));
+    expect(completa.filas.find((f) => f.id_fila === 1)).toMatchObject({ aplica: true, nombres: ['Franklin'] });
+
+    const personalizada = await obtenerPlantillaContrato(contrato('PERSONALIZADA'));
+    expect(personalizada.filas.find((f) => f.id_fila === 1).aplica).toBe(false);
+  });
+
+  test('tipo en las opciones arma la vista previa de otra plantilla sin cambiar el contrato', async () => {
+    DependenciaArea.find.mockReturnValue(cadenaConsulta([
+      { _id: 'dep-cont', nombre_dependencia: 'Contabilidad', activo: true, responsables_ids: [] },
+    ]));
+    Usuario.findById.mockResolvedValue(null);
+    const contrato = { _id: 'c1', estado: 'EnProceso', plantilla_tipo: 'COMPLETA', plantilla_firmantes: [] };
+
+    const vista = await obtenerPlantillaContrato(contrato, { tipo: 'INSTRUCTORES' });
+    expect(vista.tipo).toBe('INSTRUCTORES');
+    expect(vista.filas.find((f) => f.id_fila === 6).aplica).toBe(false);
+    expect(contrato.plantilla_tipo).toBe('COMPLETA');
+
+    // Un tipo desconocido se ignora
+    expect((await obtenerPlantillaContrato(contrato, { tipo: 'NO_EXISTE' })).tipo).toBe('COMPLETA');
   });
 
   test('carga el supervisor y su apoyo para la fila 14', async () => {

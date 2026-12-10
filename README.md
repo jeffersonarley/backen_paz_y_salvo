@@ -16,7 +16,7 @@ y lo envía por correo.
 | **Correo** | Nodemailer (Gmail, contraseña de aplicación) |
 | **PDF** | PDFKit + QR (`backend/src/services/pdfService.js`) |
 | **Despliegue** | Vercel: función `api/index.js` + SPA estática `frontend/dist/spa` |
-| **Pruebas** | Jest + supertest: 443 pruebas unitarias y de integración |
+| **Pruebas** | Jest + supertest: 455 pruebas unitarias y de integración |
 
 ---
 
@@ -40,7 +40,7 @@ y lo envía por correo.
 | Rol | Crea | Puede hacer |
 |---|---|---|
 | **Contratista** | — | Registrar su solicitud (contrato, bienes y certificado de Mi Inventario); editarla en `Borrador` o tras una devolución o rechazo; enviarla a su supervisor; dar la firma final; descargar el PDF. Sus borradores, **también los devueltos por el supervisor**, **solo los ve él**. |
-| **Supervisor** (Coordinador) | Contratistas y Responsables de Área | Revisar las solicitudes de sus contratistas; **ajustar la plantilla** (qué dependencias firman y quién) durante la revisión, antes de aprobar; **aprobar con su firma** (fila 14) o **devolver** con observaciones; ampliar el plazo. Si responde por una dependencia (p. ej. la entrega del carné), firma esa casilla con su misma cuenta. En **Mi perfil** elige su **apoyo de supervisión** y marca periodos de **no disponible**. **Edita y desactiva cualquier Responsable de Área**; en los que creó otra persona no cambia el correo, la contraseña ni el rol. |
+| **Supervisor** (Coordinador) | Contratistas y Responsables de Área | Revisar las solicitudes de sus contratistas; **elegir la plantilla** durante la revisión, antes de aprobar (las predefinidas son fijas; en la **Personalizada** decide qué dependencias firman y quién); **aprobar con su firma** (fila 14) o **devolver** con observaciones; ampliar el plazo. Si responde por una dependencia (p. ej. la entrega del carné), firma esa casilla con su misma cuenta. En **Mi perfil** elige su **apoyo de supervisión** y marca periodos de **no disponible**. **Edita y desactiva cualquier Responsable de Área**; en los que creó otra persona no cambia el correo, la contraseña ni el rol. |
 | **Responsable de Área** | — | Firmar o rechazar (con observación) la casilla de su(s) dependencia(s); agregar su firma (opcional) a una casilla de su dependencia que ya firmó otro responsable; consultar su historial. Si es **apoyo de supervisión** de un coordinador, también actúa por él (ver abajo). |
 | **Administrador** | Supervisores y Responsables de Área | Gestionar usuarios, dependencias y supervisores de los contratistas; ver todas las solicitudes enviadas, reportes y auditoría. **No crea solicitudes, no evalúa y no firma.** |
 
@@ -271,7 +271,7 @@ node scripts/restaurarCatalogoDesdeRespaldo.js <carpeta-del-respaldo> [--confirm
 
 ```bash
 cd backend
-npm test                    # 443 pruebas (Jest + supertest); requiere MongoDB local en ejecución
+npm test                    # 455 pruebas (Jest + supertest); requiere MongoDB local en ejecución
 npm test -- tests/api.test.js -t "nombre de la prueba"   # una sola prueba
 
 cd frontend

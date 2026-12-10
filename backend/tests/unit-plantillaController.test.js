@@ -58,6 +58,7 @@ describe('plantillaController.obtenerFilasDisponibles', () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.cuerpo.plantillas).toHaveLength(4);
+    expect(res.cuerpo.plantillas.filter((p) => p.editable).map((p) => p.id)).toEqual(['PERSONALIZADA']);
     expect(res.cuerpo.filas).toEqual([{ id_fila: 1, aplica: true }]);
     expect(res.cuerpo.dependencias[0]).toEqual(
       expect.objectContaining({
@@ -165,6 +166,20 @@ describe('plantillaController.obtenerPlantilla', () => {
     expect(res.statusCode).toBe(200);
     expect(res.cuerpo.tipo).toBe('INSTRUCTORES');
   });
+
+  test('?tipo= arma la vista previa de otra plantilla y rechaza una desconocida', async () => {
+    Contrato.findById.mockResolvedValue({ _id: ID_CONTRATO, usuario: 'contratista-1' });
+    const contratista = { id: 'contratista-1', rol: 'Contratista' };
+
+    await ejecutar(controlador.obtenerPlantilla, { ...reqDe(contratista, {}, { id: ID_CONTRATO }), query: { tipo: 'instructores' } });
+    expect(servicio.obtenerPlantillaContrato).toHaveBeenCalledWith(expect.anything(), { tipo: 'INSTRUCTORES' });
+
+    const error = await ejecutarEsperandoError(
+      controlador.obtenerPlantilla,
+      { ...reqDe(contratista, {}, { id: ID_CONTRATO }), query: { tipo: 'OTRA' } }
+    );
+    expect(error.statusCode).toBe(400);
+  });
 });
 
 describe('plantillaController.actualizarPlantilla', () => {
@@ -221,10 +236,12 @@ describe('plantillaController.actualizarPlantilla', () => {
       reqDe(
         undefined,
         {
-          plantilla_tipo: '  instructores ',
+          plantilla_tipo: '  personalizada ',
           filas: [
             { id_fila: 1, dependencia_id: 'dep-tic', responsables: [ID_RESPONSABLE], aplica: true },
             { id_fila: 'x', responsables: [] },
+            // Fila retirada del formato (Líder SIGA): no se guarda
+            { id_fila: 10, responsables: [] },
           ],
         },
         { id: ID_CONTRATO }
@@ -232,7 +249,7 @@ describe('plantillaController.actualizarPlantilla', () => {
     );
 
     expect(res.statusCode).toBe(200);
-    expect(contrato.plantilla_tipo).toBe('INSTRUCTORES');
+    expect(contrato.plantilla_tipo).toBe('PERSONALIZADA');
     expect(contrato.plantilla_firmantes).toHaveLength(1);
     expect(contrato.plantilla_firmantes[0]).toEqual(
       expect.objectContaining({
@@ -250,7 +267,7 @@ describe('plantillaController.actualizarPlantilla', () => {
   });
 
   test('descarta los identificadores de firmante que no son válidos', async () => {
-    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, save: jest.fn().mockResolvedValue(undefined) };
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: 'PERSONALIZADA', save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     Usuario.find.mockResolvedValue([]);
 
@@ -261,6 +278,43 @@ describe('plantillaController.actualizarPlantilla', () => {
 
     expect(Usuario.find).not.toHaveBeenCalled();
     expect(contrato.plantilla_firmantes[0].responsables).toEqual([]);
+  });
+
+  test.each([
+    ['COMPLETA', 'COMPLETA'],
+    ['INSTRUCTORES', 'PERSONALIZADA'],
+    [undefined, 'SERVICIOS_PROFESIONALES'],
+  ])('una plantilla predefinida no acepta filas (400): %s sobre %s', async (tipo, guardado) => {
+    const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: guardado, save: jest.fn() };
+    Contrato.findById.mockResolvedValue(contrato);
+
+    const error = await ejecutarEsperandoError(
+      controlador.actualizarPlantilla,
+      reqDe(undefined, { plantilla_tipo: tipo, filas: [{ id_fila: 1, aplica: false, responsables: [] }] }, { id: ID_CONTRATO })
+    );
+
+    expect(error.statusCode).toBe(400);
+    expect(error.message).toMatch(/no se edita/);
+    expect(error.message).toMatch(/Plantilla Personalizada/);
+    expect(contrato.save).not.toHaveBeenCalled();
+  });
+
+  test('al pasar a una predefinida se descartan los ajustes de la Personalizada', async () => {
+    const contrato = {
+      _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: 'PERSONALIZADA',
+      plantilla_firmantes: [{ id_fila: 1, aplica: false }], save: jest.fn().mockResolvedValue(undefined),
+    };
+    Contrato.findById.mockResolvedValue(contrato);
+
+    const { res } = await ejecutar(
+      controlador.actualizarPlantilla,
+      reqDe(undefined, { plantilla_tipo: 'COMPLETA' }, { id: ID_CONTRATO })
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(contrato.plantilla_tipo).toBe('COMPLETA');
+    expect(contrato.plantilla_firmantes).toEqual([]);
+    expect(contrato.save).toHaveBeenCalled();
   });
 });
 

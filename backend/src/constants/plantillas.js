@@ -72,19 +72,32 @@ const FILAS_GCCON = [
         dependencia: 'OTRO (LIDER SIGA)',
         dependenciaSimple: 'Líder SIGA',
         alias: ['siga'],
+        // Ya no es una dependencia del Centro: la fila solo aparece en las solicitudes que
+        // alcanzaron a tener su casilla, para que el paz y salvo emitido se siga viendo igual
+        retirada: true,
     },
     {
         id: 11,
         dependencia: 'OTRO (ADMINISTRACION EDUCATIVA)',
         dependenciaSimple: 'Administración Educativa',
         alias: ['administracion educativa', 'educativa'],
+        retirada: true,
+    },
+    {
+        // Dependencia del Centro en el espacio "OTRO" del formato (el id es nuevo para no
+        // confundirla con las filas 10 y 11 de las solicitudes que ya las tienen)
+        id: 15,
+        dependencia: 'OTRO (APOYO A NOVEDADES)',
+        dependenciaSimple: 'Apoyo a Novedades',
+        alias: ['apoyo a novedades'],
     },
     {
         id: 12,
         dependencia:
             'APOYO AL SEGUIMIENTO DE LOS PROCESOS ADMINISTRATIVOS Y NOVEDADES',
         dependenciaSimple: 'Apoyo a Procesos Administrativos y Novedades',
-        alias: ['seguimiento', 'novedades', 'procesos administrativos'],
+        // Sin 'novedades': ese alias también tomaba la dependencia "Apoyo a Novedades" (fila 15)
+        alias: ['seguimiento', 'procesos administrativos'],
     },
     {
         id: 13,
@@ -100,34 +113,49 @@ const FILAS_GCCON = [
     },
 ];
 
+// Filas de las solicitudes nuevas (sin las retiradas)
+const FILAS_VIGENTES = FILAS_GCCON.filter((f) => !f.retirada);
+
+// Dependencias que firman en una plantilla: sin Almacén (no se firma) ni la fila 14 (supervisor)
+const contarDependencias = (ids) =>
+    FILAS_VIGENTES.filter((f) => ids.includes(f.id) && !f.sinFirma && f.id !== 14).length;
+
+const plantillaFija = (id, titulo, descripcion, filasAplica) => ({
+    id,
+    nombre: `${titulo} (${contarDependencias(filasAplica)} Dependencias)`,
+    descripcion,
+    filasAplica,
+    editable: false,
+});
+
+// Las plantillas predefinidas no se editan: fijan qué dependencias firman y firman los
+// responsables de cada una. Para cualquier ajuste se elige la Personalizada.
 const TEMPLATAS = {
-    COMPLETA: {
-        id: 'COMPLETA',
-        nombre: 'Plantilla Completa Institucional (14 Dependencias)',
-        descripcion:
-            'Aplica para contratos que requieren validación de todas las dependencias del Centro.',
-        filasAplica: FILAS_GCCON.map((f) => f.id),
-    },
-    SERVICIOS_PROFESIONALES: {
-        id: 'SERVICIOS_PROFESIONALES',
-        nombre: 'Servicios Profesionales / Apoyo a la Gestión (7 Dependencias)',
-        descripcion:
-            'Aplica para contratos administrativos y de apoyo (TIC, Carné, Almacén, Contabilidad, Tesorería, Supervisor). Las áreas académicas quedan en N/A.',
-        filasAplica: [1, 2, 3, 4, 6, 7, 14],
-    },
-    INSTRUCTORES: {
-        id: 'INSTRUCTORES',
-        nombre: 'Instructores y Formación Profesional (7 Dependencias)',
-        descripcion:
-            'Aplica para instructores y formación (TIC, Carné, Almacén, Académica, Biblioteca, Etapa Productiva, Supervisor). Trámites administrativos en N/A.',
-        filasAplica: [1, 3, 4, 8, 9, 13, 14],
-    },
+    COMPLETA: plantillaFija(
+        'COMPLETA',
+        'Plantilla Completa Institucional',
+        'Aplica para contratos que requieren validación de todas las dependencias del Centro.',
+        FILAS_VIGENTES.map((f) => f.id)
+    ),
+    SERVICIOS_PROFESIONALES: plantillaFija(
+        'SERVICIOS_PROFESIONALES',
+        'Servicios Profesionales / Apoyo a la Gestión',
+        'Aplica para contratos administrativos y de apoyo (TIC, Administración de Documentos, Carné, Contabilidad y Tesorería). Las áreas académicas quedan en N/A.',
+        [1, 2, 3, 4, 6, 7, 14]
+    ),
+    INSTRUCTORES: plantillaFija(
+        'INSTRUCTORES',
+        'Instructores y Formación Profesional',
+        'Aplica para instructores y formación (TIC, Carné, Coordinación Académica, Biblioteca y Apoyo Etapa Productiva). Trámites administrativos en N/A.',
+        [1, 3, 4, 8, 9, 13, 14]
+    ),
     PERSONALIZADA: {
         id: 'PERSONALIZADA',
         nombre: 'Plantilla Personalizada (Configuración a Medida)',
         descripcion:
             'El coordinador activa o desactiva libremente las dependencias que aplican y asigna los firmantes para este contrato.',
         filasAplica: null,
+        editable: true,
     },
 };
 
@@ -139,4 +167,4 @@ const normalizar = (valor) =>
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
 
-module.exports = { FILAS_GCCON, TEMPLATAS, normalizar, INSTRUCCION_MIINVENTARIO };
+module.exports = { FILAS_GCCON, FILAS_VIGENTES, TEMPLATAS, normalizar, INSTRUCCION_MIINVENTARIO };

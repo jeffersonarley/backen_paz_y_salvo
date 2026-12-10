@@ -23,13 +23,18 @@ async function obtenerDependenciasConResponsables() {
 // casillero de firma, así que tampoco debe mostrarse como firmante en la plantilla.
 // La excepción son las que ya tienen casillero en la solicitud (idsConCasillero): esas se
 // buscan primero y siguen en el formato aunque se hayan desactivado después.
+// ¿El nombre de la dependencia corresponde a la fila (por sus alias)?
+function dependenciaCoincideConFila(fila, dep) {
+    if (!dep || fila.sinFirma || !fila.alias || fila.alias.length === 0) return false;
+    const nombre = normalizar(dep.nombre_dependencia);
+    return fila.alias.some((alias) => nombre.includes(normalizar(alias)));
+}
+
 function buscarDependenciaParaFila(fila, dependencias, idsConCasillero = new Set()) {
     // Las filas fijas (Almacén) no se relacionan con ninguna dependencia
     if (fila.sinFirma) return null;
     if (!fila.alias || fila.alias.length === 0) return null;
-    const aliasNormalizados = fila.alias.map(normalizar);
-    const coincide = (dep) =>
-        aliasNormalizados.some((alias) => normalizar(dep.nombre_dependencia).includes(alias));
+    const coincide = (dep) => dependenciaCoincideConFila(fila, dep);
     return (
         dependencias.find((dep) => idsConCasillero.has(String(dep._id)) && coincide(dep)) ||
         dependencias.find((dep) => dep.activo !== false && coincide(dep)) ||
@@ -68,6 +73,8 @@ function construirFilas({
     idsConCasillero = new Set(),
     // Antes de abrir las firmas solo figuran como responsables los usuarios activos
     soloActivos = false,
+    // Con las firmas abiertas, solo aplican las filas que tienen casillero (y la del supervisor)
+    conFirmas = false,
 }) {
     const plantilla = TEMPLATAS[tipoPlantilla] || TEMPLATAS.COMPLETA;
     const activo = (usuario) => !soloActivos || usuario?.activo !== false;
@@ -76,26 +83,45 @@ function construirFilas({
     );
 
     return FILAS_GCCON.map((filaBase) => {
-        const guardada = guardadasPorId.get(filaBase.id);
         // Fila fija del formato (Almacén): no tiene dependencia, responsables ni casilla de firma
         const filaFija = filaBase.sinFirma === true;
+        const guardadaEnFila = guardadasPorId.get(filaBase.id);
+        const depGuardada = guardadaEnFila?.dependencia_id
+            ? dependencias.find((d) => String(d._id) === String(guardadaEnFila.dependencia_id))
+            : null;
+        // Una fila guardada con una dependencia que pertenece a OTRA fila del formato (p. ej.
+        // "Apoyo a Novedades" ocupaba la fila 12 y ahora tiene la 15) no se usa: se recalcula.
+        // Una dependencia que no coincide con ninguna fila sí se respeta (asignación manual).
+        const deOtraFila = Boolean(depGuardada) && filaBase.id !== 14
+            && !dependenciaCoincideConFila(filaBase, depGuardada)
+            && FILAS_GCCON.some((otra) => otra.id !== filaBase.id && dependenciaCoincideConFila(otra, depGuardada));
+        const guardada = deOtraFila ? null : guardadaEnFila;
         const dependencia = filaFija
             ? null
-            : guardada?.dependencia_id
-                ? dependencias.find((d) => String(d._id) === String(guardada.dependencia_id)) ||
-                  buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero)
-                : buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero);
+            : (guardada && depGuardada) ||
+              buscarDependenciaParaFila(filaBase, dependencias, idsConCasillero);
+        const tieneCasillero = Boolean(dependencia && idsConCasillero.has(String(dependencia._id)));
+
+        // Las filas retiradas (Líder SIGA, Administración Educativa) solo siguen en las
+        // solicitudes que alcanzaron a tener su casilla
+        if (filaBase.retirada && !tieneCasillero) return null;
 
         const aplicaPorPlantilla = plantilla.filasAplica
             ? plantilla.filasAplica.includes(filaBase.id)
             : true;
         // Sin dependencia registrada (o desactivada) en la base de datos no hay casillero de firma
         const sinDependencia = filaBase.id !== 14 && !filaFija && (
-            !dependencia || (dependencia.activo === false && !idsConCasillero.has(String(dependencia._id)))
+            !dependencia || (dependencia.activo === false && !tieneCasillero)
         );
-        const aplica = guardada
-            ? guardada.aplica !== false && !sinDependencia
-            : aplicaPorPlantilla && !sinDependencia;
+        // Abiertas las firmas, una dependencia sin casillero no firma esta solicitud
+        const sinCasilla = conFirmas && filaBase.id !== 14 && !filaFija && !tieneCasillero;
+        // Abiertas las firmas, el formato quedó fijo al aprobar: firma la dependencia que tiene
+        // casillero (también la de una fila retirada, que ya no está en ninguna plantilla)
+        const aplica = conFirmas && tieneCasillero
+            ? true
+            : (guardada
+                ? guardada.aplica !== false && !sinDependencia
+                : aplicaPorPlantilla && !sinDependencia) && !sinCasilla;
 
         let responsables = [];
         let nombres = [];
@@ -161,7 +187,7 @@ function construirFilas({
             sin_firma: filaBase.sinFirma === true,
             instruccion: filaBase.instruccion || null,
         };
-    });
+    }).filter(Boolean);
 }
 
 // Una dependencia con el nombre de una fila fija (Almacén e Inventarios) no tiene sentido: esa fila
@@ -188,8 +214,10 @@ function dependenciasEliminadasConCasillero(casilleros, dependencias) {
 }
 
 // Devuelve la plantilla de un contrato: la guardada por el coordinador o la calculada
+// opciones.tipo: vista previa de otra plantilla (al elegirla en el diálogo, antes de guardar)
 async function obtenerPlantillaContrato(contrato, opciones = {}) {
-    const tipoPlantilla = contrato.plantilla_tipo || opciones.tipoPredeterminado || 'COMPLETA';
+    const tipoPlantilla = (opciones.tipo && TEMPLATAS[opciones.tipo] ? opciones.tipo : null)
+        || contrato.plantilla_tipo || opciones.tipoPredeterminado || 'COMPLETA';
     const dependencias = await obtenerDependenciasConResponsables();
 
     // Los firmantes guardados por el coordinador se cargan con sus datos de usuario
@@ -218,14 +246,19 @@ async function obtenerPlantillaContrato(contrato, opciones = {}) {
         : [];
     const idsConCasillero = new Set(casilleros.map((t) => String(t.area_id)));
 
+    // Las plantillas predefinidas no se editan: antes de abrir las firmas se arman solo con la
+    // definición y los responsables de cada dependencia. Los ajustes guardados valen en la
+    // Personalizada y, ya abiertas las firmas, en cualquiera (el formato quedó fijo al aprobar).
+    const usaGuardadas = TEMPLATAS[tipoPlantilla]?.editable || (conFirmas && !opciones.tipo);
     const filas = construirFilas({
         dependencias: [...dependencias, ...dependenciasEliminadasConCasillero(casilleros, dependencias)],
         tipoPlantilla,
-        filasGuardadas: contrato.plantilla_firmantes,
+        filasGuardadas: usaGuardadas ? contrato.plantilla_firmantes : null,
         supervisor,
         apoyoSupervision,
         idsConCasillero,
         soloActivos: !conFirmas,
+        conFirmas,
     });
 
     return { tipo: tipoPlantilla, filas };

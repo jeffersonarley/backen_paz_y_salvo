@@ -49,10 +49,10 @@
           </q-select>
         </div>
         <template v-if="periodo === 'rango'">
-          <div class="col-6 col-sm-3 col-md-2">
+          <div class="col-6 col-sm-3 col-md-2 col-fecha">
             <q-input v-model="desde" type="date" outlined dense stack-label label="Desde" :max="hasta || hoy" />
           </div>
-          <div class="col-6 col-sm-3 col-md-2">
+          <div class="col-6 col-sm-3 col-md-2 col-fecha">
             <q-input
               v-model="hasta"
               type="date"

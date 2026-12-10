@@ -38,9 +38,16 @@
           dense
           label="Plantilla que aplica al contrato"
           @update:model-value="alCambiarTipoPlantilla"
-          :hint="soloLectura ? '' : 'Al cambiar la plantilla se ajustan las dependencias aplicables; puede modificarlas una a una'"
+          :hint="soloLectura || bloqueada ? '' : 'Active o desactive las dependencias y elija quién firma en cada una'"
           class="q-mb-md"
         />
+        <!-- Las plantillas predefinidas no se editan: para cualquier ajuste se usa la Personalizada -->
+        <q-banner v-if="!soloLectura && bloqueada" rounded dense class="bg-blue-1 text-blue-10 q-mb-md">
+          <template #avatar><q-icon name="lock" color="blue-8" /></template>
+          Esta plantilla es predefinida y no se edita: firman sus dependencias con los responsables de
+          cada una. Para activar o desactivar dependencias o cambiar quién firma, elija
+          <b>Plantilla Personalizada</b>.
+        </q-banner>
 
         <q-table
           class="tabla-movil"
@@ -59,7 +66,7 @@
               <q-toggle
                 v-model="props.row.aplica"
                 color="positive"
-                :disable="soloLectura"
+                :disable="bloqueada"
                 :label="props.row.aplica ? 'Aplica' : 'N/A'"
               />
             </q-td>
@@ -191,7 +198,7 @@
           unelevated
           color="positive"
           icon="save"
-          label="Guardar plantilla y firmantes"
+          :label="bloqueada ? 'Guardar plantilla' : 'Guardar plantilla y firmantes'"
           @click="guardarPlantilla"
           :loading="guardando"
           :disable="cargando"
@@ -205,7 +212,7 @@
 import { ref, computed, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import api from '../services/api'
-import { definicionesPlantilla, opcionesPlantilla } from '../utils/plantillasContrato.js'
+import { opcionesPlantilla, plantillaEditable } from '../utils/plantillasContrato.js'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -239,26 +246,11 @@ const textoSoloLectura = computed(() => {
   }
   return 'La solicitud ya fue aprobada por el supervisor: la plantilla y los firmantes solo se pueden consultar.'
 })
+// Solo la Plantilla Personalizada se edita; las predefinidas se consultan
+const bloqueada = computed(() => props.soloLectura || !plantillaEditable(tipoSeleccionado.value))
 const columnasVisibles = computed(() =>
-  props.soloLectura ? columnasFilas.filter((c) => c.name !== 'responsables') : columnasFilas,
+  bloqueada.value ? columnasFilas.filter((c) => c.name !== 'responsables') : columnasFilas,
 )
-
-const filasRespaldo = [
-  { id_fila: 1, id: 1, dependenciaSimple: '01. Gestión Tecnológica (TIC)', responsables: [], aplica: true },
-  { id_fila: 2, id: 2, dependenciaSimple: '02. Almacén e Inventarios', responsables: [], aplica: true },
-  { id_fila: 3, id: 3, dependenciaSimple: '03. Biblioteca y Archivo', responsables: [], aplica: true },
-  { id_fila: 4, id: 4, dependenciaSimple: '04. Bienestar al Aprendiz', responsables: [], aplica: true },
-  { id_fila: 5, id: 5, dependenciaSimple: '05. Agencia Pública de Empleo (APE)', responsables: [], aplica: true },
-  { id_fila: 6, id: 6, dependenciaSimple: '06. Infraestructura y Mantenimiento', responsables: [], aplica: true },
-  { id_fila: 7, id: 7, dependenciaSimple: '07. Seguridad y Salud en el Trabajo (SST)', responsables: [], aplica: true },
-  { id_fila: 8, id: 8, dependenciaSimple: '08. Sennova e Innovación', responsables: [], aplica: true },
-  { id_fila: 9, id: 9, dependenciaSimple: '09. Relaciones Corporativas e Internacionales', responsables: [], aplica: true },
-  { id_fila: 10, id: 10, dependenciaSimple: '10. Fondo Emprender', responsables: [], aplica: true },
-  { id_fila: 11, id: 11, dependenciaSimple: '11. Administración Educativa', responsables: [], aplica: true },
-  { id_fila: 12, id: 12, dependenciaSimple: '12. Producción de Centros', responsables: [], aplica: true },
-  { id_fila: 13, id: 13, dependenciaSimple: '13. Calidad y SIGA', responsables: [], aplica: true },
-  { id_fila: 14, id: 14, dependenciaSimple: '14. Coordinación Académica / Supervisor', responsables: [], aplica: true },
-]
 
 async function cargarUsuarios() {
   const opciones = []
@@ -328,9 +320,26 @@ function calcularEncargados(filasList) {
   })
 }
 
-async function cargarPlantilla() {
+// Convierte las filas que devuelve el servidor al formato que usa la tabla
+function prepararFilas(rawFilas) {
+  completarOpcionesDesdeFilas(rawFilas)
+  return calcularEncargados(
+    rawFilas.map((fila) => ({
+      ...fila,
+      responsables: (fila.responsables || []).map((r) => String(r.id || r._id || r)),
+      aplica: fila.aplica !== false,
+    })),
+  )
+}
+
+// Evita que una respuesta tardía (otra plantilla elegida después) reemplace las filas
+let consultaActual = 0
+
+// tipo: vista previa de otra plantilla (el servidor calcula sus dependencias y firmantes)
+async function cargarPlantilla(tipo = null) {
   const contrato = props.contrato
   if (!contrato) return
+  const consulta = ++consultaActual
   cargando.value = true
   guardando.value = false
   try {
@@ -338,28 +347,25 @@ async function cargarPlantilla() {
     const idContrato = contrato._id || contrato.id
     let resp = null
     if (idContrato) {
-      resp = await api.get(`/contratos/${idContrato}/plantilla`).catch(() => null)
+      const params = tipo ? { tipo } : undefined
+      resp = await api.get(`/contratos/${idContrato}/plantilla`, { params }).catch(() => null)
     }
-    if (!resp) {
+    if (!resp && !tipo) {
       resp = await api.get('/plantillas/filas').catch(() => null)
     }
+    if (consulta !== consultaActual) return
 
-    tipoSeleccionado.value =
-      resp?.data?.tipo || resp?.data?.plantilla_tipo || contrato.plantilla_tipo || 'COMPLETA'
-
-    const rawFilas = resp?.data?.filas && resp.data.filas.length > 0 ? resp.data.filas : filasRespaldo
-    completarOpcionesDesdeFilas(rawFilas)
-    filas.value = calcularEncargados(
-      rawFilas.map((fila) => ({
-        ...fila,
-        responsables: (fila.responsables || []).map((r) => String(r.id || r._id || r)),
-        aplica: fila.aplica !== false,
-      })),
-    )
-  } catch {
-    filas.value = calcularEncargados(filasRespaldo.map((f) => ({ ...f })))
+    if (!tipo) {
+      tipoSeleccionado.value =
+        resp?.data?.tipo || resp?.data?.plantilla_tipo || contrato.plantilla_tipo || 'COMPLETA'
+    }
+    const rawFilas = Array.isArray(resp?.data?.filas) ? resp.data.filas : []
+    if (!rawFilas.length) {
+      $q.notify({ type: 'negative', message: 'No se pudo cargar la plantilla. Intente de nuevo.' })
+    }
+    filas.value = prepararFilas(rawFilas)
   } finally {
-    cargando.value = false
+    if (consulta === consultaActual) cargando.value = false
   }
 }
 
@@ -372,13 +378,12 @@ watch(
   { immediate: true },
 )
 
+// Las predefinidas se muestran tal como firman (dependencias y responsables del servidor).
+// La Personalizada trae lo que el contrato ya tenía guardado; si es nueva para el contrato,
+// parte de las filas que se están viendo y se ajusta a mano.
 function alCambiarTipoPlantilla(nuevoTipo) {
-  const def = definicionesPlantilla.find((p) => p.value === nuevoTipo)
-  if (def && Array.isArray(def.filasAplica)) {
-    filas.value.forEach((fila) => {
-      fila.aplica = def.filasAplica.includes(fila.id_fila || fila.id)
-    })
-  }
+  if (plantillaEditable(nuevoTipo) && props.contrato?.plantilla_tipo !== nuevoTipo) return
+  cargarPlantilla(nuevoTipo)
 }
 
 function actualizarEncargadosDeFila(fila) {
@@ -395,9 +400,10 @@ async function guardarPlantilla() {
   if (!idContrato) return
   guardando.value = true
   try {
-    const payload = {
-      plantilla_tipo: tipoSeleccionado.value,
-      filas: filas.value.map((fila) => ({
+    const payload = { plantilla_tipo: tipoSeleccionado.value }
+    // Solo la Personalizada envía sus filas: las predefinidas firman con sus responsables
+    if (plantillaEditable(tipoSeleccionado.value)) {
+      payload.filas = filas.value.map((fila) => ({
         id_fila: fila.id_fila || fila.id,
         id: fila.id_fila || fila.id,
         dependencia_id: fila.dependencia_id,
@@ -407,7 +413,7 @@ async function guardarPlantilla() {
         encargados: fila.encargados || [],
         aplica: fila.aplica !== false,
         marca: fila.aplica !== false ? 'X' : 'N/A',
-      })),
+      }))
     }
     // Si el servidor rechaza el cambio, el error llega al catch y no se informa éxito
     await api.put(`/contratos/${idContrato}/plantilla`, payload)

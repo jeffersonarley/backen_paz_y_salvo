@@ -99,7 +99,7 @@ const schemas = {
     responsable_ids: { type: 'array', items: idMongo('Responsable de Área') }
   }),
   FilaPlantilla: objeto({
-    id_fila: { type: 'integer', minimum: 1, maximum: 14, description: 'Fila del formato GCCON-F-088 (14 es el Supervisor)' },
+    id_fila: { type: 'integer', enum: [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15], description: 'Fila del formato GCCON-F-088 (14 es el Supervisor; 15 es Apoyo a Novedades; 10 y 11 están retiradas)' },
     aplica: { type: 'boolean', description: 'Si el área debe firmar este paz y salvo' },
     dependencia_id: idMongo('Dependencia que firma la fila (opcional)')
   }, ['id_fila', 'aplica'])
@@ -432,18 +432,18 @@ const paths = {
   '/api/contratos/{id}/plantilla': {
     get: op({
       tag: 'Plantillas', resumen: 'Ver qué áreas deben firmar el contrato',
-      params: [pathId()],
-      respuestas: { 200: R.ok('Plantilla del contrato'), 403: R[403], 404: R[404] }
+      params: [pathId(), query('tipo', 'Vista previa con otra plantilla (sin guardarla)', { type: 'string', enum: PLANTILLAS })],
+      respuestas: { 200: R.ok('Plantilla del contrato'), 400: R[400], 403: R[403], 404: R[404] }
     }),
     put: op({
       tag: 'Plantillas', roles: ['Supervisor', 'Administrador', 'ResponsableArea'], resumen: 'Elegir las áreas que firman (en la revisión del supervisor)',
-      descripcion: 'Use una plantilla predefinida o PERSONALIZADA con la lista de filas. Solo con la solicitud en revisión (EnProceso), antes de aprobarla; en Borrador, Rechazado, en firmas o finalizada responde 409. Al aprobar, las casillas se abren con esta plantilla.',
+      descripcion: 'Las plantillas predefinidas (COMPLETA, SERVICIOS_PROFESIONALES, INSTRUCTORES) no se editan: se envía solo plantilla_tipo (con filas responde 400) y firman sus dependencias con sus responsables. Solo PERSONALIZADA acepta la lista de filas. Solo con la solicitud en revisión (EnProceso), antes de aprobarla; en Borrador, Rechazado, en firmas o finalizada responde 409. Al aprobar, las casillas se abren con esta plantilla.',
       params: [pathId()],
       body: cuerpo(objeto({
         plantilla_tipo: { type: 'string', enum: PLANTILLAS },
         filas: { type: 'array', items: ref('FilaPlantilla'), description: 'Obligatorio con PERSONALIZADA' }
       })),
-      respuestas: { 200: R.ok('Plantilla guardada'), 404: R[404], 409: R[409] }
+      respuestas: { 200: R.ok('Plantilla guardada'), 400: R[400], 404: R[404], 409: R[409] }
     })
   },
 

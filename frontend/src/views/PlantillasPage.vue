@@ -38,7 +38,8 @@
         La plantilla define qué dependencias firman el paz y salvo y quiénes son los responsables
         autorizados. Las solicitudes nuevas toman la plantilla seleccionada arriba; la de cada
         contrato se ajusta mientras está en su revisión, antes de aprobarla. Al aprobar, las
-        casillas de firma se abren con esa plantilla y queda fija.
+        casillas de firma se abren con esa plantilla y queda fija. Las plantillas predefinidas no se
+        editan: para cambiar dependencias o firmantes de un contrato elija la Plantilla Personalizada.
       </div>
     </q-banner>
 
@@ -88,7 +89,7 @@
               class="q-px-sm btn-accion-principal"
               @click="abrirPlantilla(props.row, false)"
             >
-              <q-tooltip>Ajustar dependencias que firman y responsables autorizados</q-tooltip>
+              <q-tooltip>Elegir la plantilla; la Personalizada ajusta dependencias y responsables</q-tooltip>
             </q-btn>
             <q-btn
               v-else

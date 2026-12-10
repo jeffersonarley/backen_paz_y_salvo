@@ -15,7 +15,11 @@ const AppError = require('../utils/AppError');
 const { ESTADOS_PLANTILLA_EDITABLE, ESTADOS_DEVOLVIBLES, exigirQueNoSeaBorrador } = require('../utils/flujo');
 const { actuaComoSupervisor, esApoyoDelSupervisor } = require('../utils/apoyoSupervision');
 
+const { FILAS_VIGENTES } = require('../constants/plantillas');
+
 const usuarioIdActual = (req) => req.usuario?.id;
+// Filas que se pueden configurar en una solicitud (sin las retiradas del formato)
+const IDS_FILAS_VIGENTES = new Set(FILAS_VIGENTES.map((f) => f.id));
 
 // Lista las filas del formato con las dependencias reales y sus responsables
 exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
@@ -44,6 +48,7 @@ exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
             nombre: t.nombre,
             descripcion: t.descripcion,
             filasAplica: t.filasAplica,
+            editable: Boolean(t.editable),
         })),
         filas,
         dependencias: dependencias.map((dep) => ({
@@ -108,7 +113,12 @@ exports.obtenerPlantilla = asyncHandler(async (req, res) => {
         throw new AppError('Acceso denegado.', 403);
     }
 
-    const plantilla = await obtenerPlantillaContrato(contrato);
+    // ?tipo=: vista previa de otra plantilla (el diálogo la muestra al elegirla, antes de guardar)
+    const tipoVistaPrevia = typeof req.query?.tipo === 'string' ? req.query.tipo.trim().toUpperCase() : '';
+    if (tipoVistaPrevia && !TEMPLATAS[tipoVistaPrevia]) {
+        throw new AppError('La plantilla indicada no existe.', 400);
+    }
+    const plantilla = await obtenerPlantillaContrato(contrato, { tipo: tipoVistaPrevia || undefined });
     res.status(200).json(plantilla);
 });
 
@@ -150,16 +160,25 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
         throw new AppError('La plantilla indicada no existe.', 400);
     }
 
+    // Solo la Personalizada se edita: las predefinidas fijan las dependencias y sus firmantes
+    const tipoFinal = tipo || contrato.plantilla_tipo || 'COMPLETA';
+    const firmantesPorFila = Array.isArray(filas) ? filas : [];
+    if (!TEMPLATAS[tipoFinal]?.editable && firmantesPorFila.length) {
+        throw new AppError(
+            `La plantilla "${TEMPLATAS[tipoFinal]?.nombre || tipoFinal}" no se edita: firman sus dependencias con sus responsables. Para cambiar dependencias o firmantes elija "${TEMPLATAS.PERSONALIZADA.nombre}".`,
+            400
+        );
+    }
+
     const dependencias = await obtenerDependenciasConResponsables();
 
     // Firmantes manuales por fila: se validan contra los usuarios existentes
-    const firmantesPorFila = Array.isArray(filas) ? filas : [];
     const filasNormalizadas = [];
 
     for (const fila of firmantesPorFila) {
         if (!fila || typeof fila !== 'object') continue;
         const idFila = Number(fila.id_fila ?? fila.id);
-        if (!Number.isInteger(idFila) || idFila < 1 || idFila > 14) continue;
+        if (!IDS_FILAS_VIGENTES.has(idFila)) continue;
 
         const responsablesIds = (fila.responsables || [])
             .map((r) => (typeof r === 'string' ? r : r?.id))
@@ -187,7 +206,12 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     }
 
     if (tipo) contrato.plantilla_tipo = tipo;
-    if (filasNormalizadas.length) contrato.plantilla_firmantes = filasNormalizadas;
+    if (!TEMPLATAS[tipoFinal]?.editable) {
+        // Una predefinida no guarda ajustes: los de una Personalizada anterior se descartan
+        contrato.plantilla_firmantes = [];
+    } else if (filasNormalizadas.length) {
+        contrato.plantilla_firmantes = filasNormalizadas;
+    }
 
     await contrato.save();
 

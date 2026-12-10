@@ -293,7 +293,7 @@ describe('casos de borde de plantillaController', () => {
       plantillaController.actualizarPlantilla,
       {
         usuario: { id: ID_USUARIO, rol: 'Supervisor' },
-        body: { filas: [{ id_fila: 1, dependencia_id: 'dep-1', aplica: true }] },
+        body: { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, dependencia_id: 'dep-1', aplica: true }] },
         params: { id: ID_CONTRATO },
         query: {},
       }
@@ -312,7 +312,7 @@ describe('casos de borde de plantillaController', () => {
       plantillaController.actualizarPlantilla,
       {
         usuario: { id: ID_USUARIO, rol: 'Supervisor' },
-        body: { filas: [{ id_fila: 1, dependencia_id: 'no-existe-en-base', aplica: true }] },
+        body: { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, dependencia_id: 'no-existe-en-base', aplica: true }] },
         params: { id: ID_CONTRATO },
         query: {},
       }

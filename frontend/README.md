@@ -101,6 +101,12 @@ lleva a `/app/no-permisos`.
   `devolver`, `plazo`, `apoyo`, `ver`, `alerta`) y `.btn-accion-principal` (botones con texto
   como Aprobar, Enviar o Firmar). Respetan `prefers-reduced-motion`. Los botones de solo icono
   llevan `aria-label`. Use las mismas clases en las tablas nuevas.
+- **Responsividad:** probada desde 300 px de ancho. Por debajo de 600 px las tablas con
+  `.tabla-movil` pasan a tarjetas y sus `.acciones-fila` bajan de línea si no caben; por debajo de
+  380 px el encabezado se compacta y los filtros de fecha con `.col-fecha` ocupan cada uno su fila.
+  El formato GCCON-F-088 del certificado se desplaza de lado dentro de su recuadro.
+- **Plantillas** (`utils/plantillasContrato.js`, igual que el servidor): solo la Personalizada
+  se edita; con una predefinida el diálogo muestra sus dependencias en modo consulta.
 - Los estados se muestran con nombre y color únicos (`utils/estados.js`).
 - Al hacer clic en una notificación se redirige al recurso correspondiente.
 - Cierre de sesión por inactividad (15 minutos).

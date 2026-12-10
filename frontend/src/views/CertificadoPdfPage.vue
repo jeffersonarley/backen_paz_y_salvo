@@ -299,7 +299,7 @@
           </div>
         </div>
 
-        <!-- Tabla de Dependencias Oficial (14 filas exactas de la foto) -->
+        <!-- Tabla de dependencias del formato oficial (filas de la plantilla del contrato) -->
         <div class="tabla-dep">
           <div class="tr-head">
             <div class="th-dep">DEPENDENCIA SENA</div>
@@ -911,23 +911,6 @@ const plantillaSeleccionada = ref('COMPLETA')
 // El Supervisor/Coordinador las define en el menú "Plantillas"; el Contratista solo las consulta.
 const filasDependencias = ref([])
 
-const nombresOficialesDependencias = {
-  1: 'Franklin Rolando Chacon Lopez',
-  2: 'Hilda Lucia Ramirez Alvarado',
-  3: 'Johon Fredy Sanabria Muñoz',
-  4: 'Lic. Martha Almacén (Generar reporte de https://miinventario.sena.edu.co/Inicio.aspx)',
-  5: 'Juan David Silva Guierrez',
-  6: 'Zaida Leny Melgarejo Ballesteros',
-  7: 'Nelcy Mabel Mayorga Pinto',
-  8: 'Johon Fredy Sanabria Muñoz',
-  9: 'Andrea Juliana Celis Camacho / Yudith Milagros Martinez Bautista',
-  10: 'Zaida Jeleidy Garcia Jaimes',
-  11: 'Erika Johana Gómez Verdugo',
-  12: 'Nelson Fabian Duarte Peñaloza / Eileen Erlensi Hurtado Ariza',
-  13: 'Karen Andrea Garcia Carreño',
-  14: 'Ing. Carlos Supervisor',
-}
-
 // El nombre de la dependencia trae saltos de línea como "<br>": se parte en líneas y cada una se
 // muestra como texto (antes se usaba v-html, que ejecutaría cualquier HTML guardado en estos datos).
 function lineasDe(texto) {
@@ -943,17 +926,14 @@ function normalizarFilasPlantilla(filas) {
       nombre: r.nombre || r.nombre_completo || '',
       correo: r.correo || r.correo_institucional || '',
     }))
-    let nombres = Array.isArray(fila.nombres)
+    // Los nombres salen de la base de datos; una fila sin responsable queda en blanco
+    const nombres = Array.isArray(fila.nombres)
       ? fila.nombres.filter(Boolean).join(' / ')
       : fila.nombres ||
         responsables
           .map((r) => r.nombre)
           .filter(Boolean)
           .join(' / ')
-
-    if (!nombres || String(nombres).trim() === '') {
-      nombres = nombresOficialesDependencias[id] || ''
-    }
 
     return {
       id,
@@ -976,7 +956,7 @@ function normalizarFilasPlantilla(filas) {
 const INSTRUCCION_MIINVENTARIO =
   'Generar reporte de https://miinventario.sena.edu.co/Inicio.aspx y anexar al formato, garantizando que no tiene elementos a su cargo.'
 
-// Respaldo mínimo: las 14 filas oficiales (sin responsables) cuando la API no responde
+// Respaldo mínimo: las filas vigentes del formato (sin responsables) cuando la API no responde
 const filasRespaldo = [
   { id: 1, dependencia: 'GESTIÓN DE TIC', dependenciaSimple: 'Gestión de TIC' },
   {
@@ -1010,12 +990,7 @@ const filasRespaldo = [
     dependenciaSimple: 'Coordinación Académica',
   },
   { id: 9, dependencia: 'BIBLIOTECA', dependenciaSimple: 'Biblioteca' },
-  { id: 10, dependencia: 'OTRO (LIDER SIGA)', dependenciaSimple: 'Líder SIGA' },
-  {
-    id: 11,
-    dependencia: 'OTRO (ADMINISTRACION EDUCATIVA)',
-    dependenciaSimple: 'Administración Educativa',
-  },
+  { id: 15, dependencia: 'OTRO (APOYO A NOVEDADES)', dependenciaSimple: 'Apoyo a Novedades' },
   {
     id: 12,
     dependencia: 'APOYO AL SEGUIMIENTO DE LOS PROCESOS ADMINISTRATIVOS Y NOVEDADES',
@@ -1030,7 +1005,7 @@ const filasRespaldo = [
   dependencia_nombre: '',
   aplica: true,
   marca: 'X',
-  nombres: nombresOficialesDependencias[f.id] || '',
+  nombres: '',
   responsables: [],
 }))
 
@@ -1082,22 +1057,10 @@ function sincronizarSupervisorConFilas(forzar = false) {
 
   const f14 = filasDependencias.value.find((f) => f.id === 14)
   if (f14) {
-    if (
-      forzar ||
-      !f14.nombres ||
-      f14.nombres === 'Johon Fredy Sanabria Muñoz' ||
-      f14.nombres === 'Ing. Carlos Supervisor'
-    ) {
+    if (forzar || !f14.nombres) {
       f14.nombres = supReal
     }
   }
-
-  // Garantizar que ninguna fila quede con nombres vacíos
-  filasDependencias.value.forEach((f) => {
-    if (!f.nombres || String(f.nombres).trim() === '') {
-      f.nombres = nombresOficialesDependencias[f.id] || ''
-    }
-  })
 }
 
 function alHacerClicFirmaContratistaBloqueada() {

@@ -43,7 +43,7 @@
       </div>
     </div>
 
-    <q-card flat bordered class="bg-white q-pa-md shadow-1 rounded-borders">
+    <q-card flat bordered class="bg-white q-pa-md shadow-1 rounded-borders tarjeta-notif">
       <div v-if="notifStore.cargando" class="text-center q-pa-xl">
         <q-spinner-dots color="primary" size="40px" />
         <div class="text-caption text-grey-6 q-mt-sm">Cargando eventos...</div>
@@ -183,5 +183,40 @@ function abrirNotificacion(n) {
   height: 8px;
   border-radius: 50%;
   background-color: #2e7d32;
+}
+/* Celulares angostos (hasta 300px): la hora, el estado y "Abrir" pasan a una fila bajo el texto
+   para que la descripción use todo el ancho */
+@media (max-width: 420px) {
+  .tarjeta-notif {
+    padding: 6px;
+  }
+  .notif-item {
+    flex-wrap: wrap;
+    padding-left: 10px;
+    padding-right: 8px;
+  }
+  .notif-item > .q-item__section--avatar {
+    min-width: 0;
+    padding-right: 10px;
+  }
+  .notif-icono {
+    width: 36px;
+    height: 36px;
+  }
+  .notif-item > .q-item__section--main {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .notif-item > .q-item__section--side:not(.q-item__section--avatar) {
+    flex: 1 0 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 6px 0 0 46px;
+  }
+  .notif-item > .q-item__section--side:not(.q-item__section--avatar) > * {
+    margin-top: 0 !important;
+  }
 }
 </style>

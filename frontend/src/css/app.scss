@@ -327,3 +327,23 @@ body {
     transform: none !important;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Celulares muy angostos (hasta 300px)
+// ---------------------------------------------------------------------------
+@media (max-width: 379.98px) {
+  // Los campos de fecha "Desde"/"Hasta" no caben lado a lado: cada uno ocupa la fila
+  .col-fecha {
+    width: 100% !important;
+  }
+}
+
+// Celulares: si los botones de acción de una fila no caben en una línea, bajan a la
+// siguiente (alineados a la derecha) en lugar de salirse de la tarjeta
+@media (max-width: 599.98px) {
+  .tabla-movil .acciones-fila {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+  }
+}

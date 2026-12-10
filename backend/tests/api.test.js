@@ -1168,7 +1168,7 @@ describe('Flujo multi-área: brechas cerradas', () => {
     // respA responde por DOS dependencias; respB por una
     tesoreria = await DependenciaArea.create({ nombre_dependencia: 'Tesoreria Gap', activo: true, responsable_id: respA._id, responsables_ids: [respA._id] });
     biblioteca = await DependenciaArea.create({ nombre_dependencia: 'Biblioteca Gap', activo: true, responsable_id: respA._id, responsables_ids: [respA._id] });
-    siga = await DependenciaArea.create({ nombre_dependencia: 'Lider SIGA Gap', activo: true, responsable_id: respB._id, responsables_ids: [respB._id] });
+    siga = await DependenciaArea.create({ nombre_dependencia: 'Apoyo a Novedades Gap', activo: true, responsable_id: respB._id, responsables_ids: [respB._id] });
     // Almacén no firma (fila con la instrucción de Miinventario), aunque tenga responsable
     almacen = await DependenciaArea.create({ nombre_dependencia: 'Almacen Gap', activo: true, responsable_id: respB._id, responsables_ids: [respB._id] });
     await Usuario.updateOne({ _id: respA._id }, { $set: { dependencia_id: tesoreria._id } });

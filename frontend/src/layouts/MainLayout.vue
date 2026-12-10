@@ -12,7 +12,7 @@
           @click="leftDrawerOpen = !leftDrawerOpen"
         />
 
-        <q-avatar class="q-ml-sm">
+        <q-avatar class="q-ml-sm header-logo-avatar">
           <img class="header-logo" src="../images/logo-sena.png" alt="Logo SENA" />
         </q-avatar>
 
@@ -55,12 +55,12 @@
               color="white"
               text-color="primary"
               icon="person"
-              class="q-mr-sm"
+              class="q-mr-sm header-user-avatar"
             />
             <span class="text-weight-medium text-body2 q-mr-xs ellipsis gt-xs" style="max-width: 190px">
               {{ textoUsuarioHeader }}
             </span>
-            <q-icon name="arrow_drop_down" size="22px" />
+            <q-icon name="arrow_drop_down" size="22px" class="header-user-flecha" />
           </div>
           <q-tooltip>Sesión iniciada: {{ rolLegible }}</q-tooltip>
 
@@ -381,6 +381,41 @@ function cerrarDrawerEnMovil() {
   .titulo-app {
     font-size: 17px;
     padding-right: 4px;
+  }
+}
+/* Hasta 300px: márgenes y botones más compactos para que el título se lea completo */
+@media (max-width: 380px) {
+  .q-toolbar {
+    padding: 0 4px;
+  }
+  .header-logo-avatar {
+    font-size: 34px;
+    margin-left: 2px;
+  }
+  .header-logo {
+    width: 28px;
+  }
+  .titulo-app {
+    font-size: 15px;
+    padding: 0 2px 0 6px;
+  }
+  .titulo-app .text-caption {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .notif-btn-header {
+    margin-right: 0;
+    padding: 4px;
+  }
+  .header-user-btn {
+    margin-left: 0;
+    padding: 4px 6px;
+  }
+  .header-user-avatar {
+    margin-right: 0;
+  }
+  .header-user-flecha {
+    display: none;
   }
 }
 .header-logo {
