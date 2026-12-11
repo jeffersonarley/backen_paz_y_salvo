@@ -447,7 +447,10 @@ exports.eliminarUsuario = asyncHandler(async (req, res) => {
         else dependenciasPropiasSinUso.push(dep._id);
     }
     if (contratos || firmas || dependencias || usuariosVinculados) {
-        throw new AppError('Este usuario tiene historial (solicitudes, firmas, dependencias a cargo o usuarios vinculados) y no se puede eliminar. Desactívelo: su historial se conserva y puede reactivarlo.', 409);
+        const sugerencia = usuario.activo === false
+            ? 'Ya está desactivado: así se queda, con su historial, y puede reactivarlo.'
+            : 'Desactívelo: su historial se conserva y puede reactivarlo.';
+        throw new AppError(`Este usuario tiene historial (solicitudes, firmas, dependencias a cargo o usuarios vinculados) y no se puede eliminar. ${sugerencia}`, 409);
     }
 
     await Usuario.findByIdAndDelete(id);

@@ -170,6 +170,10 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   - el apoyo de alguien;
   - un firmante con casillas pendientes.
 - Un usuario inactivo no puede asignarse como responsable ni como apoyo.
+- **Eliminar un contratista:** en Contratistas, con «Mostrar inactivos», el administrador ve
+  «Eliminar cuenta» en los contratistas inactivos. Pide confirmación y solo borra la cuenta si no
+  tiene historial (ninguna solicitud, ni siquiera un borrador); si lo tiene, se queda desactivada.
+  La eliminación queda en la auditoría.
 - El cargo de un usuario es texto de máximo 100 caracteres.
 - Un coordinador no cambia su propio nombre, correo, documento ni dependencias (son
   los datos con los que firma): se los corrige el administrador. Sí elige su plantilla y su apoyo.

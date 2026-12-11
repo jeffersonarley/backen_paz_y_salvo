@@ -368,6 +368,23 @@ describe('usuarioController.eliminarUsuario', () => {
     expect(Usuario.findByIdAndDelete).not.toHaveBeenCalled();
   });
 
+  test('si la cuenta con historial ya está inactiva, no le pide desactivarla otra vez', async () => {
+    sinHistorial();
+    TrazabilidadFirma.exists = jest.fn().mockResolvedValue({ _id: 'firma-1' });
+    Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro', activo: false }));
+    Usuario.findByIdAndDelete.mockResolvedValue({ acknowledged: true });
+
+    const error = await ejecutarEsperandoError(
+      controlador.eliminarUsuario,
+      reqDe({ id: 'admin-1', rol: 'Administrador' }, {}, { id: 'otro' })
+    );
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toMatch(/Ya está desactivado/);
+    expect(error.message).not.toMatch(/Desactívelo/);
+    expect(Usuario.findByIdAndDelete).not.toHaveBeenCalled();
+  });
+
   test('elimina el usuario sin historial y lo audita', async () => {
     sinHistorial();
     Usuario.findById.mockResolvedValue(usuarioSimulado({ _id: 'otro' }));

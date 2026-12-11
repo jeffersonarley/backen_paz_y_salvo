@@ -97,6 +97,14 @@ export const useContratistasStore = defineStore('contratistas', () => {
     return resp.data
   }
 
+  // Borra la cuenta de un contratista (solo el administrador; el servidor la rechaza si tiene historial)
+  async function eliminar(id) {
+    if (!id) throw new Error('No se pudo identificar al contratista.')
+    const resp = await api.delete(`/usuarios/${id}`)
+    await cargarContratistas()
+    return resp.data
+  }
+
   return {
     contratistas,
     cargando,
@@ -104,5 +112,6 @@ export const useContratistasStore = defineStore('contratistas', () => {
     agregar,
     editar,
     cambiarEstado,
+    eliminar,
   }
 })

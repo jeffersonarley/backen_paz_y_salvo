@@ -167,6 +167,19 @@
             >
               <q-tooltip>{{ props.row.activo ? 'Desactivar' : 'Activar' }} contratista</q-tooltip>
             </q-btn>
+
+            <q-btn
+              v-if="esAdmin && props.row.activo === false"
+              flat
+              dense
+              color="negative"
+              icon="delete_forever"
+              :aria-label="`Eliminar la cuenta de ${props.row.nombre}`"
+              @click="eliminarCuenta(props.row)"
+              class="btn-accion btn-accion--alerta"
+            >
+              <q-tooltip>Eliminar la cuenta (solo si no tiene historial)</q-tooltip>
+            </q-btn>
           </div>
         </q-td>
       </template>
@@ -403,6 +416,7 @@ const auth = useAuthStore()
 const $q = useQuasar()
 
 const esSupervisor = computed(() => auth.rolUsuario === 'SUPERVISOR')
+const esAdmin = computed(() => auth.rolUsuario === 'ADMINISTRADOR')
 const miNombre = computed(() => auth.usuario?.nombre || auth.usuario?.nombre_completo || '')
 const miId = computed(() => String(auth.usuario?.id || auth.usuario?._id || ''))
 
@@ -765,6 +779,30 @@ async function confirmarEliminar() {
   } finally {
     cambiandoEstado.value = false
   }
+}
+
+// Eliminar de verdad una cuenta inactiva (solo el administrador). El servidor la rechaza si tiene
+// solicitudes, firmas o usuarios vinculados: en ese caso se queda desactivada.
+function eliminarCuenta(item) {
+  const nombre = item?.nombre || item?.nombre_completo || 'el contratista'
+  $q.dialog({
+    title: 'Eliminar cuenta',
+    message: `Se eliminará la cuenta de «${nombre}». Esta acción no se puede deshacer. Solo se permite si la cuenta no tiene solicitudes ni otro historial.`,
+    cancel: { flat: true, label: 'Cancelar', color: 'grey-8' },
+    ok: { unelevated: true, label: 'Eliminar', color: 'negative' },
+    persistent: true,
+  }).onOk(async () => {
+    try {
+      await store.eliminar(item._id)
+      $q.notify({ type: 'positive', message: `Se eliminó la cuenta de ${nombre}.` })
+    } catch (err) {
+      $q.notify({
+        type: 'negative',
+        message: err.response?.data?.mensaje || 'No se pudo eliminar la cuenta.',
+        timeout: 9000,
+      })
+    }
+  })
 }
 
 function cancelar() {
