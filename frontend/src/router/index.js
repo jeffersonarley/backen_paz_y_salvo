@@ -6,7 +6,10 @@ import {
   createWebHistory,
 } from 'vue-router'
 
+import { Notify } from 'quasar'
 import routes from './routes.js'
+import { useAuthStore } from '../stores/authStore.js'
+import { sesionInactiva } from '../utils/inactividad.js'
 
 export default defineRouter(() => {
   const createHistory = import.meta.env.QUASAR_SERVER
@@ -45,6 +48,14 @@ export default defineRouter(() => {
     }
 
     if (!usuario && (to.path.startsWith('/app') || to.name === 'cambiar-password')) {
+      return { name: 'login' }
+    }
+
+    // RF-03: si la sesión quedó abierta sin actividad más de 15 minutos (por ejemplo, se cerró la
+    // pestaña y se volvió después), se cierra antes de mostrar cualquier vista interna
+    if (sesionInactiva()) {
+      useAuthStore().logout()
+      Notify.create({ type: 'warning', message: 'Sesión cerrada por inactividad.' })
       return { name: 'login' }
     }
 

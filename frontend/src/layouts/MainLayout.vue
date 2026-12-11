@@ -182,6 +182,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useQuasar } from 'quasar'
 import { useAuthStore } from '../stores/authStore.js'
+import { TIEMPO_INACTIVIDAD, marcarActividad, ultimaActividad } from '../utils/inactividad.js'
 import { useNotificacionesStore } from '../stores/useNotificacionesStore.js'
 
 const normalizarRol = (valor) => {
@@ -211,19 +212,12 @@ const claveVista = computed(() =>
 )
 
 // ---- Control de inactividad (RF-03) ----
-const TIEMPO_INACTIVIDAD = 15 * 60 * 1000 // 15 minutos
 let timeoutInactividad = null
 const EVENTOS_ACTIVIDAD = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click']
 
 // La sesión es una sola para todas las pestañas (localStorage): la última actividad también se
 // comparte, para que una pestaña olvidada no cierre la sesión de la que se está usando
-const CLAVE_ULTIMA_ACTIVIDAD = 'ultima_actividad'
 let ultimaEscritura = 0
-
-const ultimaActividadCompartida = () => {
-  const valor = Number(localStorage.getItem(CLAVE_ULTIMA_ACTIVIDAD))
-  return Number.isFinite(valor) ? valor : 0
-}
 
 const programarCierre = (espera) => {
   if (timeoutInactividad) clearTimeout(timeoutInactividad)
@@ -235,18 +229,14 @@ const registrarActividad = () => {
   // mousemove y scroll llegan muy seguido: se guarda como mucho cada 5 segundos
   if (ahora - ultimaEscritura > 5000) {
     ultimaEscritura = ahora
-    try {
-      localStorage.setItem(CLAVE_ULTIMA_ACTIVIDAD, String(ahora))
-    } catch {
-      /* noop */
-    }
+    marcarActividad(ahora)
   }
   programarCierre(TIEMPO_INACTIVIDAD)
 }
 
 function cerrarPorInactividad() {
   // Otra pestaña tuvo actividad: se espera lo que le falta a esa actividad
-  const restante = ultimaActividadCompartida() + TIEMPO_INACTIVIDAD - Date.now()
+  const restante = ultimaActividad() + TIEMPO_INACTIVIDAD - Date.now()
   if (restante > 1000) {
     programarCierre(restante)
     return

@@ -293,6 +293,7 @@
           <div class="col-12 col-sm-auto">
             <q-date
               v-model="rangoAusencia"
+              class="calendario-ausencia"
               range
               minimal
               mask="YYYY-MM-DD"
@@ -667,3 +668,10 @@ async function actualizarPassword() {
   }
 }
 </script>
+
+<style scoped>
+/* En pantallas angostas (≈300 px) el calendario se encoge en lugar de desbordar la página */
+.calendario-ausencia {
+  min-width: 0;
+}
+</style>

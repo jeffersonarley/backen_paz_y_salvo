@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import api from '../services/api'
+import { marcarActividad, olvidarActividad } from '../utils/inactividad.js'
 
 function normalizarRol(valor) {
   const v = String(valor || '')
@@ -31,6 +32,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   function guardarCredenciales(token, userObj) {
     usuario.value = userObj
+    // Un inicio de sesión cuenta como actividad: una marca vieja no cierra la sesión nueva
+    marcarActividad()
     const tk = token
     localStorage.setItem('auth_token', tk)
     localStorage.setItem('token', tk)
@@ -125,6 +128,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function logout() {
     usuario.value = null
+    olvidarActividad()
     localStorage.removeItem('gccon_user')
     localStorage.removeItem('auth_token')
     localStorage.removeItem('token')
