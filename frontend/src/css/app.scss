@@ -82,14 +82,16 @@ body {
 // Tablets (600px a 1023px): las tablas se mantienen, el texto de las celdas
 // puede ocupar dos líneas y la última columna (acciones) queda fija a la
 // derecha para que sus botones se vean aunque la tabla se desplace.
+// Las tablas cuya última columna no son acciones (detalle, responsables,
+// estado...) llevan "sin-columna-fija": fijarla taparía las demás columnas.
 @media (min-width: 600px) and (max-width: 1023.98px) {
   .tabla-movil .q-table th,
   .tabla-movil .q-table td {
     white-space: normal;
   }
 
-  .tabla-movil .q-table th:last-child,
-  .tabla-movil .q-table td:last-child {
+  .tabla-movil:not(.sin-columna-fija) .q-table th:last-child,
+  .tabla-movil:not(.sin-columna-fija) .q-table td:last-child {
     position: sticky;
     right: 0;
     z-index: 1;

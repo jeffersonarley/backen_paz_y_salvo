@@ -190,7 +190,9 @@
             />
 
             <q-input
-              v-model="supervisor.telefono"
+              :model-value="supervisor.telefono"
+              inputmode="numeric"
+              @update:model-value="(v) => ponerTelefono(supervisor, v)"
               :label="editando ? 'Teléfono de contacto' : 'Teléfono de contacto *'"
               outlined
               dense
@@ -244,7 +246,7 @@
               :type="mostrarPassword ? 'text' : 'password'"
               outlined
               dense
-              hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
+              hint="Mínimo 8 caracteres, con mayúscula, minúscula, número y carácter especial"
               @focus="avisarRequisitosPassword"
               :rules="reglasPassword(() => !editando)"
               autocomplete="new-password"
@@ -326,6 +328,7 @@ import {
   reglasNombre,
   reglasCorreo,
   reglasTelefono,
+  ponerTelefono,
   reglasPassword,
 } from '../utils/validaciones.js'
 
@@ -334,6 +337,9 @@ const dependenciasStore = useDependenciasStore()
 const $q = useQuasar()
 
 onMounted(async () => {
+  // Los stores cargan una sola vez: se recargan para no mostrar dependencias o apoyos ya cambiados
+  // desde Dependencias o Responsables
+  store.cargarSupervisores()
   if (dependenciasStore.cargarDependencias) {
     await dependenciasStore.cargarDependencias()
   }
@@ -453,7 +459,7 @@ function avisarRequisitosPassword() {
     type: 'info',
     icon: 'lock',
     message:
-      'Requisitos de la contraseña: mínimo 8 caracteres, al menos una mayúscula, una minúscula y un número.',
+      'Requisitos de la contraseña: mínimo 8 caracteres, al menos una mayúscula, una minúscula, un número y un carácter especial (! @ # . - _).',
     position: 'top',
     timeout: 4000,
   })

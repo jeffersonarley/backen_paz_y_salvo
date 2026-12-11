@@ -69,10 +69,14 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
         // --- DEVUELTO: vuelve a Borrador con la observación para que el contratista corrija ---
         // El contratista necesita saber qué corregir: la observación es obligatoria
         const observaciones = typeof observaciones_supervisor === 'string'
-            ? observaciones_supervisor.trim().slice(0, 1000)
+            ? observaciones_supervisor.trim()
             : '';
         if (!observaciones) {
             throw new AppError('Debe indicar una observación para devolver la solicitud al contratista.', 400);
+        }
+        // Igual que el rechazo de un área: antes se cortaba en silencio y se perdía el final del texto
+        if (observaciones.length > 1000) {
+            throw new AppError('La observación no puede superar 1000 caracteres.', 400);
         }
 
         // Transición atómica: solo si el contrato sigue en un estado rechazable

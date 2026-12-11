@@ -22,7 +22,7 @@ jest.mock('../src/services/plantillaService', () => {
     obtenerDependenciasConResponsables: jest.fn(async () => []),
     obtenerPlantillaContrato: jest.fn(async () => ({
       tipo: 'COMPLETA',
-      filas: [{ id_fila: 1, aplica: true, dependencia_id: 'dep-1', responsables: [] }],
+      filas: [{ id_fila: 1, aplica: true, dependencia_id: '507f1f77bcf86cd799439091', responsables: [] }],
     })),
   };
 });
@@ -286,21 +286,21 @@ describe('casos de borde de plantillaController', () => {
     Contrato.findById.mockResolvedValue(contrato);
     const plantillaService = require('../src/services/plantillaService');
     plantillaService.obtenerDependenciasConResponsables.mockResolvedValue([
-      { _id: 'dep-1', nombre_dependencia: 'Gestión Tecnológica (TIC)', activo: true, responsables_ids: [] },
+      { _id: '507f1f77bcf86cd799439091', nombre_dependencia: 'Gestión Tecnológica (TIC)', activo: true, responsables_ids: [] },
     ]);
 
     const { res } = await ejecutar(
       plantillaController.actualizarPlantilla,
       {
         usuario: { id: ID_USUARIO, rol: 'Supervisor' },
-        body: { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, dependencia_id: 'dep-1', aplica: true }] },
+        body: { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, dependencia_id: '507f1f77bcf86cd799439091', aplica: true }] },
         params: { id: ID_CONTRATO },
         query: {},
       }
     );
 
     expect(res.statusCode).toBe(200);
-    expect(contrato.plantilla_firmantes[0].dependencia_id).toBe('dep-1');
+    expect(contrato.plantilla_firmantes[0].dependencia_id).toBe('507f1f77bcf86cd799439091');
     expect(contrato.plantilla_firmantes[0].dependencia_nombre).toBe('Gestión Tecnológica (TIC)');
   });
 
@@ -312,7 +312,7 @@ describe('casos de borde de plantillaController', () => {
       plantillaController.actualizarPlantilla,
       {
         usuario: { id: ID_USUARIO, rol: 'Supervisor' },
-        body: { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, dependencia_id: 'no-existe-en-base', aplica: true }] },
+        body: { plantilla_tipo: 'PERSONALIZADA', filas: [{ id_fila: 1, dependencia_id: '507f1f77bcf86cd799439092', aplica: true }] },
         params: { id: ID_CONTRATO },
         query: {},
       }
@@ -320,6 +320,30 @@ describe('casos de borde de plantillaController', () => {
 
     expect(res.statusCode).toBe(200);
     expect(contrato.plantilla_firmantes[0].dependencia_id).toBeNull();
+  });
+
+  test('actualizarPlantilla rechaza filas con forma imposible (antes se descartaban y respondía 200)', async () => {
+    const casos = [
+      [{ filas: 'x' }, /como una lista/],
+      [{ filas: ['x'] }, /debe ser un objeto/],
+      [{ filas: [{ id_fila: 99 }] }, /no existe en el formato/],
+      [{ filas: [{ id_fila: 1, dependencia_id: 'zzz' }] }, /no es válida/],
+      [{ filas: [{ id_fila: 1, responsables: 'x' }] }, /como una lista/],
+      [{ filas: [{ id_fila: 1, responsables: ['zzz'] }] }, /no son válidos/],
+    ];
+    for (const [cuerpo, mensaje] of casos) {
+      const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, save: jest.fn() };
+      Contrato.findById.mockResolvedValue(contrato);
+      const error = await ejecutarEsperandoError(plantillaController.actualizarPlantilla, {
+        usuario: { id: ID_USUARIO, rol: 'Supervisor' },
+        body: { plantilla_tipo: 'PERSONALIZADA', ...cuerpo },
+        params: { id: ID_CONTRATO },
+        query: {},
+      });
+      expect(error.statusCode).toBe(400);
+      expect(error.message).toMatch(mensaje);
+      expect(contrato.save).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -407,7 +431,7 @@ describe('casos de borde de supervisionController', () => {
     Contrato.findOneAndUpdate.mockResolvedValue({ _id: ID_CONTRATO, estado: 'Pendiente de Firmas' });
     Contrato.updateOne.mockRejectedValue(new Error('base de datos no disponible'));
     DependenciaArea.find.mockResolvedValue([
-      { _id: 'dep-1', nombre_dependencia: 'TIC', activo: true, responsable_id: 'r1', responsables_ids: ['r1'] },
+      { _id: '507f1f77bcf86cd799439091', nombre_dependencia: 'TIC', activo: true, responsable_id: 'r1', responsables_ids: ['r1'] },
     ]);
     TrazabilidadFirma.insertMany.mockRejectedValue(new Error('fallo al abrir casilleros'));
 
@@ -428,7 +452,7 @@ describe('casos de borde de supervisionController', () => {
       ),
     }));
     DependenciaArea.find.mockResolvedValue([
-      { _id: 'dep-1', nombre_dependencia: 'TIC', activo: true, responsable_id: 'r1', responsables_ids: ['r1'] },
+      { _id: '507f1f77bcf86cd799439091', nombre_dependencia: 'TIC', activo: true, responsable_id: 'r1', responsables_ids: ['r1'] },
     ]);
 
     const error = await ejecutarEsperandoError(

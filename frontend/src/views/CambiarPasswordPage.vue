@@ -144,7 +144,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const consejos = [
-  { icono: 'password', texto: 'Mínimo 8 caracteres, con mayúscula, minúscula y número.' },
+  { icono: 'password', texto: 'Mínimo 8 caracteres, con mayúscula, minúscula, número y un carácter especial (! @ # . - _).' },
   {
     icono: 'block',
     texto: 'No reutilice la contraseña que le entregaron ni la de otros sistemas.',

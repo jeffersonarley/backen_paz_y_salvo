@@ -346,7 +346,9 @@ describe('usuarioController.eliminarUsuario', () => {
   const sinHistorial = () => {
     Contrato.exists = jest.fn().mockResolvedValue(null);
     TrazabilidadFirma.exists = jest.fn().mockResolvedValue(null);
-    DependenciaArea.exists = jest.fn().mockResolvedValue(null);
+    // Dependencias a cargo: ninguna
+    DependenciaArea.find = jest.fn().mockReturnValue({ select: jest.fn().mockResolvedValue([]) });
+    DependenciaArea.deleteMany = jest.fn().mockResolvedValue({ deletedCount: 0 });
     Usuario.exists = jest.fn().mockResolvedValue(null);
   };
 

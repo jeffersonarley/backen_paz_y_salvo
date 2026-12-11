@@ -176,7 +176,7 @@ const paths = {
         password: texto('Contraseña inicial', { format: 'password', maxLength: 128 }),
         rol: { type: 'string', enum: ROLES },
         documento: texto('Número de documento: solo números, de 5 a 10 dígitos (obligatorio para contratistas)'),
-        telefono: texto('Teléfono'),
+        telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (opcional)', { example: '3001234567' }),
         cargo: texto('Cargo'),
         dependencia_id: idMongo('Dependencia (obligatoria para Responsables de Área)'),
         apoyo_supervision_id: idMongo('Supervisor al que apoya (opcional, solo Responsables de Área)')
@@ -254,7 +254,7 @@ const paths = {
         nombre_completo: texto('Nombre completo'),
         correo_institucional: texto('Correo', { format: 'email' }),
         documento: texto('Número de documento: solo números, de 5 a 10 dígitos (no se puede quitar a un contratista)'),
-        telefono: texto('Teléfono'),
+        telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (opcional)', { example: '3001234567' }),
         cargo: texto('Cargo'),
         password: texto('Nueva contraseña (opcional)', { format: 'password' }),
         rol: { type: 'string', enum: ROLES },
@@ -324,7 +324,7 @@ const paths = {
       tag: 'Contratos', roles: ['Contratista'], resumen: 'Actualizar contrato en Borrador o Rechazado',
       params: [pathId()],
       body: cuerpo(objeto({
-        telefono: texto('Teléfono', { maxLength: 30 }),
+        telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (se quitan espacios y guiones)', { maxLength: 30, example: '3001234567' }),
         dependencia: idMongo('Dependencia'),
         objeto_contractual: texto('Objeto contractual', { maxLength: 2000 }),
         fecha_inicio: { type: 'string', format: 'date' },
@@ -624,7 +624,7 @@ const paths = {
 };
 
 schemas.NuevoContrato = objeto({
-  telefono: texto('Teléfono', { maxLength: 30, example: '3001234567' }),
+  telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (se quitan espacios y guiones)', { maxLength: 30, example: '3001234567' }),
   dependencia: idMongo('Dependencia del contrato'),
   objeto_contractual: texto('Objeto contractual', { maxLength: 2000 }),
   fecha_inicio: { type: 'string', format: 'date' },

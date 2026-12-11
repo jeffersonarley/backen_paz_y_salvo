@@ -1,3 +1,5 @@
+import { nextTick } from 'vue'
+
 // Reglas de los formularios de usuarios (Usuarios, Supervisores y Contratistas).
 // El servidor aplica las mismas validaciones (utils/validarUsuario.js y utils/documento.js).
 
@@ -47,19 +49,40 @@ export const reglasCorreo = [
   (v) => String(v || '').trim().length <= 100 || 'Máximo 100 caracteres',
 ]
 
-// Teléfono: de 10 a 15 dígitos (se permiten espacios, guiones y un "+" inicial), igual que en la solicitud
+// Teléfono: exactamente 10 dígitos (celular o fijo de Colombia, sin el indicativo +57), igual que
+// en el servidor. Se permiten espacios y guiones al escribirlo.
 export const limpiarTelefono = (v) => String(v || '').replace(/[\s-]/g, '')
+export const MENSAJE_TELEFONO = 'Debe tener 10 dígitos, sin el indicativo +57 (ej. 3001234567)'
 export function reglasTelefono(obligatorio = () => true) {
   return [
     (v) => !obligatorio() || !!String(v || '').trim() || 'El teléfono es obligatorio',
-    (v) =>
-      !String(v || '').trim() ||
-      /^\+?\d{10,15}$/.test(limpiarTelefono(v)) ||
-      'Debe tener de 10 a 15 dígitos (ej. 3001234567)',
+    (v) => !String(v || '').trim() || /^\d{10}$/.test(limpiarTelefono(v)) || MENSAJE_TELEFONO,
   ]
 }
 
-// Contraseña: mínimo 8 caracteres con mayúscula, minúscula y número (opcional al editar)
+// Lo que se escribe o pega en un campo de teléfono queda en solo dígitos y máximo 10. Si se pega
+// con el indicativo de Colombia (+57 o 57 delante de 10 dígitos), se quita.
+export function soloDigitosTelefono(v) {
+  let digitos = String(v ?? '').replace(/\D/g, '')
+  if (digitos.length === 12 && digitos.startsWith('57')) digitos = digitos.slice(2)
+  return digitos.slice(0, 10)
+}
+
+// Para @update:model-value de un campo de teléfono: primero se deja lo escrito y en el siguiente
+// ciclo se limpia (si se limpiara de una vez y quedara igual que antes, el campo seguiría
+// mostrando la letra escrita)
+export function ponerTelefono(destino, valor, campo = 'telefono') {
+  destino[campo] = valor
+  nextTick(() => {
+    destino[campo] = soloDigitosTelefono(valor)
+  })
+}
+
+// Carácter especial de la contraseña: cualquier signo que no sea letra (las tildes y la ñ son
+// letras), número ni espacio. Igual que en el servidor (backend/src/utils/validarPassword.js).
+export const CARACTER_ESPECIAL = /[^\p{L}\p{N}\s]/u
+
+// Contraseña: mínimo 8 caracteres con mayúscula, minúscula, número y carácter especial (opcional al editar)
 export function reglasPassword(obligatoria = () => true) {
   const vacia = (v) => !v
   return [
@@ -69,5 +92,9 @@ export function reglasPassword(obligatoria = () => true) {
     (v) => vacia(v) || /[A-Z]/.test(v) || 'Debe incluir al menos una mayúscula',
     (v) => vacia(v) || /[a-z]/.test(v) || 'Debe incluir al menos una minúscula',
     (v) => vacia(v) || /[0-9]/.test(v) || 'Debe incluir al menos un número',
+    (v) =>
+      vacia(v) ||
+      CARACTER_ESPECIAL.test(v) ||
+      'Debe incluir al menos un carácter especial (! @ # . - _)',
   ]
 }

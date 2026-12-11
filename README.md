@@ -127,7 +127,9 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
 **Solicitud**
 
 - **Número de contrato:** lo asigna el servidor (`CNT-AAAA-NNN`, consecutivo por vigencia); no se edita.
-- **Teléfono:** mínimo 10 dígitos, solo números.
+- **Teléfono:** exactamente 10 dígitos, solo números y sin el indicativo +57. El campo descarta letras
+  y espacios, y si se pega «+57 300 123 4567» deja 3001234567. Los teléfonos ya guardados solo se
+  revalidan si se cambian.
 - **Fechas:** inicio y terminación en días hábiles (lunes a viernes **no festivos** de Colombia). La
   terminación no puede ser pasada ni anterior al inicio. Entre ambas debe haber **mínimo 15 días y
   máximo 1 mes**.
@@ -136,12 +138,24 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   el número del contrato en SECOP y la fecha del contrato, y si el contratista tiene un supervisor
   activo o un apoyo que lo atienda. Si un dato de fecha no sirve, el mensaje sugiere un día hábil
   (DD/MM/AAAA).
+- **Una sola solicitud por contrato de SECOP:** no se puede crear ni guardar una solicitud con un
+  número de SECOP que ya tiene otra (sin importar mayúsculas ni espacios). Si es del mismo
+  contratista, el mensaje le indica cuál continuar; si es de otro, no revela de quién es. Si ya
+  existían duplicados de antes, solo la solicitud más antigua de ese número se puede enviar.
+- **Firmas:** aprobar, tanto el supervisor como cada área, exige dibujar, pegar o cargar la firma;
+  sin imagen de la firma la casilla no se aprueba.
 - **Rechazo de un área:** la observación es obligatoria (máx. 1000 caracteres). Si el motivo son
   bienes, el área marca cuáles faltan: el contratista los ve en su panel, en «Corregir» y en el correo,
   y quedan en la auditoría.
 - **Ampliar plazo:** el coordinador, su apoyo o el administrador eligen un día hábil posterior a la
   terminación actual y como máximo un mes después de hoy. Si la terminación ya llega a ese límite,
-  el botón aparece deshabilitado y explica por qué.
+  el botón aparece deshabilitado y explica por qué. El motivo es opcional, de máximo 500 caracteres.
+- **Plantilla personalizada:** solo se guardan filas del formato GCCON-F-088 con dependencias y
+  responsables válidos; las filas que el formato ya retiró se ignoran.
+- **Devolución del supervisor:** el motivo es obligatorio (máx. 1000 caracteres; si es más largo se
+  rechaza en lugar de cortarse).
+- **Botón «Firmar» en Solicitudes:** solo aparece si el usuario tiene una casilla pendiente en esa
+  solicitud (propia o del coordinador al que suple). Quien ya firmó deja de verlo.
 
 **Usuarios y dependencias**
 
@@ -156,6 +170,15 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   - el apoyo de alguien;
   - un firmante con casillas pendientes.
 - Un usuario inactivo no puede asignarse como responsable ni como apoyo.
+- El cargo de un usuario es texto de máximo 100 caracteres.
+- Un coordinador no cambia su propio nombre, correo, documento ni dependencias (son
+  los datos con los que firma): se los corrige el administrador. Sí elige su plantilla y su apoyo.
+- La plantilla predeterminada de un coordinador debe ser una de las existentes.
+- El código de las dependencias (DEP-01, DEP-02…) es solo un número de fila en orden alfabético:
+  no se escribe al crearla.
+- Al eliminar un coordinador recién creado se borra también su dependencia «<nombre> - Supervisión»
+  si nadie más la usa (sin firmas, solicitudes, plantillas ni otros usuarios). Si alguien la usa, la
+  eliminación se bloquea y explica por qué.
 - Solo los Responsables de Área y los Coordinadores quedan a cargo de una dependencia y firman en
   la plantilla. Si cambian a otro rol, dejan de estar a cargo y el siguiente responsable queda como
   principal.
@@ -171,7 +194,9 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
 - **Almacén e Inventarios es una fila fija del formato**, no una dependencia: no tiene casilla de
   firma (se cumple con el reporte de Mi Inventario anexo) y no se puede crear una dependencia con
   ese nombre.
-- Contraseñas: de 8 a 128 caracteres, con mayúscula, minúscula y número. La recuperación
+- Contraseñas: de 8 a 128 caracteres, con mayúscula, minúscula, número y **carácter especial**
+  (por ejemplo `! @ # . - _`; las tildes, la ñ y los espacios no cuentan). La regla aplica al crear,
+  restablecer o cambiar una contraseña; las contraseñas que ya existen siguen sirviendo para entrar. La recuperación
   funciona con el correo o el número de documento, mediante un enlace con un código de un solo uso.
 
 ---

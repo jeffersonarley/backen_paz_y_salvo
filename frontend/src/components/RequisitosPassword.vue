@@ -22,6 +22,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { CARACTER_ESPECIAL } from '../utils/validaciones.js'
 
 const props = defineProps({
   password: { type: String, default: '' },
@@ -37,6 +38,7 @@ const reglas = computed(() => {
     { texto: 'Una letra mayúscula', ok: /[A-Z]/.test(p) },
     { texto: 'Una letra minúscula', ok: /[a-z]/.test(p) },
     { texto: 'Un número', ok: /[0-9]/.test(p) },
+    { texto: 'Un carácter especial (! @ # . - _)', ok: CARACTER_ESPECIAL.test(p) },
   ]
   if (props.actual !== null) {
     lista.push({ texto: 'Distinta de la contraseña actual', ok: !!p && p !== props.actual })
@@ -49,13 +51,17 @@ const reglas = computed(() => {
 const nivel = computed(() => {
   const p = props.password || ''
   if (!p) return 0
-  const basicos = [p.length >= 8, /[A-Z]/.test(p), /[a-z]/.test(p), /[0-9]/.test(p)].filter(
-    Boolean,
-  ).length
-  if (basicos < 4) return basicos >= 2 ? 1 : 0
+  const basicos = [
+    p.length >= 8,
+    /[A-Z]/.test(p),
+    /[a-z]/.test(p),
+    /[0-9]/.test(p),
+    CARACTER_ESPECIAL.test(p),
+  ].filter(Boolean).length
+  if (basicos < 5) return basicos >= 3 ? 1 : 0
   let puntos = 2
   if (p.length >= 12) puntos++
-  if (/[^A-Za-z0-9]/.test(p)) puntos++
+  if (p.length >= 16) puntos++
   return Math.min(puntos, 4)
 })
 const colorNivel = computed(

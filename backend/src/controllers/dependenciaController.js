@@ -16,10 +16,12 @@ const ROLES_RESPONSABLE = ['ResponsableArea', 'Supervisor'];
 const normalizarListaIds = (valor) => {
     if (valor === undefined || valor === null) return null;
     const lista = Array.isArray(valor) ? valor : [valor];
-    const ids = lista
-        .filter((id) => typeof id === 'string' && mongoose.isValidObjectId(id))
-        .map((id) => String(id));
-    return [...new Set(ids)];
+    // Un id no válido es un error: antes se descartaba en silencio y la dependencia podía quedar
+    // sin responsables (por ejemplo, con un objeto {label, value} en lugar del id)
+    if (lista.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) {
+        throw new AppError('Uno o varios responsables indicados no son válidos.', 400);
+    }
+    return [...new Set(lista.map(String))];
 };
 
 // Valida que los usuarios existan y puedan ser responsables de una dependencia
@@ -180,7 +182,13 @@ exports.actualizarDependencia = asyncHandler(async (req, res) => {
         await exigirNombreDependenciaLibre(nombre, dependencia._id);
         dependencia.nombre_dependencia = nombre;
     }
-    if (activo !== undefined) dependencia.activo = !!activo;
+    if (activo !== undefined) {
+        // Debe ser booleano: el texto "false" se tomaba como verdadero y la dejaba activa
+        if (typeof activo !== 'boolean') {
+            throw new AppError('Debe indicar el campo "activo" (true/false).', 400);
+        }
+        dependencia.activo = activo;
+    }
 
     await dependencia.save();
 

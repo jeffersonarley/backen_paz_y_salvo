@@ -100,6 +100,16 @@ describe('utilidades', () => {
     expect(validarPassword('Corta1').valida).toBe(false);
     expect(validarPassword('ClaveSegura123!').valida).toBe(true);
   });
+  test('la contraseña exige un carácter especial (las tildes, la ñ y los espacios no cuentan)', () => {
+    const sinEspecial = validarPassword('ClaveSegura123');
+    expect(sinEspecial.valida).toBe(false);
+    expect(sinEspecial.mensaje).toMatch(/carácter especial/);
+    expect(validarPassword('Contraseña123').valida).toBe(false);
+    expect(validarPassword('Canción Larga 1').valida).toBe(false);
+    for (const ok of ['Clave.2026x', 'Clave-2026x', 'Clave_2026x', 'Clave@2026x', 'Clave#2026x', 'Clave2026x¿']) {
+      expect(validarPassword(ok).valida).toBe(true);
+    }
+  });
 });
 
 describe('configuración obligatoria', () => {

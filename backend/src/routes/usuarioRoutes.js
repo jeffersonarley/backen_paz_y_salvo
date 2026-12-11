@@ -16,6 +16,12 @@ const validarUsuario = [
   validarCampos
 ];
 
+// Al editar, el correo (si llega) sigue la misma regla que al crear: antes se aceptaba uno de 250 caracteres
+const validarEdicionUsuario = [
+  body('correo_institucional').optional().isString().withMessage('Correo institucional inválido.').bail().trim().isEmail().withMessage('Correo institucional inválido.'),
+  validarCampos
+];
+
 // Crear usuario respetando la cadena jerárquica (Admin crea Supervisores y Responsables; Supervisor crea Contratistas/Responsables)
 router.post('/', verificarToken, verificarRol('Administrador', 'Supervisor'), verificarJerarquia, validarUsuario, usuarioController.crearUsuario);
 
@@ -38,9 +44,9 @@ router.get('/firmantes', verificarToken, verificarRol('Administrador', 'Supervis
 
 // Consultar y actualizar un usuario específico
 router.get('/:id', verificarToken, usuarioController.obtenerUsuario);
-router.patch('/:id', verificarToken, verificarRol('Administrador', 'Supervisor'), usuarioController.actualizarUsuario);
+router.patch('/:id', verificarToken, verificarRol('Administrador', 'Supervisor'), validarEdicionUsuario, usuarioController.actualizarUsuario);
 // Alias PUT: el frontend actualiza usuarios con PUT
-router.put('/:id', verificarToken, verificarRol('Administrador', 'Supervisor'), usuarioController.actualizarUsuario);
+router.put('/:id', verificarToken, verificarRol('Administrador', 'Supervisor'), validarEdicionUsuario, usuarioController.actualizarUsuario);
 router.delete('/:id', verificarToken, verificarRol('Administrador'), usuarioController.eliminarUsuario);
 
 module.exports = router;

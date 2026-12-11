@@ -41,12 +41,14 @@ function lunesHabilFuturo(distancias = [18]) {
 // Las fechas del contrato son obligatorias para enviar; los borradores de prueba que no las
 // traen reciben unas válidas (lunes y viernes hábiles de semanas futuras)
 // (también el objeto contractual, el número SECOP y la fecha del contrato, que se exigen al enviar)
+// Un número SECOP distinto por solicitud: un contrato de SECOP tiene un solo trámite
+let siguienteSecopPrueba = 8100000;
 async function asegurarFechas(id) {
   const c = await Contrato.findById(id).select('fecha_inicio fecha_fin objeto_contractual numero_secop fecha_contrato');
   if (!c) return;
   const datos = {};
   if (!c.objeto_contractual) datos.objeto_contractual = 'Objeto contractual PRUEBA';
-  if (!c.numero_secop) datos.numero_secop = 'CO1.PCCNTR.1234567';
+  if (!c.numero_secop) datos.numero_secop = `CO1.PCCNTR.${siguienteSecopPrueba++}`;
   if (!c.fecha_contrato) datos.fecha_contrato = new Date(Date.now() - 30 * 86400000);
   if (!c.fecha_inicio || !c.fecha_fin) {
     const inicio = lunesHabilFuturo([18]);
@@ -207,7 +209,13 @@ describe('Flujo contractual completo (Flujos 2-4)', () => {
   });
 
   test('responsable aprueba firma y pasa a firma del contratista (200)', async () => {
-    const res = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR}`).send({ contratoId, accion: 'Aprobar' });
+    // Sin la imagen de la firma no se aprueba (antes quedaba aprobada en blanco)
+    const sinFirma = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR}`).send({ contratoId, accion: 'Aprobar' });
+    expect(sinFirma.status).toBe(400);
+    expect(sinFirma.body.mensaje).toMatch(/Dibuje su firma/);
+    expect((await Contrato.findById(contratoId)).estado).toBe('Pendiente de Firmas');
+
+    const res = await request(app).post('/api/firmas/procesar').set('Authorization', `Bearer ${tokenR}`).send({ contratoId, accion: 'Aprobar', firma_base64: PNG_1X1 });
     expect(res.status).toBe(200);
     const c = await Contrato.findById(contratoId);
     expect(c.estado).toBe('Pendiente de Firma del Contratista');
@@ -648,6 +656,16 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     const lista = await request(app).get('/api/contratos').set('Authorization', `Bearer ${tokenC}`);
     const enLista = (Array.isArray(lista.body) ? lista.body : lista.body.contratos).find((c) => c._id === id);
     expect(new Date(enLista.fecha_envio).getTime()).toBe(segundo.getTime());
+  });
+
+  test('la observación al devolver admite máximo 1000 caracteres (no se corta en silencio)', async () => {
+    const id = await crearContrato('CT-OBS-1');
+    expect((await enviar(id)).status).toBe(200);
+    const larga = await evaluar(id, false, { observaciones_supervisor: 'O'.repeat(1001) });
+    expect(larga.status).toBe(400);
+    expect(larga.body.mensaje).toBe('La observación no puede superar 1000 caracteres.');
+    expect((await Contrato.findById(id)).estado).toBe('EnProceso');
+    expect((await evaluar(id, false, { observaciones_supervisor: 'O'.repeat(1000) })).status).toBe(200);
   });
 
   test('textos demasiado largos al editar responden con un mensaje en español', async () => {
@@ -1367,17 +1385,24 @@ describe('Flujo multi-área: brechas cerradas', () => {
     await DependenciaArea.updateOne({ _id: sinResp._id }, { $set: { activo: false } });
   });
 
-  test('la plantilla guarda como texto plano los nombres escritos a mano (sin HTML) y descarta filas fuera de 1-14', async () => {
+  test('la plantilla guarda como texto plano los nombres escritos a mano (sin HTML) y rechaza filas fuera del formato', async () => {
     const antes = (await Contrato.findById(id).lean()).plantilla_firmantes;
     // La plantilla se cambia durante la revisión del supervisor (la solicitud está en EnProceso)
     expect((await Contrato.findById(id)).estado).toBe('EnProceso');
     try {
+      const filaValida = { id_fila: 2, aplica: true, nombres: ['<img src=x onerror=alert(1)>Ana Pérez', 'x'.repeat(500)], dependencia_nombre: '<script>alert(1)</script>Archivo' };
+      // Una fila que no existe en el formato se rechaza sin guardar nada (antes se descartaba y respondía 200)
+      const conFilaMala = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
+        plantilla_tipo: 'PERSONALIZADA',
+        filas: [filaValida, { id_fila: 99, aplica: true, nombres: ['Fila inexistente'] }]
+      });
+      expect(conFilaMala.status).toBe(400);
+      expect(conFilaMala.body.mensaje).toMatch(/La fila 99 no existe/);
+      expect((await Contrato.findById(id).lean()).plantilla_firmantes).toEqual(antes);
+
       const res = await request(app).put(`/api/contratos/${id}/plantilla`).set(auth(tokenS)).send({
         plantilla_tipo: 'PERSONALIZADA',
-        filas: [
-          { id_fila: 2, aplica: true, nombres: ['<img src=x onerror=alert(1)>Ana Pérez', 'x'.repeat(500)], dependencia_nombre: '<script>alert(1)</script>Archivo' },
-          { id_fila: 99, aplica: true, nombres: ['Fila inexistente'] }
-        ]
+        filas: [filaValida]
       });
       expect(res.status).toBe(200);
       const guardado = (await Contrato.findById(id).lean()).plantilla_firmantes;
@@ -2189,15 +2214,44 @@ describe('Reglas de la solicitud: número consecutivo, teléfono, fechas y horar
     expect((await request(app).put(`/api/contratos/${id}`).set(auth(tokenC)).send({ numero_secop: 'X' })).status).toBe(400);
   });
 
+  test('un contrato de SECOP tiene una sola solicitud (también entre contratistas)', async () => {
+    const primera = await crear({ vigencia: 2037, numero_secop: 'CO1.PCCNTR.5550001' });
+    expect(primera.status).toBe(201);
+    // El mismo contratista, aunque lo escriba en minúsculas: se le indica su solicitud
+    const repetida = await crear({ vigencia: 2037, numero_secop: 'co1.pccntr.5550001' });
+    expect(repetida.status).toBe(409);
+    expect(repetida.body.mensaje).toMatch(new RegExp(primera.body.contrato.numero_contrato));
+
+    // Otro contratista: se rechaza sin revelar de quién es la solicitud
+    const otro = await crearUsuario({ nombre_completo: 'Cont Secop Dos', correo_institucional: 'cont.secop2@empresa.edu', password_hash: await bcrypt.hash(PASS, 8), rol: 'Contratista', supervisor_id: supervisor._id });
+    const tokenOtro = (await login(otro.correo_institucional)).body.token;
+    const ajena = await request(app).post('/api/contratos').set(auth(tokenOtro))
+      .send({
+        vigencia: 2037, telefono: '3001234567', dependencia: area._id.toString(),
+        bienes: [{ descripcion: 'Portátil PRUEBA', codigo_inventario: 'INV-REG' }], numero_secop: 'CO1.PCCNTR.5550001'
+      });
+    expect(ajena.status).toBe(409);
+    expect(ajena.body.mensaje).not.toMatch(new RegExp(primera.body.contrato.numero_contrato));
+
+    // Al editar otro borrador tampoco se puede poner ese número; volver a enviar el propio sí
+    const segunda = await crear({ vigencia: 2037, numero_secop: 'CO1.PCCNTR.5550002' });
+    expect((await request(app).put(`/api/contratos/${segunda.body.contrato._id}`).set(auth(tokenC)).send({ numero_secop: 'CO1.PCCNTR.5550001' })).status).toBe(409);
+    expect((await request(app).put(`/api/contratos/${primera.body.contrato._id}`).set(auth(tokenC)).send({ numero_secop: 'CO1.PCCNTR.5550001' })).status).toBe(200);
+  });
+
   test('ciudad y regional quedan San Gil / Santander por defecto', async () => {
     const res = await crear({ vigencia: 2034 });
     expect(res.body.contrato.ciudad).toBe('San Gil');
     expect(res.body.contrato.regional).toBe('Santander');
   });
 
-  test('el teléfono exige mínimo 10 dígitos numéricos', async () => {
+  test('el teléfono exige exactamente 10 dígitos numéricos', async () => {
     expect((await crear({ telefono: '300123' })).status).toBe(400);
     expect((await crear({ telefono: '300-ABC-4567' })).status).toBe(400);
+    const largo = await crear({ telefono: '30012345678' });
+    expect(largo.status).toBe(400);
+    expect(largo.body.mensaje).toBe('El teléfono de contacto debe tener 10 dígitos (solo números, sin el indicativo +57).');
+    expect((await crear({ telefono: '+57 300 123 4567' })).status).toBe(400);
     const ok = await crear({ telefono: '300 123 4567', vigencia: 2035 });
     expect(ok.status).toBe(201);
     expect(ok.body.contrato.telefono).toBe('3001234567');
@@ -2687,6 +2741,10 @@ describe('Plazo vencido, ampliación, apoyo de supervisión y reasignación', ()
     expect((await ampliar(tokenSup, id, dia(hoyColombia(), 45))).status).toBe(400);
     expect((await ampliar(tokenSup, id, dia(hoyColombia(), -1))).status).toBe(400);
     expect((await ampliar(tokenSup, id, 'mañana')).status).toBe(400);
+    // El motivo tiene máximo 500 caracteres: antes uno más largo se cortaba sin avisar
+    const largo = await ampliar(tokenSup, id, fechaValida(), 'm'.repeat(501));
+    expect(largo.status).toBe(400);
+    expect(largo.body.mensaje).toMatch(/500 caracteres/);
     let sabado = dia(hoyColombia(), 2);
     while (new Date(`${sabado}T12:00:00Z`).getUTCDay() !== 6) sabado = dia(sabado, 1);
     expect((await ampliar(tokenSup, id, sabado)).status).toBe(400);
@@ -3636,5 +3694,80 @@ describe('Solo responsables y coordinadores quedan a cargo de una dependencia', 
     const cambio = await request(app).patch(`/api/usuarios/${id1}`).set('Authorization', `Bearer ${tokenS}`).send({ rol: 'Contratista' });
     expect(cambio.status).toBe(200);
     expect(await aCargo()).toEqual({ principal: id2, todos: [id2] });
+  });
+
+  test('un coordinador recién creado se puede eliminar junto con su dependencia de supervisión', async () => {
+    const res = await request(app).post('/api/usuarios').set('Authorization', `Bearer ${tokenA}`).send({
+      nombre_completo: 'Coordinador Borrable', correo_institucional: 'coord.borrable@institucion.edu.co', password: PASS, rol: 'Supervisor', documento: '1095999104'
+    });
+    expect(res.status).toBe(201);
+    const coord = await Usuario.findOne({ correo_institucional: 'coord.borrable@institucion.edu.co' });
+    const propia = await DependenciaArea.findOne({ nombre_dependencia: 'Coordinador Borrable - Supervisión' });
+    expect(String(coord.dependencia_id)).toBe(String(propia._id));
+
+    // Si otro usuario usa esa dependencia, ya es historial: no se elimina
+    const otro = await Usuario.create({ nombre_completo: 'Usa Dependencia', correo_institucional: 'usa.dep@empresa.edu', password_hash: 'x', rol: 'Contratista', dependencia_id: propia._id });
+    expect((await request(app).delete(`/api/usuarios/${coord._id}`).set('Authorization', `Bearer ${tokenA}`)).status).toBe(409);
+    await Usuario.deleteOne({ _id: otro._id });
+
+    const borrado = await request(app).delete(`/api/usuarios/${coord._id}`).set('Authorization', `Bearer ${tokenA}`);
+    expect(borrado.status).toBe(200);
+    expect(await Usuario.findById(coord._id)).toBeNull();
+    expect(await DependenciaArea.findById(propia._id)).toBeNull();
+  });
+});
+
+describe('Edición de usuarios y dependencias: valores que antes se aceptaban', () => {
+  let tokenA, tokenS, dep;
+  const auth = (t) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    tokenA = (await login(admin.correo_institucional)).body.token;
+    tokenS = (await login(supervisor.correo_institucional)).body.token;
+    // Inactiva para no sumar casillas a los flujos de firma de otras pruebas
+    dep = await DependenciaArea.create({ nombre_dependencia: 'Edicion Validada PRUEBA', activo: false, responsable_id: responsable._id, responsables_ids: [responsable._id] });
+  });
+
+  test('al editar, el correo sigue la misma regla que al crear', async () => {
+    const res = await request(app).put(`/api/usuarios/${responsable._id}`).set(auth(tokenA))
+      .send({ correo_institucional: `${'a'.repeat(240)}@institucion.edu.co` });
+    expect(res.status).toBe(400);
+    expect(res.body.mensaje).toMatch(/Correo institucional inválido/);
+    expect((await Usuario.findById(responsable._id)).correo_institucional).toBe(responsable.correo_institucional);
+  });
+
+  test('la plantilla predeterminada debe existir', async () => {
+    const mala = await request(app).put(`/api/usuarios/${supervisor._id}`).set(auth(tokenA)).send({ plantilla_predeterminada: 'XYZ' });
+    expect(mala.status).toBe(400);
+    expect(mala.body.mensaje).toMatch(/plantilla indicada no existe/);
+    const buena = await request(app).put(`/api/usuarios/${supervisor._id}`).set(auth(tokenA)).send({ plantilla_predeterminada: 'completa' });
+    expect(buena.status).toBe(200);
+    expect((await Usuario.findById(supervisor._id)).plantilla_predeterminada).toBe('COMPLETA');
+  });
+
+  test('el coordinador no cambia su propio nombre, correo ni documento (sí su plantilla)', async () => {
+    for (const cambio of [{ correo_institucional: 'otro.correo@institucion.edu.co' }, { nombre_completo: 'Otro Nombre' }, { documento: '1095999105' }]) {
+      const res = await request(app).put(`/api/usuarios/${supervisor._id}`).set(auth(tokenS)).send(cambio);
+      expect(res.status).toBe(403);
+      expect(res.body.mensaje).toMatch(/pídaselo al administrador/);
+    }
+    const mismos = await request(app).put(`/api/usuarios/${supervisor._id}`).set(auth(tokenS))
+      .send({ nombre_completo: supervisor.nombre_completo, correo_institucional: supervisor.correo_institucional, plantilla_predeterminada: 'COMPLETA' });
+    expect(mismos.status).toBe(200);
+  });
+
+  test('la lista de responsables con un id no válido se rechaza y no vacía la dependencia', async () => {
+    for (const lista of [['no-es-id'], [{ label: 'x', value: String(responsable._id) }]]) {
+      const res = await request(app).put(`/api/dependencias/${dep._id}/responsables`).set(auth(tokenA)).send({ responsable_ids: lista });
+      expect(res.status).toBe(400);
+    }
+    const d = await DependenciaArea.findById(dep._id);
+    expect(d.responsables_ids.map(String)).toEqual([String(responsable._id)]);
+  });
+
+  test('"activo" de una dependencia debe ser booleano', async () => {
+    const res = await request(app).put(`/api/dependencias/${dep._id}`).set(auth(tokenA)).send({ activo: 'true' });
+    expect(res.status).toBe(400);
+    expect((await DependenciaArea.findById(dep._id)).activo).toBe(false);
   });
 });

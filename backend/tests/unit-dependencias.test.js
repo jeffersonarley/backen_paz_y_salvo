@@ -135,19 +135,19 @@ describe('dependenciaController.crearDependencia', () => {
     );
   });
 
-  test('descarta los identificadores que no son ObjectId', async () => {
+  test('rechaza los identificadores que no son ObjectId (antes se descartaban sin avisar)', async () => {
     DependenciaArea.findOne.mockResolvedValue(null);
     Usuario.find.mockResolvedValue([usuarioSimulado({ _id: ID_VALIDO, rol: 'ResponsableArea' })]);
     DependenciaArea.create.mockResolvedValue(dependenciaSimulada());
-    DependenciaArea.findById.mockReturnValue({ populate: jest.fn().mockReturnThis() });
-    Usuario.updateOne.mockResolvedValue({ acknowledged: true });
 
-    await ejecutar(
+    const error = await ejecutarEsperandoError(
       controlador.crearDependencia,
       reqDe(undefined, { nombre_dependencia: 'Tercera', responsable_ids: ['no-es-un-id', ID_VALIDO] })
     );
 
-    expect(Usuario.find).toHaveBeenCalledWith({ _id: { $in: [ID_VALIDO] } });
+    expect(error.statusCode).toBe(400);
+    expect(error.message).toMatch(/no son válidos/);
+    expect(DependenciaArea.create).not.toHaveBeenCalled();
   });
 });
 

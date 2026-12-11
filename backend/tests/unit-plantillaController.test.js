@@ -257,9 +257,8 @@ describe('plantillaController.actualizarPlantilla', () => {
         {
           plantilla_tipo: '  personalizada ',
           filas: [
-            { id_fila: 1, dependencia_id: 'dep-tic', responsables: [ID_RESPONSABLE], aplica: true },
-            { id_fila: 'x', responsables: [] },
-            // Fila retirada del formato (Líder SIGA): no se guarda
+            { id_fila: 1, dependencia_id: '507f1f77bcf86cd799439093', responsables: [ID_RESPONSABLE], aplica: true },
+            // Fila retirada del formato (Líder SIGA): puede venir de una plantilla guardada antes; no se guarda
             { id_fila: 10, responsables: [] },
           ],
         },
@@ -285,18 +284,19 @@ describe('plantillaController.actualizarPlantilla', () => {
     );
   });
 
-  test('descarta los identificadores de firmante que no son válidos', async () => {
+  test('rechaza los identificadores de firmante que no son válidos (antes se descartaban)', async () => {
     const contrato = { _id: ID_CONTRATO, estado: 'EnProceso', supervisor: ID_USUARIO, plantilla_tipo: 'PERSONALIZADA', save: jest.fn().mockResolvedValue(undefined) };
     Contrato.findById.mockResolvedValue(contrato);
     Usuario.find.mockResolvedValue([]);
 
-    await ejecutar(
+    const error = await ejecutarEsperandoError(
       controlador.actualizarPlantilla,
       reqDe(undefined, { filas: [{ id_fila: 1, responsables: ['no-valido'] }] }, { id: ID_CONTRATO })
     );
 
+    expect(error.statusCode).toBe(400);
     expect(Usuario.find).not.toHaveBeenCalled();
-    expect(contrato.plantilla_firmantes[0].responsables).toEqual([]);
+    expect(contrato.save).not.toHaveBeenCalled();
   });
 
   test.each([

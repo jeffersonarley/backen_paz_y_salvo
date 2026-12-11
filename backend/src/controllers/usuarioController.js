@@ -10,12 +10,13 @@ const { enviarCorreo, plantillaHtml, escaparHtml, urlSistema } = require('../ser
 const { ROLES_CREABLES_POR_ROL } = require('../middlewares/authMiddleware');
 const validarPassword = require('../utils/validarPassword');
 const { validarDocumento, exigirDocumentoDelRol } = require('../utils/documento');
-const { validarNombre, validarTelefonoOpcional } = require('../utils/validarUsuario');
+const { validarNombre, validarTelefonoOpcional, validarCargoOpcional } = require('../utils/validarUsuario');
 const asyncHandler = require('../utils/asyncHandler');
 const AppError = require('../utils/AppError');
 const { ROLES_QUE_PUEDEN_APOYAR } = require('../utils/apoyoSupervision');
 const { ESTADOS_ANTES_DE_APROBAR, ESTADOS_CERRADOS } = require('../utils/flujo');
 const { hoyColombia } = require('../utils/reglasContrato');
+const { TEMPLATAS } = require('../constants/plantillas');
 
 // Solo estos roles pueden quedar como responsables de una dependencia (igual que en Dependencias):
 // antes un contratista con dependencia_id quedaba como responsable de esa área
@@ -191,6 +192,7 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
     const nombreValido = validarNombre(nombre_completo);
     const correoNormalizado = String(correo_institucional).trim().toLowerCase();
     const telefonoValido = validarTelefonoOpcional(telefono);
+    const cargoValido = validarCargoOpcional(cargo);
 
     const politica = validarPassword(password);
     if (!politica.valida) {
@@ -248,7 +250,7 @@ exports.crearUsuario = asyncHandler(async (req, res) => {
         supervisor_id,
         apoyo_supervision_id: apoyo_supervision_id || null,
         telefono: telefonoValido,
-        cargo,
+        cargo: cargoValido,
         documento: documentoNormalizado
     });
 
@@ -422,17 +424,36 @@ exports.eliminarUsuario = asyncHandler(async (req, res) => {
     // Borrar una cuenta con historial rompe sus vínculos (firmas, solicitudes, dependencias a cargo,
     // apoyo de supervisión): en ese caso se desactiva (PATCH /usuarios/estado/:id), no se borra.
     const id = usuario._id;
-    const [contratos, firmas, dependencias, usuariosVinculados] = await Promise.all([
+    const [contratos, firmas, depsACargo, usuariosVinculados] = await Promise.all([
         Contrato.exists({ $or: [{ usuario: id }, { supervisor: id }, { firmante_supervisor: id }, { 'plantilla_firmantes.responsables': id }] }),
         TrazabilidadFirma.exists({ $or: [{ usuario_id: id }, { firmantes_autorizados: id }] }),
-        DependenciaArea.exists({ $or: [{ responsable_id: id }, { responsables_ids: id }] }),
+        DependenciaArea.find({ $or: [{ responsable_id: id }, { responsables_ids: id }] }).select('nombre_dependencia responsables_ids'),
         Usuario.exists({ $or: [{ supervisor_id: id }, { apoyo_supervision_id: id }] })
     ]);
+    // Al crear un coordinador se le crea sola la dependencia «<nombre> - Supervisión». Si nadie más
+    // la usa (otro responsable, casillas, solicitudes, plantillas o usuarios), no es historial: se
+    // elimina con la cuenta. Antes un coordinador creado por error no se podía eliminar nunca.
+    const dependenciasPropiasSinUso = [];
+    let dependencias = false;
+    for (const dep of depsACargo) {
+        const automatica = dep.nombre_dependencia === `${usuario.nombre_completo} - Supervisión`
+            && (dep.responsables_ids || []).every((r) => String(r) === String(id));
+        const enUso = !automatica || (await Promise.all([
+            TrazabilidadFirma.exists({ area_id: dep._id }),
+            Contrato.exists({ $or: [{ dependencia: dep._id }, { 'plantilla_firmantes.dependencia_id': dep._id }] }),
+            Usuario.exists({ _id: { $ne: id }, dependencia_id: dep._id })
+        ])).some(Boolean);
+        if (enUso) dependencias = true;
+        else dependenciasPropiasSinUso.push(dep._id);
+    }
     if (contratos || firmas || dependencias || usuariosVinculados) {
         throw new AppError('Este usuario tiene historial (solicitudes, firmas, dependencias a cargo o usuarios vinculados) y no se puede eliminar. Desactívelo: su historial se conserva y puede reactivarlo.', 409);
     }
 
     await Usuario.findByIdAndDelete(id);
+    if (dependenciasPropiasSinUso.length) {
+        await DependenciaArea.deleteMany({ _id: { $in: dependenciasPropiasSinUso } });
+    }
 
     await registrar({
         usuario_id: actualId,
@@ -442,7 +463,8 @@ exports.eliminarUsuario = asyncHandler(async (req, res) => {
             usuario_eliminado: id,
             correo: usuario.correo_institucional,
             nombre: usuario.nombre_completo,
-            rol: usuario.rol
+            rol: usuario.rol,
+            ...(dependenciasPropiasSinUso.length ? { dependencias_eliminadas: dependenciasPropiasSinUso } : {})
         }
     });
 
@@ -525,6 +547,20 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
         supervisor_id: supervisorSolicitado
     } = req.body;
 
+    // Quien se edita a sí mismo (el coordinador ajusta su plantilla) no cambia los datos con los que
+    // firma: nombre, correo, documento y dependencias los corrige el administrador (así lo dice Perfil)
+    if (esPropio && req.usuario.rol !== 'Administrador') {
+        const propios = [];
+        if (nombre_completo !== undefined && nombre_completo !== usuario.nombre_completo) propios.push('el nombre');
+        if (correo_institucional !== undefined
+            && (typeof correo_institucional !== 'string' || correo_institucional.trim().toLowerCase() !== usuario.correo_institucional)) propios.push('el correo');
+        if (documento !== undefined && String(documento ?? '').trim() !== String(usuario.documento ?? '')) propios.push('el documento');
+        if (dependencias_ids !== undefined || (dependencia_id !== undefined && String(dependencia_id || '') !== String(usuario.dependencia_id || ''))) propios.push('las dependencias');
+        if (propios.length) {
+            throw new AppError(`No puede cambiar ${propios.join(', ')} de su propia cuenta: pídaselo al administrador.`, 403);
+        }
+    }
+
     if (responsableAjeno) {
         const correoNuevo = typeof correo_institucional === 'string' ? correo_institucional.trim().toLowerCase() : correo_institucional;
         const cambia = [];
@@ -584,11 +620,12 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     if (telefono !== undefined && String(telefono ?? '').trim() !== String(usuario.telefono ?? '')) {
         usuario.telefono = validarTelefonoOpcional(telefono);
     }
-    if (cargo !== undefined) usuario.cargo = cargo;
+    if (cargo !== undefined) usuario.cargo = validarCargoOpcional(cargo);
     let dependenciaALiberar = null;
     // Correo: formato válido y sin duplicados (antes el formulario lo mostraba editable pero se ignoraba)
     if (correo_institucional !== undefined && correo_institucional !== usuario.correo_institucional) {
         const correo = typeof correo_institucional === 'string' ? correo_institucional.trim().toLowerCase() : '';
+        // El formato completo (isEmail, igual que al crear) se revisa en la ruta; esto cubre llamadas directas
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
             throw new AppError('Correo institucional inválido.', 400);
         }
@@ -676,7 +713,13 @@ exports.actualizarUsuario = asyncHandler(async (req, res) => {
     }
 
     if (plantilla_predeterminada !== undefined) {
-        usuario.plantilla_predeterminada = plantilla_predeterminada;
+        // Debe ser una plantilla que exista: con un valor inventado las solicitudes nuevas de sus
+        // contratistas quedaban con una plantilla desconocida
+        const tipo = String(plantilla_predeterminada || '').trim().toUpperCase();
+        if (!TEMPLATAS[tipo]) {
+            throw new AppError('La plantilla indicada no existe.', 400);
+        }
+        usuario.plantilla_predeterminada = tipo;
     }
 
     // Solo el Administrador cambia el supervisor de un contratista. Sus solicitudes que el supervisor

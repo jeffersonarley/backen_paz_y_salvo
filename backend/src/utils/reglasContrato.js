@@ -23,12 +23,13 @@ const aDia = (valor) => {
 
 const { esFinDeSemana, esFestivo, esDiaHabil } = require('./festivos');
 
-// Teléfono: solo números (se permiten espacios, guiones y un "+" inicial al escribirlo), 10 a 15 dígitos
+// Teléfono: exactamente 10 dígitos (celular o fijo de Colombia, sin el indicativo +57). Al
+// escribirlo se permiten espacios y guiones, que se quitan.
 const normalizarTelefono = (telefono) => {
     const texto = String(telefono ?? '').trim();
     const limpio = texto.replace(/[\s-]/g, '');
-    if (!/^\+?\d{10,15}$/.test(limpio)) {
-        throw new AppError('El teléfono de contacto debe tener mínimo 10 dígitos (solo números).', 400);
+    if (!/^\d{10}$/.test(limpio)) {
+        throw new AppError('El teléfono de contacto debe tener 10 dígitos (solo números, sin el indicativo +57).', 400);
     }
     return limpio;
 };

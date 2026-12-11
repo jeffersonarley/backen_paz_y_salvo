@@ -55,7 +55,7 @@ Otros scripts de operación (los de unión, diagnóstico, roles y documentos lee
 | `scripts/seedAdmin.js` / `seedSupervisor.js` | Administrador inicial / supervisor de prueba. |
 | `scripts/normalizarRoles.js`, `migrarDatos.js`, `verificarDocumentos.js` | Mantenimiento de datos legacy. |
 
-> Notas: la política exige contraseñas de 8+ caracteres (mayúscula, minúscula y número).
+> Notas: la política exige contraseñas de 8 a 128 caracteres (mayúscula, minúscula, número y carácter especial).
 > Tras **10** intentos fallidos la cuenta se bloquea 3 min.
 > Con Atlas (`mongodb+srv://`) los scripts usan DNS públicos si el DNS del equipo no resuelve SRV.
 
@@ -225,29 +225,30 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | GET | `/api/usuarios` | Admin / Supervisor | Listar (Supervisor solo ve los suyos) |
 | GET | `/api/usuarios/firmantes` | Admin / Supervisor / apoyo de supervisión | Responsables de Área y Supervisores activos (nombre, correo y rol) para asignar en la plantilla; `?rol=` filtra |
 | GET | `/api/usuarios/:id` | autenticado | Detalle |
-| PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla). Solo un `ResponsableArea` o `Supervisor` queda a cargo de la dependencia que se le asigna; si pasa a otro rol, deja de estar a cargo y el siguiente responsable queda como principal |
+| PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla). Solo un `ResponsableArea` o `Supervisor` queda a cargo de la dependencia que se le asigna; si pasa a otro rol, deja de estar a cargo y el siguiente responsable queda como principal. El correo se valida igual que al crear; `plantilla_predeterminada` debe existir. Quien se edita a sí mismo (sin ser Admin) no cambia su nombre, correo, documento ni dependencias (403) |
 | PATCH | `/api/usuarios/estado/:id` | Admin / Supervisor | Habilitar/deshabilitar en tiempo real |
-| DELETE | `/api/usuarios/:id` | Admin | Eliminar |
+| DELETE | `/api/usuarios/:id` | Admin | Eliminar. Si es un coordinador recién creado, también borra su dependencia «<nombre> - Supervisión» cuando nadie más la usa |
 
 ### Contratos (solicitudes) e inventario
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/contratos` (alias `/nuevo`) | Contratista | Crear solicitud + bienes en `Borrador`. Body: `vigencia`, `telefono`, `dependencia`, `bienes`, fechas. El número lo asigna el servidor |
+| POST | `/api/contratos` (alias `/nuevo`) | Contratista | Crear solicitud + bienes en `Borrador`. Body: `vigencia`, `telefono`, `dependencia`, `bienes`, fechas. El número lo asigna el servidor. Un número de SECOP solo puede tener una solicitud (`409` si ya la tiene otra) |
 | GET | `/api/contratos/siguiente-numero?vigencia=AAAA` | Contratista | Vista previa del próximo consecutivo `CNT-AAAA-NNN` |
 | GET | `/api/contratos/mis-solicitudes` | Contratista | Mis solicitudes con `trazabilidad[]` |
 | GET | `/api/contratos` | todos los roles | Listar por rol. Los `Borrador` (también los devueltos por el supervisor) solo los ve su contratista |
 | GET | `/api/contratos/:id` | dueño / supervisor / admin / responsable | Detalle + bienes + trazabilidad. Un `Borrador` solo lo abre su contratista (los demás reciben `403`; igual en observaciones, adjunto y plantilla) |
-| PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia) |
-| PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario, objeto contractual, número SECOP, fecha del contrato, plazo vigente y horario de oficina). Guarda `fecha_envio` en cada envío |
+| PUT | `/api/contratos/:id` | Contratista | Actualizar en `Borrador` o `Rechazado` (el número no se cambia). Cambiar el SECOP a uno que ya usa otra solicitud responde `409` |
+| PUT | `/api/contratos/:id/enviar` | Contratista | Enviar al supervisor (requiere Mi Inventario, objeto contractual, número SECOP, fecha del contrato, plazo vigente y horario de oficina). Guarda `fecha_envio` en cada envío. Si hay solicitudes duplicadas de antes con el mismo SECOP, solo se envía la más antigua (`409`) |
 | PUT | `/api/contratos/:id/formato` | Contratista dueño | Clasificación, ciudad, dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico») y causal del encabezado, en `Borrador` o `Rechazado`. Si algo está mal, la supervisión devuelve la solicitud con la observación |
 | POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 3 MB: Vercel corta los cuerpos de más de 4,5 MB y el base64 crece un tercio; ante un `413` el frontend muestra el límite) |
-| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. GET acepta `?tipo=` (vista previa de otra plantilla). PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Solo la `PERSONALIZADA` acepta `filas`: las predefinidas responden `400` si se envían y descartan los ajustes guardados. Los nombres escritos a mano se guardan como texto plano. Los firmantes elegidos deben ser Responsables de Área o Supervisores activos (si no, `400`) |
-| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` |
+| GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. GET acepta `?tipo=` (vista previa de otra plantilla). PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Solo la `PERSONALIZADA` acepta `filas`: las predefinidas responden `400` si se envían y descartan los ajustes guardados. Los nombres escritos a mano se guardan como texto plano. Los firmantes elegidos deben ser Responsables de Área o Supervisores activos (si no, `400`). `filas` debe ser una lista de filas del formato: una fila inexistente, una dependencia o un firmante con id inválido o inexistente responden `400`; las filas que el formato retiró se ignoran |
+| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` (obligatoria, máx. 1000 caracteres) |
+| PUT | `/api/contratos/:id/plazo` | Supervisor del contrato, su apoyo o Admin | Ampliar la fecha de terminación de un trámite en curso (día hábil posterior a la actual, máx. un mes desde hoy). `motivo` opcional, texto de máx. 500 caracteres (si no, `400`) |
 | PUT | `/api/contratos/:id/firma-contratista` | Contratista | Firma final; cierra el trámite (`Finalizado`) y envía el PDF por correo |
 | GET | `/api/contratos/:id/pdf` | Contratista dueño / Supervisor (o su apoyo) / Admin | Descargar PDF (solo `Finalizado`) |
 | DELETE | `/api/contratos/:id` | Contratista | Cancelar en `Borrador` |
-| DELETE | `/api/contratos/:id/bienes/:bienId` | Contratista | Eliminar un bien |
+| DELETE | `/api/contratos/:id/bienes/:bienId` | Contratista | Eliminar un bien (`404` si el bien no es de esa solicitud; `400` si es el último) |
 | GET | `/api/contratos/:id/observaciones` | con acceso | Observaciones del trámite |
 
 ### Dependencias (RF-012)
@@ -256,15 +257,15 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 |---|---|---|---|
 | POST | `/api/dependencias` | Supervisor / Admin | Crear dependencia |
 | GET | `/api/dependencias` | autenticado | Listar |
-| PUT | `/api/dependencias/:id` | Supervisor / Admin | Actualizar |
-| POST / PUT | `/api/dependencias/:id/responsable(s)` | Supervisor / Admin | Asignar responsable(s) |
+| PUT | `/api/dependencias/:id` | Supervisor / Admin | Actualizar nombre y `activo` (booleano) |
+| POST / PUT | `/api/dependencias/:id/responsable(s)` | Supervisor / Admin | Asignar responsable(s). Un id no válido en la lista responde 400 (antes se descartaba y la dependencia podía quedar sin responsables) |
 | DELETE | `/api/dependencias/:id` | Supervisor / Admin | Activar/desactivar |
 
 ### Firmas (Flujo 4, RF-013)
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con firma) o rechazar (con observación de máx. 1000 caracteres y, si el motivo son bienes, `bienes_faltantes`: ids de bienes de esa solicitud) |
+| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con `firma_base64` obligatoria: sin imagen responde `400`) o rechazar (con observación de máx. 1000 caracteres y, si el motivo son bienes, `bienes_faltantes`: ids de bienes de esa solicitud) |
 | POST | `/api/firmas/adicional` | otro responsable de la misma dependencia | Firma opcional en una casilla ya aprobada, con su propio código de verificación |
 | GET | `/api/firmas/pendientes` | ResponsableArea / Supervisor / Admin | Casillas pendientes |
 | GET | `/api/firmas/historial` | ResponsableArea / Supervisor / Admin | Historial gestionado |
@@ -332,7 +333,9 @@ que ya tienen su casilla. Apoyo a Novedades ocupa la fila 15 (espacio "OTRO" del
   `Referrer-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options`).
 - **CORS**: lista blanca de orígenes configurada con `CORS_ORIGIN`.
 - **Política de contraseñas** (`src/utils/validarPassword.js`): mínimo 8 caracteres, una
-  mayúscula, una minúscula y un número; aplicada en creación, restablecimiento y cambio.
+  mayúscula, una minúscula, un número y un carácter especial (cualquier símbolo que no sea letra,
+  número ni espacio: la ñ y las tildes no cuentan); aplicada en creación, restablecimiento y cambio.
+  Las contraseñas existentes siguen sirviendo para iniciar sesión.
 - **Validación de entrada** (`express-validator`): en endpoints críticos (login, contrato+bienes,
   usuarios, firmas) con `src/middlewares/validarCampos.js`.
 - **Manejo centralizado de errores** (`src/middlewares/errorHandler.js` + `src/utils/AppError.js`):
@@ -347,7 +350,7 @@ que ya tienen su casilla. Apoyo a Novedades ocupa la fila 15 (espacio "OTRO" del
   las demás cabeceras de seguridad a las páginas de la SPA.
 - **Dependencias:** `npm audit --omit=dev` sin vulnerabilidades en `backend/` y `frontend/`. Vercel
   instala el servidor con el `package.json` de la raíz: mantenga ahí las mismas versiones mínimas.
-- **Reglas de la solicitud** (`src/utils/reglasContrato.js`): teléfono de 10+ dígitos; fecha de
+- **Reglas de la solicitud** (`src/utils/reglasContrato.js`): teléfono de exactamente 10 dígitos (sin +57; se quitan espacios y guiones); fecha de
   terminación no pasada ni en fin de semana y de inicio no en fin de semana; envío al supervisor
   solo en horario de oficina (L–V 8:00–18:00, hora de Colombia, sin festivos); número de contrato
   consecutivo asignado por el servidor con reintento si dos solicitudes chocan.
@@ -514,8 +517,8 @@ http://localhost:3000/api-docs
 - **Reinicio de datos del formato** (`scripts/reiniciarDatosFormato.js`).
 - **Formato de impresión** del certificado en tamaño carta.
 - **Correos con diseño institucional** y logo del SENA (`emailService.plantillaHtml`).
-- **Reglas de la solicitud:** número consecutivo asignado por el servidor, teléfono de 10+
-  dígitos, fechas en días hábiles, envío en horario de oficina; San Gil / Santander por defecto.
+- **Reglas de la solicitud:** número consecutivo asignado por el servidor, teléfono de 10
+  dígitos exactos, fechas en días hábiles, envío en horario de oficina; San Gil / Santander por defecto.
 - **Ajustar plantilla desde el certificado** (frontend, componente `PlantillaContratoDialog`).
 - **Borradores visibles solo para su contratista** (listado y detalle).
 - **Diagnóstico de cuentas** de solo lectura (`scripts/diagnosticoCuenta.js`).

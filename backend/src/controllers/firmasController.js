@@ -354,7 +354,12 @@ Corrija la novedad y vuelva a enviar la solicitud a su supervisor desde el siste
     // ---------------- APROBACIÓN ----------------
     // La imagen de firma se valida ANTES de cambiar cualquier estado (formato PNG/JPEG y tamaño)
     // y se conserva en el servidor para mostrarla en el certificado.
-    const firmaImagen = firma_base64 ? decodificarFirma(firma_base64).toString('base64') : null;
+    // La firma es obligatoria: antes «Aprobar» sin imagen dejaba la casilla firmada y el
+    // certificado mostraba la casilla aprobada en blanco (la interfaz siempre la envía)
+    if (typeof firma_base64 !== 'string' || !firma_base64.trim()) {
+        throw new AppError('Dibuje su firma para aprobar la casilla.', 400);
+    }
+    const firmaImagen = decodificarFirma(firma_base64).toString('base64');
 
     const bienes = await BienEntregado.find({ contrato_id: contrato._id });
     const fechaFirma = new Date();

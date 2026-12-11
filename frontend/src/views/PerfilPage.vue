@@ -346,6 +346,7 @@ import api from '../services/api'
 import RequisitosPassword from '../components/RequisitosPassword.vue'
 import { useAuthStore } from '../stores/authStore'
 import { fechaISOColombia } from '../utils/fechas.js'
+import { CARACTER_ESPECIAL } from '../utils/validaciones.js'
 
 const $q = useQuasar()
 const auth = useAuthStore()
@@ -627,6 +628,7 @@ const requisitos = computed(() => {
     { texto: 'Una mayúscula', ok: /[A-Z]/.test(v) },
     { texto: 'Una minúscula', ok: /[a-z]/.test(v) },
     { texto: 'Un número', ok: /[0-9]/.test(v) },
+    { texto: 'Un carácter especial', ok: CARACTER_ESPECIAL.test(v) },
   ]
 })
 

@@ -31,7 +31,11 @@
         dense
         clearable
         style="width: 360px; max-width: 100%"
-        placeholder="Buscar por nombre, correo, cédula o supervisor"
+        :placeholder="
+          esSupervisor
+            ? 'Buscar por nombre, correo, cédula o teléfono'
+            : 'Buscar por nombre, correo, cédula o supervisor'
+        "
       >
         <template #prepend>
           <q-icon name="search" />
@@ -284,7 +288,9 @@
             />
 
             <q-input
-              v-model="contratista.telefono"
+              :model-value="contratista.telefono"
+              inputmode="numeric"
+              @update:model-value="(v) => ponerTelefono(contratista, v)"
               :label="editando ? 'Teléfono de contacto' : 'Teléfono de contacto *'"
               outlined
               dense
@@ -300,7 +306,7 @@
               :type="mostrarPassword ? 'text' : 'password'"
               outlined
               dense
-              hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
+              hint="Mínimo 8 caracteres, con mayúscula, minúscula, número y carácter especial"
               @focus="avisarRequisitosPassword"
               :rules="reglasPassword(() => !editando)"
               autocomplete="new-password"
@@ -385,7 +391,9 @@ import {
   reglasNombre,
   reglasCorreo,
   reglasTelefono,
+  ponerTelefono,
   reglasPassword,
+  CARACTER_ESPECIAL,
 } from '../utils/validaciones.js'
 
 // Instancia de los Stores
@@ -533,7 +541,7 @@ function avisarRequisitosPassword() {
     type: 'info',
     icon: 'lock',
     message:
-      'Requisitos de la contraseña: mínimo 8 caracteres, al menos una mayúscula, una minúscula y un número.',
+      'Requisitos de la contraseña: mínimo 8 caracteres, al menos una mayúscula, una minúscula, un número y un carácter especial (! @ # . - _).',
     position: 'top',
     timeout: 4000,
   })
@@ -645,6 +653,13 @@ async function guardarContratista() {
 
     if (!/[0-9]/.test(contratista.value.password)) {
       const msg = 'La contraseña debe incluir al menos un número.'
+      errorFormulario.value = msg
+      $q.notify({ type: 'warning', message: msg, position: 'top', timeout: 4000 })
+      return
+    }
+
+    if (!CARACTER_ESPECIAL.test(contratista.value.password)) {
+      const msg = 'La contraseña debe incluir al menos un carácter especial (! @ # . - _).'
       errorFormulario.value = msg
       $q.notify({ type: 'warning', message: msg, position: 'top', timeout: 4000 })
       return

@@ -195,7 +195,9 @@
             />
 
             <q-input
-              v-model="form.telefono"
+              :model-value="form.telefono"
+              inputmode="numeric"
+              @update:model-value="(v) => ponerTelefono(form, v)"
               :label="editando ? 'Teléfono de contacto' : 'Teléfono de contacto *'"
               outlined
               dense
@@ -233,7 +235,7 @@
               outlined
               dense
               autocomplete="new-password"
-              hint="Mínimo 8 caracteres, con mayúscula, minúscula y número"
+              hint="Mínimo 8 caracteres, con mayúscula, minúscula, número y carácter especial"
               :rules="reglasPassword(() => !editando)"
             >
               <template #append>
@@ -311,6 +313,7 @@ import {
   reglasNombre,
   reglasCorreo,
   reglasTelefono,
+  ponerTelefono,
   reglasPassword,
   limpiarDocumento,
   limpiarTelefono,

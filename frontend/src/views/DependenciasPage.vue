@@ -206,19 +206,8 @@
               </div>
             </q-banner>
 
-            <q-input
-              v-model="dependencia.codigo"
-              label="Código de la dependencia *"
-              outlined
-              dense
-              :disable="editando"
-              :rules="[(val) => !!val || 'El código es obligatorio']"
-            >
-              <template #prepend>
-                <q-icon name="tag" color="grey-7" />
-              </template>
-            </q-input>
-
+            <!-- Sin campo de código: el servidor no lo guarda y la tabla numera las dependencias por
+                 orden alfabético (DEP-01, DEP-02…); antes se pedía uno que luego se ignoraba -->
             <!-- Nombre de la Dependencia con sugerencias estándar -->
             <q-select
               v-model="dependencia.nombre"
@@ -238,7 +227,10 @@
               @filter="filtrarNombresDependencias"
               @update:model-value="onSeleccionarNombreDependencia"
               @input-value="onEscribirNombreDependencia"
-              :rules="[(val) => !!val || 'El nombre es obligatorio']"
+              :rules="[
+                (val) => !!String(val || '').trim() || 'El nombre es obligatorio',
+                (val) => String(val || '').trim().length <= 150 || 'Máximo 150 caracteres',
+              ]"
               hint="Elija un área estándar (ej. Coordinación Académica, TIC, Biblioteca) o escriba un nombre personalizado"
             >
               <template #prepend>
@@ -538,6 +530,9 @@ async function cargarResponsables() {
 }
 
 onMounted(() => {
+  // El store carga una sola vez al crearse: si los responsables se cambiaron desde Responsables o
+  // Supervisores, sin esta recarga la tabla seguía mostrando la lista anterior
+  store.cargarDependencias()
   cargarResponsables()
 })
 
@@ -627,23 +622,6 @@ const columns = [
 ]
 
 async function guardarDependencia() {
-  const existeCodigo = store.dependencias.some((item, index) => {
-    return (
-      item.codigo === dependencia.value.codigo &&
-      item._idReal !== indiceEditar.value &&
-      item._id !== indiceEditar.value &&
-      index !== indiceEditar.value
-    )
-  })
-
-  if (existeCodigo) {
-    $q.notify({
-      type: 'negative',
-      message: 'Ya existe una dependencia con ese código.',
-    })
-    return
-  }
-
   if (!responsablesSeleccionados.value.length) {
     $q.notify({
       type: 'negative',
@@ -679,8 +657,6 @@ async function guardarDependencia() {
 
 function nuevaDependencia() {
   limpiarFormulario()
-  const siguienteNum = (store.dependencias.length + 1).toString().padStart(2, '0')
-  dependencia.value.codigo = `DEP-${siguienteNum}`
 
   // El nombre empieza vacío: antes se proponía la primera sugerencia, que suele existir ya
   dependencia.value.nombre = ''

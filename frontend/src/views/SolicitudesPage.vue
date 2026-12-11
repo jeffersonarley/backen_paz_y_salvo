@@ -335,9 +335,10 @@
       <template #body-cell-acciones="props">
         <q-td :props="props">
           <div class="acciones-fila">
-            <!-- Firmar solo mientras la solicitud está en firmas de las dependencias -->
+            <!-- Firmar solo si aún le falta firmar una casilla suya (o en nombre del coordinador que
+                 suple): quien ya firmó la suya no ve el botón -->
             <q-btn
-              v-if="puedeFirmar && props.row.estado === 'Pendiente de Firmas'"
+              v-if="puedeFirmar && props.row.estado === 'Pendiente de Firmas' && props.row.miCasillaPendiente"
               unelevated
               dense
               no-caps
@@ -654,10 +655,13 @@
                 <q-input
                   outlined
                   dense
-                  v-model="solicitud.telefono"
+                  :model-value="solicitud.telefono"
                   type="tel"
-                  maxlength="15"
+                  inputmode="numeric"
+                  maxlength="20"
                   label="Teléfono *"
+                  hint="10 dígitos, solo números"
+                  @update:model-value="(v) => ponerTelefono(solicitud, v)"
                   :rules="reglasTelefono"
                 >
                   <template #prepend><q-icon name="phone" color="primary" /></template>
@@ -1053,7 +1057,14 @@ import {
   hayFechaParaAmpliar,
 } from '../utils/rangoFechas.js'
 import FirmaCanvas from '../components/FirmaCanvas.vue'
-import { reglasSecop, normalizarSecop, reglasFechaContratoHasta } from '../utils/validaciones.js'
+import {
+  reglasSecop,
+  normalizarSecop,
+  reglasFechaContratoHasta,
+  reglasTelefono as reglasTelefonoBase,
+  limpiarTelefono,
+  ponerTelefono,
+} from '../utils/validaciones.js'
 import { fechaISOColombia } from '../utils/fechas.js'
 
 // Fecha del contrato: hasta hoy (hora de Colombia)
@@ -1105,11 +1116,7 @@ const opcionesDependencias = computed(() =>
 )
 
 // Mismas reglas que al crear la solicitud (el servidor también las valida)
-const telefonoLimpio = (val) => String(val || '').replace(/[\s-]/g, '')
-const reglasTelefono = [
-  (val) => !!String(val || '').trim() || 'El teléfono es obligatorio',
-  (val) => /^\+?\d{10,15}$/.test(telefonoLimpio(val)) || 'Mínimo 10 dígitos, solo números',
-]
+const reglasTelefono = reglasTelefonoBase()
 // Como en el servidor: "no pasada" solo se exige a la fecha (inicio o terminación) que cambió
 const {
   opcionesFechaInicio,
@@ -1928,7 +1935,7 @@ async function guardarSolicitud() {
   try {
     // Solo se guarda si el servidor lo acepta (contrato en Borrador o Rechazado)
     await store.actualizarSolicitud(solicitud.value._id, {
-      telefono: telefonoLimpio(solicitud.value.telefono),
+      telefono: limpiarTelefono(solicitud.value.telefono),
       dependencia: solicitud.value.dependenciaId,
       objeto_contractual: String(solicitud.value.objeto || '').trim(),
       numero_secop: normalizarSecop(solicitud.value.numeroSecop),

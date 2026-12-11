@@ -194,7 +194,7 @@
       </q-card-section>
       <q-separator />
       <q-table
-        class="tabla-movil"
+        class="tabla-movil sin-columna-fija"
         :rows="porSupervisor"
         :columns="columnasSupervisor"
         row-key="nombre"
@@ -230,7 +230,7 @@
       </q-card-section>
       <q-separator />
       <q-table
-        class="tabla-movil"
+        class="tabla-movil sin-columna-fija"
         :rows="filtradas"
         :columns="columnasDetalle"
         :filter="buscar"

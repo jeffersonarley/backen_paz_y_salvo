@@ -15,11 +15,13 @@ const AppError = require('../utils/AppError');
 const { ESTADOS_PLANTILLA_EDITABLE, ESTADOS_DEVOLVIBLES, exigirQueNoSeaBorrador } = require('../utils/flujo');
 const { actuaComoSupervisor, esApoyoDelSupervisor } = require('../utils/apoyoSupervision');
 
-const { FILAS_VIGENTES } = require('../constants/plantillas');
+const { FILAS_VIGENTES, FILAS_GCCON } = require('../constants/plantillas');
 
 const usuarioIdActual = (req) => req.usuario?.id;
 // Filas que se pueden configurar en una solicitud (sin las retiradas del formato)
 const IDS_FILAS_VIGENTES = new Set(FILAS_VIGENTES.map((f) => f.id));
+// Filas que existieron en el formato (incluye las retiradas, que pueden venir en plantillas guardadas antes)
+const IDS_FILAS_FORMATO = new Set(FILAS_GCCON.map((f) => f.id));
 
 // Lista las filas del formato con las dependencias reales y sus responsables
 exports.obtenerFilasDisponibles = asyncHandler(async (req, res) => {
@@ -162,6 +164,11 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
 
     // Solo la Personalizada se edita: las predefinidas fijan las dependencias y sus firmantes
     const tipoFinal = tipo || contrato.plantilla_tipo || 'COMPLETA';
+    // Datos con forma imposible se rechazan: antes se descartaban en silencio y se respondía
+    // «actualizada» aunque no se hubiera guardado nada de lo enviado
+    if (filas !== undefined && filas !== null && !Array.isArray(filas)) {
+        throw new AppError('Las filas de la plantilla deben enviarse como una lista.', 400);
+    }
     const firmantesPorFila = Array.isArray(filas) ? filas : [];
     if (!TEMPLATAS[tipoFinal]?.editable && firmantesPorFila.length) {
         throw new AppError(
@@ -176,19 +183,37 @@ exports.actualizarPlantilla = asyncHandler(async (req, res) => {
     const filasNormalizadas = [];
 
     for (const fila of firmantesPorFila) {
-        if (!fila || typeof fila !== 'object') continue;
+        if (!fila || typeof fila !== 'object' || Array.isArray(fila)) {
+            throw new AppError('Cada fila de la plantilla debe ser un objeto.', 400);
+        }
         const idFila = Number(fila.id_fila ?? fila.id);
-        if (!IDS_FILAS_VIGENTES.has(idFila)) continue;
+        // Una fila retirada del formato (p. ej. Líder SIGA) se ignora: puede venir de una plantilla
+        // guardada antes de retirarla. Una que nunca existió es un error.
+        if (IDS_FILAS_FORMATO.has(idFila) && !IDS_FILAS_VIGENTES.has(idFila)) continue;
+        if (!IDS_FILAS_VIGENTES.has(idFila)) {
+            throw new AppError(`La fila ${fila.id_fila ?? fila.id ?? '(sin número)'} no existe en el formato GCCON-F-088.`, 400);
+        }
+        if (fila.dependencia_id && (typeof fila.dependencia_id !== 'string' || !mongoose.isValidObjectId(fila.dependencia_id))) {
+            throw new AppError(`La dependencia de la fila ${idFila} no es válida.`, 400);
+        }
+        if (fila.responsables !== undefined && fila.responsables !== null && !Array.isArray(fila.responsables)) {
+            throw new AppError(`Los responsables de la fila ${idFila} deben enviarse como una lista.`, 400);
+        }
 
-        const responsablesIds = (fila.responsables || [])
-            .map((r) => (typeof r === 'string' ? r : r?.id))
-            .filter((id) => typeof id === 'string' && mongoose.isValidObjectId(id));
+        const responsablesIds = [...new Set((fila.responsables || [])
+            .map((r) => (typeof r === 'string' ? r : r?.id)))];
+        if (responsablesIds.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) {
+            throw new AppError(`Uno o varios responsables de la fila ${idFila} no son válidos.`, 400);
+        }
 
         // Solo firman Responsables de Área y Coordinadores activos (los mismos que ofrece la lista
         // de firmantes): antes se aceptaba cualquier usuario, p. ej. el propio contratista
         const usuarios = responsablesIds.length
             ? await Usuario.find({ _id: { $in: responsablesIds } })
             : [];
+        if (usuarios.length !== responsablesIds.length) {
+            throw new AppError(`Uno o varios responsables de la fila ${idFila} no existen.`, 400);
+        }
         const invalido = usuarios.find((u) => !['ResponsableArea', 'Supervisor'].includes(u.rol) || u.activo === false);
         if (invalido) {
             throw new AppError(

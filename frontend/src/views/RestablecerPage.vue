@@ -217,7 +217,7 @@ const route = useRoute()
 const router = useRouter()
 
 const consejos = [
-  { icono: 'password', texto: 'Mínimo 8 caracteres, con mayúscula, minúscula y número.' },
+  { icono: 'password', texto: 'Mínimo 8 caracteres, con mayúscula, minúscula, número y un carácter especial (! @ # . - _).' },
   { icono: 'enhanced_encryption', texto: 'Una frase larga es más segura y fácil de recordar.' },
   { icono: 'logout', texto: 'Al cambiarla se cierran las sesiones abiertas en otros equipos.' },
 ]

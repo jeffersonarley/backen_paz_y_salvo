@@ -400,7 +400,7 @@
               </div>
 
               <q-table
-                class="tabla-movil"
+                class="tabla-movil sin-columna-fija"
                 flat
                 bordered
                 dense

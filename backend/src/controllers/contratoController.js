@@ -35,6 +35,22 @@ const datosDelContrato = ({ numero_secop, fecha_contrato }) => {
     return datos;
 };
 
+// Un contrato de SECOP tiene un solo trámite de paz y salvo: antes se podían crear varias solicitudes
+// con el mismo número y cada una terminaba en su propio paz y salvo. A otro contratista no se le
+// muestra a quién pertenece la solicitud que ya existe.
+async function exigirSecopLibre(numeroSecop, usuarioId, excluirId = null, { soloAnteriores = false } = {}) {
+    if (!numeroSecop) return;
+    const filtro = { numero_secop: numeroSecop };
+    // soloAnteriores: entre dos duplicadas que ya existían, la más antigua puede seguir su trámite
+    if (excluirId) filtro._id = soloAnteriores ? { $lt: excluirId } : { $ne: excluirId };
+    const otra = await Contrato.findOne(filtro).select('numero_contrato usuario').lean();
+    if (!otra) return;
+    if (String(otra.usuario) === String(usuarioId)) {
+        throw new AppError(`Ya tiene la solicitud ${otra.numero_contrato} para el contrato ${numeroSecop}: continúe o corrija esa solicitud en lugar de crear otra.`, 409);
+    }
+    throw new AppError(`El contrato ${numeroSecop} ya tiene una solicitud de paz y salvo registrada. Revise el número del contrato en SECOP.`, 409);
+}
+
 // Datos del formato que elige el contratista; el resto sale de su cuenta o del trámite
 const CAMPOS_FORMATO_EDITABLES = ['clasificacion', 'ciudad', 'causal_terminacion', 'direccion_oficina'];
 const NOMBRES_CAMPOS_FORMATO = {
@@ -253,6 +269,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
 
     validarFechasContrato({ inicio: fecha_inicio, fin: fecha_fin });
     const datosContrato = datosDelContrato(req.body);
+    await exigirSecopLibre(datosContrato.numero_secop, usuarioId);
 
     // El número de contrato lo asigna el sistema (consecutivo por vigencia). Solo integraciones
     // antiguas lo envían explícito.
@@ -478,6 +495,20 @@ exports.listarContratos = asyncHandler(async (req, res) => {
         misAreas.has(String(t.area_id?._id || t.area_id)) ||
         (t.firmantes_autorizados || []).some(f => String(f) === String(usuarioId))
     ));
+    // Casillas que firma como apoyo en nombre de un coordinador que no puede hacerlo (las mismas
+    // que le muestra la bandeja de Firmas): también cuentan como casillas suyas por firmar
+    let conCasillaSuplida = new Set();
+    if ((rol === 'Supervisor' || rol === 'ResponsableArea') && coordinadoresDe(req).length && contratos.length) {
+        const suplencias = await require('./firmasController').suplenciasPendientes(req.usuario);
+        if (suplencias.length) {
+            const ids = await TrazabilidadFirma.find({
+                estado: 'Pendiente',
+                contrato_id: { $in: contratos.map(c => c._id) },
+                $or: suplencias.map(s => s.condicion)
+            }).distinct('contrato_id');
+            conCasillaSuplida = new Set(ids.map(String));
+        }
+    }
 
     res.status(200).json(contratos.map(contrato => {
         const trazabilidad = trazasPorContrato.get(String(contrato._id)) || [];
@@ -491,7 +522,7 @@ exports.listarContratos = asyncHandler(async (req, res) => {
                 tieneCasillaPendiente(trazabilidad),
             // Tiene una casilla propia por firmar (los avisos lo usan para pedirle la firma)
             mi_casilla_pendiente: ['Supervisor', 'ResponsableArea'].includes(rol) && contrato.estado === 'Pendiente de Firmas' &&
-                tieneCasillaPendiente(trazabilidad),
+                (tieneCasillaPendiente(trazabilidad) || conCasillaSuplida.has(String(contrato._id))),
             // Puede revisar, aprobar (firma fila 14) o devolver
             puede_supervisar: actuaComoSupervisor(req.usuario, contrato),
             como_apoyo_supervision: esApoyoDelSupervisor(req.usuario, contrato) && !esSupervisorAsignado(req.usuario, contrato),
@@ -613,7 +644,11 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
 
     // El número de contrato lo asigna el sistema al crear la solicitud y no se modifica
     const { telefono, dependencia, objeto_contractual, fecha_inicio, fecha_fin } = req.body;
-    Object.assign(contrato, datosDelContrato(req.body));
+    const datosContrato = datosDelContrato(req.body);
+    if (datosContrato.numero_secop && datosContrato.numero_secop !== contrato.numero_secop) {
+        await exigirSecopLibre(datosContrato.numero_secop, usuarioId, contrato._id);
+    }
+    Object.assign(contrato, datosContrato);
     if (telefono !== undefined) contrato.telefono = normalizarTelefono(telefono);
     if (dependencia !== undefined) {
         const dependenciaArea = await resolverDependencia(dependencia, contrato.dependencia);
@@ -733,6 +768,8 @@ exports.enviarARevision = asyncHandler(async (req, res) => {
         const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}`;
         throw new AppError(`Complete ${lista} antes de enviar la solicitud.`, 400);
     }
+    // También al enviar: cubre las solicitudes duplicadas que se crearon antes de esta regla
+    await exigirSecopLibre(contrato.numero_secop, contrato.usuario, contrato._id, { soloAnteriores: true });
 
     const estadoPrevio = contrato.estado;
     const enviado = await Contrato.findOneAndUpdate(
@@ -999,6 +1036,11 @@ exports.eliminarBien = asyncHandler(async (req, res) => {
 
     exigirEditableContratista(contrato);
 
+    // Primero, que el bien sea de esta solicitud: antes un id ajeno respondía «debe conservar al
+    // menos un bien», como si se hubiera intentado borrar el último
+    if (!mongoose.isValidObjectId(bienId) || !(await BienEntregado.exists({ _id: bienId, contrato_id: contrato._id }))) {
+        throw new AppError('Bien no encontrado en este contrato.', 404);
+    }
     const totalBienes = await BienEntregado.countDocuments({ contrato_id: contrato._id });
     if (totalBienes <= 1) {
         throw new AppError('El contrato debe conservar al menos un bien en el inventario.', 400);
@@ -1359,7 +1401,15 @@ exports.ampliarPlazo = asyncHandler(async (req, res) => {
     if (finAnterior && nuevaFin <= finAnterior) {
         throw new AppError(`La nueva fecha debe ser posterior a la actual (${aDMY(finAnterior)}).`, 400);
     }
-    const observacion = typeof req.body?.motivo === 'string' ? req.body.motivo.trim().slice(0, 500) : '';
+    // Motivo opcional de máximo 500 caracteres: antes uno más largo se cortaba sin avisar
+    const motivo = req.body?.motivo;
+    if (motivo !== undefined && motivo !== null && typeof motivo !== 'string') {
+        throw new AppError('El motivo debe ser texto.', 400);
+    }
+    const observacion = typeof motivo === 'string' ? motivo.trim() : '';
+    if (observacion.length > 500) {
+        throw new AppError('El motivo no puede superar 500 caracteres.', 400);
+    }
 
     const actualizado = await Contrato.findOneAndUpdate(
         { _id: contrato._id, estado: { $in: ESTADOS_EN_CURSO } },

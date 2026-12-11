@@ -127,13 +127,15 @@
               </div>
               <div class="col-12 col-sm-4">
                 <q-input
-                  v-model="form.telefono"
+                  :model-value="form.telefono"
                   outlined
                   dense
                   type="tel"
-                  maxlength="15"
+                  inputmode="numeric"
+                  maxlength="20"
                   label="Teléfono de contacto *"
-                  hint="Mínimo 10 dígitos, solo números"
+                  hint="10 dígitos, solo números"
+                  @update:model-value="(v) => ponerTelefono(form, v)"
                   :rules="reglasTelefono"
                 >
                   <template #prepend>
@@ -422,7 +424,14 @@ import { useAuthStore } from '../stores/authStore.js'
 import api from '../services/api'
 import { ahoraColombia, esDiaHabil, reglasRangoFechas } from '../utils/rangoFechas.js'
 import InventarioBienes from '../components/InventarioBienes.vue'
-import { reglasSecop, normalizarSecop, reglasFechaContratoHasta } from '../utils/validaciones.js'
+import {
+  reglasSecop,
+  normalizarSecop,
+  reglasFechaContratoHasta,
+  reglasTelefono as reglasTelefonoBase,
+  limpiarTelefono,
+  ponerTelefono,
+} from '../utils/validaciones.js'
 import { fechaISOColombia } from '../utils/fechas.js'
 
 // Fecha del contrato: hasta hoy (hora de Colombia)
@@ -528,12 +537,8 @@ function alCambiarVigencia(nuevoAnio) {
 }
 
 // ---- Validaciones: teléfono, fechas (días hábiles) y horario de oficina (hora de Colombia) ----
-const telefonoLimpio = (val) => String(val || '').replace(/[\s-]/g, '')
-const telefonoValido = (val) => /^\+?\d{10,15}$/.test(telefonoLimpio(val))
-const reglasTelefono = [
-  (val) => !!String(val || '').trim() || 'El teléfono es obligatorio',
-  (val) => telefonoValido(val) || 'Mínimo 10 dígitos, solo números',
-]
+const telefonoValido = (val) => /^\d{10}$/.test(limpiarTelefono(val))
+const reglasTelefono = reglasTelefonoBase()
 
 const {
   opcionesFechaInicio,
@@ -636,12 +641,12 @@ function leerArchivoBase64(file) {
 }
 
 async function guardarSolicitud() {
-  const telefono = telefonoLimpio(form.value.telefono)
+  const telefono = limpiarTelefono(form.value.telefono)
 
   if (!telefonoValido(telefono)) {
     Notify.create({
       type: 'warning',
-      message: 'El teléfono de contacto debe tener mínimo 10 dígitos (solo números).',
+      message: 'El teléfono de contacto debe tener 10 dígitos (solo números, sin el indicativo +57).',
     })
     return
   }

@@ -52,7 +52,7 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
 - **Nueva solicitud** (`NuevaSolicitudPage.vue`):
   - El número de contrato es de solo lectura y muestra el consecutivo que asignará el servidor
     (`GET /api/contratos/siguiente-numero`).
-  - Teléfono: mínimo 10 dígitos, solo números.
+  - Teléfono: exactamente 10 dígitos, solo números (descarta letras y espacios; quita el +57 al pegar).
   - Fechas con calendario: inicio y terminación en días hábiles; la terminación no permite días
     pasados y debe quedar entre 15 días y 1 mes después del inicio.
   - Fuera del horario de oficina (lunes a viernes, 8:00 a. m. – 6:00 p. m.) la solicitud queda en
@@ -86,7 +86,11 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   estado, de la más reciente a la más antigua; la columna Estado ordena con ese mismo criterio. Búsqueda de texto y filtros por estado (con cuántas hay
   de cada uno), dependencia, supervisor (solo si la lista tiene más de uno) y rango de fecha de
   terminación. Se combinan, muestran «Mostrando X de Y», se limpian con «Limpiar filtros» y se
-  conservan en la pestaña (por usuario) al ir al certificado y volver.
+  conservan en la pestaña (por usuario) al ir al certificado y volver. El botón «Firmar» solo aparece
+  si el usuario tiene una casilla pendiente en esa solicitud (`mi_casilla_pendiente`); quien ya firmó
+  no lo ve.
+- **Contraseñas** (`RequisitosPassword.vue`, Perfil, Cambiar y Restablecer contraseña): la lista de
+  requisitos incluye «Un carácter especial (! @ # . - _)»; la ñ y las tildes no cuentan.
 - **Plantillas** (`PlantillasPage.vue`): plantilla predeterminada del coordinador y configuración
   por contrato (usa el mismo `PlantillaContratoDialog`). Los contratos en revisión, los únicos
   cuya plantilla se ajusta, aparecen primero.
@@ -120,6 +124,9 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   `.tabla-movil` pasan a tarjetas, sus `.acciones-fila` bajan de línea si no caben y las etiquetas
   (`q-badge`, `q-chip`) con nombres largos parten el texto en varias líneas; por debajo de
   380 px el encabezado se compacta y los filtros de fecha con `.col-fecha` ocupan cada uno su fila.
+  Entre 600 y 1023 px la última columna de una `.tabla-movil` queda fija a la derecha (los botones
+  de acciones); si la última columna de la tabla no es de acciones (Detalle, Responsables, Estado…),
+  agréguele `sin-columna-fija`, o taparía las demás columnas.
   El formato GCCON-F-088 del certificado se desplaza de lado dentro de su recuadro.
 - **Plantillas** (`utils/plantillasContrato.js`, igual que el servidor): solo la Personalizada
   se edita; con una predefinida el diálogo muestra sus dependencias en modo consulta.

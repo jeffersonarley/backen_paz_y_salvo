@@ -47,11 +47,13 @@ describe('Fechas del contrato', () => {
 });
 
 describe('Teléfono de contacto', () => {
-  test('mínimo 10 dígitos, solo números', () => {
+  test('exactamente 10 dígitos, solo números', () => {
     expect(normalizarTelefono('3001234567')).toBe('3001234567');
     expect(normalizarTelefono(' 300 123-4567 ')).toBe('3001234567');
-    expect(normalizarTelefono('+573001234567')).toBe('+573001234567');
+    expect(normalizarTelefono('6077245000')).toBe('6077245000');
     expect(() => normalizarTelefono('300123456')).toThrow(/10 dígitos/);
+    expect(() => normalizarTelefono('30012345678')).toThrow(/10 dígitos/);
+    expect(() => normalizarTelefono('+573001234567')).toThrow(/indicativo/);
     expect(() => normalizarTelefono('300abc4567')).toThrow();
     expect(() => normalizarTelefono('')).toThrow();
   });

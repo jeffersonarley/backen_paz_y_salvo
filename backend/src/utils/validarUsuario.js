@@ -14,10 +14,19 @@ const validarNombre = (valor) => {
     return nombre;
 };
 
-// Teléfono opcional: vacío se guarda vacío; si trae algo, de 10 a 15 dígitos
+// Teléfono opcional: vacío se guarda vacío; si trae algo, exactamente 10 dígitos
 const validarTelefonoOpcional = (valor) => {
     if (valor === null || valor === undefined || String(valor).trim() === '') return '';
     return normalizarTelefono(valor);
 };
 
-module.exports = { validarNombre, validarTelefonoOpcional, NOMBRE_VALIDO };
+// Cargo opcional (los formularios lo llenan solos): texto de máximo 100 caracteres
+const validarCargoOpcional = (valor) => {
+    if (valor === null || valor === undefined) return valor;
+    if (typeof valor !== 'string') throw new AppError('El cargo debe ser texto.', 400);
+    const cargo = valor.trim().replace(/\s+/g, ' ');
+    if (cargo.length > 100) throw new AppError('El cargo admite máximo 100 caracteres.', 400);
+    return cargo;
+};
+
+module.exports = { validarNombre, validarTelefonoOpcional, validarCargoOpcional, NOMBRE_VALIDO };

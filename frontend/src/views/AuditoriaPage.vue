@@ -96,7 +96,7 @@
     </q-card>
 
     <q-table
-      class="tabla-movil"
+      class="tabla-movil sin-columna-fija"
       :rows="filasFiltradas"
       :columns="columnas"
       :loading="cargando"
