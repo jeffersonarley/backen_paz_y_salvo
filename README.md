@@ -16,7 +16,7 @@ y lo envía por correo.
 | **Correo** | Nodemailer (Gmail, contraseña de aplicación) |
 | **PDF** | PDFKit + QR (`backend/src/services/pdfService.js`) |
 | **Despliegue** | Vercel: función `api/index.js` + SPA estática `frontend/dist/spa` |
-| **Pruebas** | Jest + supertest: 459 pruebas unitarias y de integración |
+| **Pruebas** | Jest + supertest: 482 pruebas unitarias y de integración |
 
 ---
 
@@ -41,15 +41,17 @@ y lo envía por correo.
 |---|---|---|
 | **Contratista** | — | Registrar su solicitud (contrato, bienes y certificado de Mi Inventario); editarla en `Borrador` o tras una devolución o rechazo; enviarla a su supervisor; dar la firma final; descargar el PDF. Sus borradores, **también los devueltos por el supervisor**, **solo los ve él**. |
 | **Supervisor** (Coordinador) | Contratistas y Responsables de Área | Revisar las solicitudes de sus contratistas; **elegir la plantilla** durante la revisión, antes de aprobar (las predefinidas son fijas; en la **Personalizada** decide qué dependencias firman y quién); **aprobar con su firma** (fila 14) o **devolver** con observaciones; ampliar el plazo. Si responde por una dependencia (p. ej. la entrega del carné), firma esa casilla con su misma cuenta. En **Mi perfil** elige su **apoyo de supervisión** y marca periodos de **no disponible**. **Edita y desactiva cualquier Responsable de Área**; en los que creó otra persona no cambia el correo, la contraseña ni el rol. |
-| **Responsable de Área** | — | Firmar o rechazar (con observación) la casilla de su(s) dependencia(s); agregar su firma (opcional) a una casilla de su dependencia que ya firmó otro responsable; consultar su historial. Si es **apoyo de supervisión** de un coordinador, también actúa por él (ver abajo). |
-| **Administrador** | Supervisores y Responsables de Área | Gestionar usuarios, dependencias y supervisores de los contratistas; ver todas las solicitudes enviadas, reportes y auditoría. **No crea solicitudes, no evalúa y no firma.** |
+| **Responsable de Área** | — | Firmar o rechazar (con observación) la casilla de su(s) dependencia(s) (si en una solicitud tiene casillas de varias, elige por cuál firma o rechaza); agregar su firma (opcional) a una casilla de su dependencia que ya firmó otro responsable; consultar su historial. Si es **apoyo de supervisión** de un coordinador, también actúa por él (ver abajo). |
+| **Administrador** | Supervisores y Responsables de Área | Gestionar usuarios, dependencias y supervisores de los contratistas; **eliminar contratistas inactivos sin historial**; ver todas las solicitudes enviadas, reportes y auditoría. **No crea solicitudes, no evalúa y no firma.** |
 
 Jerarquía de creación: `Administrador → (Supervisor | ResponsableArea)` y
 `Supervisor → (Contratista | ResponsableArea)`. Al crear una cuenta se envía un correo de bienvenida
 con la contraseña inicial; el sistema exige cambiarla en el primer ingreso.
 
 Las cuentas **no se borran si tienen historial**: se desactivan y se pueden reactivar. Al
-desactivar a alguien con trabajo pendiente, el sistema avisa qué quedaría detenido.
+desactivar a alguien con trabajo pendiente, el sistema avisa qué quedaría detenido. El
+administrador puede eliminar a un contratista inactivo que no tenga ninguna solicitud (ver
+*Usuarios y dependencias*).
 
 ---
 
@@ -243,7 +245,7 @@ api/index.js                 Función serverless de Vercel (monta backend/src/ap
 backend/
   server.js                  Servidor local (puerto 3000)
   src/app.js                 Express: seguridad (Helmet, CORS, rate limit), rutas, Swagger
-  src/routes/                9 archivos, 56 rutas bajo /api (+ GET /health)
+  src/routes/                9 archivos, 57 rutas bajo /api (+ GET /health)
   src/controllers/           Lógica de cada módulo (contratos, supervisión, firmas, usuarios, disponibilidad…)
   src/models/                Esquemas Mongoose (Usuario, Contrato, TrazabilidadFirma, DependenciaArea…)
   src/services/              Correo, PDF, auditoría, avisos del trámite
@@ -251,8 +253,9 @@ backend/
   scripts/seedAdmin.js       Crea el Administrador inicial (el resto de scripts de mantenimiento se conserva solo en local)
   tests/                     Jest + supertest (unitarias e integración)
 frontend/
-  src/pages|views/           Vistas por sección (Dashboard, Solicitudes, Firmas, Perfil, Usuarios…)
-  src/stores/                Pinia (solicitudes, contratistas, dependencias, supervisores, auth)
+  src/views/                 Vistas por sección (Dashboard, Solicitudes, Firmas, Contratistas, Perfil…)
+  src/components/            Firma, plantilla, inventario de bienes, requisitos de contraseña…
+  src/stores/                Pinia (solicitudes, contratistas, dependencias, supervisores, notificaciones, auth)
   src/utils/                 Fechas, festivos y estados (las mismas reglas que el servidor)
 vercel.json                  Rutas, cabeceras de seguridad y build
 ```
@@ -316,7 +319,7 @@ node scripts/restaurarCatalogoDesdeRespaldo.js <carpeta-del-respaldo> [--confirm
 
 ```bash
 cd backend
-npm test                    # 459 pruebas (Jest + supertest); requiere MongoDB local en ejecución
+npm test                    # 482 pruebas (Jest + supertest); requiere MongoDB local en ejecución
 npm test -- tests/api.test.js -t "nombre de la prueba"   # una sola prueba
 
 cd frontend
@@ -364,4 +367,4 @@ npx vercel --prod --yes
 | `Plan_Pruebas_GCCON-F-088.md` | Plan de pruebas estructurado (casos por módulo y rol). Se entrega aparte |
 | `backend/README.md` | API, modelos, variables de entorno, scripts y registro de cambios |
 | `frontend/README.md` | Estructura de la SPA, rutas y componentes |
-| `http://localhost:3000/api-docs` | Swagger: documentación interactiva de las 56 rutas |
+| `http://localhost:3000/api-docs` | Swagger: documentación interactiva de las 57 rutas |

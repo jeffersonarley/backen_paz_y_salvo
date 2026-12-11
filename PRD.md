@@ -1,8 +1,8 @@
 # Documento de Requisitos de Producto (PRD)
 ## Sistema de Gestión de Paz y Salvo Contractual (SENA GCCON-F-088)
 
-**Versión:** 1.0  
-**Fecha:** Octubre 2026  
+**Versión:** 1.1  
+**Fecha:** Diciembre 2026 (actualizado el 10/12/2026)  
 **Estado:** Aprobado / En Producción  
 **Autor:** Equipo de Desarrollo e Innovación Tecnológica (Centro Agroturístico San Gil - Regional Santander)  
 
@@ -51,9 +51,10 @@ graph TD
 ### 3.1 Contratista (`CONTRATISTA`)
 - **Alcance:** Solo visualiza sus propias solicitudes y contratos.
 - **Funcionalidades:**
-  - Radicar nueva solicitud seleccionando vigencia anual (`CNT-YYYY-XXX`), supervisor y dependencia.
-  - Verificación y carga automática de su identificación oficial (Cédula de Ciudadanía).
-  - Adjuntar soportes/informes finales en formato PDF.
+  - Radicar nueva solicitud eligiendo la vigencia anual (el consecutivo `CNT-YYYY-NNN` lo asigna el sistema) y la dependencia; la revisa el supervisor asignado a su cuenta.
+  - Registrar el número del contrato en SECOP II y su fecha: **un número de SECOP solo puede tener una solicitud**.
+  - Teléfono de contacto de exactamente 10 dígitos; nombre e identificación se toman de su cuenta.
+  - Adjuntar el **certificado de Mi Inventario** (PDF de máximo 3 MB), obligatorio para enviar.
   - Firma manuscrita digitalizada en el panel exclusivo del contratista.
   - Consulta en tiempo real de novedades u observaciones si su trámite es rechazado o devuelto.
   - Sus borradores, también los que el supervisor le devuelve para corrección, solo los ve él hasta que los reenvía.
@@ -64,7 +65,8 @@ graph TD
 - **Funcionalidades:**
   - Bandeja de solicitudes pendientes de firma en su área.
   - Acceso restringido a firma: **únicamente puede firmar la fila que le corresponde por nombre/cargo** (ej. Franklin Chacón en TIC; Zaida Melgarejo en Contabilidad; Johon Sanabria en Coordinación).
-  - Registrar observaciones o novedades de bienes faltantes para suspender el paz y salvo.
+  - Registrar observaciones o novedades de bienes faltantes para suspender el paz y salvo (marcando qué bienes faltan).
+  - Aprobar exige su firma manuscrita (dibujada, pegada o cargada); si responde por varias dependencias en la misma solicitud, elige por cuál firma o rechaza.
   - Agregar su firma (opcional) a una casilla de su dependencia que ya firmó otro responsable.
 
 ### 3.3 Supervisor (`SUPERVISOR`)
@@ -74,12 +76,16 @@ graph TD
   - Revisión de la solicitud que envía el contratista y ajuste de la **plantilla** (qué dependencias firman y quién) antes de aprobarla.
   - Aprobación con la firma de supervisión en la **Fila 14 (SUPERVISOR DE CONTRATO)**, que abre las firmas de las dependencias, o devolución al contratista con motivo detallado.
   - Una solicitud devuelta vuelve a Borrador y deja de verla hasta que el contratista la corrige y la reenvía.
+  - Crear Contratistas y Responsables de Área; ampliar el plazo; elegir su apoyo de supervisión y marcar periodos de no disponible.
+  - No cambia su propio nombre, correo, documento ni dependencias (los corrige el administrador).
 
 ### 3.4 Administrador (`ADMINISTRADOR`)
 - **Alcance:** Control total y gobierno del sistema.
 - **Funcionalidades:**
-  - Gestión integral (CRUD) de Usuarios, Contratistas, Supervisores y Dependencias.
+  - Gestión integral de Usuarios, Contratistas, Supervisores y Dependencias.
   - Activación/Desactivación de dependencias y personas con confirmación personalizada por nombre (sin códigos crudos).
+  - Eliminación de contratistas inactivos **sin historial** (ninguna solicitud); las cuentas con historial solo se desactivan.
+  - No crea solicitudes, no evalúa y no firma.
   - Configuración y parametrización de versiones del formato GCCON-F-088.
   - Módulo de auditoría forense y trazabilidad de eventos.
 
@@ -88,14 +94,14 @@ graph TD
 ## 4. Requerimientos Funcionales (RF)
 
 ### 4.1 Módulo de Autenticación y Perfil
-- **RF-01 (Inicio de Sesión):** Autenticación mediante correo institucional y contraseña con hashing bcrypt y generación de token JWT.
+- **RF-01 (Inicio de Sesión):** Autenticación mediante correo institucional o número de documento y contraseña, con hashing bcrypt y token JWT. Tras 10 intentos fallidos la cuenta se bloquea 3 minutos. Las contraseñas nuevas exigen de 8 a 128 caracteres con mayúscula, minúscula, número y carácter especial.
 - **RF-02 (Aislamiento de Contratistas):** Si el usuario conectado tiene rol `CONTRATISTA`, el backend y frontend filtran automáticamente el listado para mostrar única y exclusivamente sus contratos/solicitudes.
-- **RF-03 (Expiración y Renovación de Sesión):** Manejo de inactividad, cierre de sesión y redirección protegida por Route Guards.
+- **RF-03 (Expiración y Renovación de Sesión):** Cierre de sesión tras 15 minutos de inactividad (compartida entre pestañas), cierre de sesión manual y redirección protegida por Route Guards.
 
 ### 4.2 Módulo de Gestión de Contratos y Solicitudes
 - **RF-04 (Vigencia Anual Dinámica):** Los contratos admiten actualización anual de nomenclatura (ej. `CNT-2025-088` a `CNT-2026-001`), preservando el historial por contratista.
 - **RF-05 (Identificación Oficial):** Captura y persistencia obligatoria del número de documento/cédula del contratista, evitando marcadores de posición (`—` o identificaciones genéricas de prueba).
-- **RF-06 (Radicación de Trámites):** Formulario guiado en Quasar para crear solicitudes con número de contrato, contratista, cédula, dependencia, objeto y adjuntos PDF.
+- **RF-06 (Radicación de Trámites):** Formulario guiado en Quasar para crear solicitudes con vigencia, dependencia, teléfono, objeto contractual, número y fecha del contrato en SECOP, fechas de inicio y terminación (días hábiles, entre 15 días y 1 mes), inventario de bienes y el certificado de Mi Inventario en PDF. El envío al supervisor solo se permite en horario de oficina (L–V 8:00–18:00, sin festivos).
 - **RF-07 (Confirmación Humanizada de Desactivación):** Los diálogos de confirmación para desactivar dependencias, contratistas o usuarios deben mostrar explícitamente el nombre de la entidad o persona (ej. *"¿Desactivar la dependencia Gestión Tecnológica (TIC)?"*).
 
 ### 4.3 Módulo de Validación de Bienes y Circuito de Firmas
@@ -109,11 +115,14 @@ graph TD
   7. Tesorería
   8. Coordinación Académica
   9. Biblioteca
-  10. Lider SIGA
-  11. Administración Educativa
+  10. Lider SIGA (retirada: solo aparece en solicitudes que ya tenían su casilla)
+  11. Administración Educativa (retirada, igual que la fila 10)
   12. Seguimiento a Procesos Administrativos y Novedades
   13. Apoyo Etapa Productiva
   14. Supervisor de Contrato
+  15. Apoyo a Novedades (espacio «OTRO» del formato)
+
+  Qué filas firman depende de la **plantilla** (Completa Institucional, Servicios Profesionales, Instructores o Personalizada), que el supervisor ajusta durante la revisión.
 - **RF-09 (Firma Biométrica / Manuscrita en Canvas):** Componente interactivo HTML5 Canvas con soporte para lápiz óptico, touch y ratón, generación de Base64 PNG transparente.
 - **RF-10 (Control Estricto de Firma por Casilla):** Validación criptográfica y lógica: si un responsable intenta firmar en la casilla de otra persona, el sistema bloquea la acción emitiendo una notificación de seguridad con el nombre del titular autorizado.
 - **RF-11 (Firma del Contratista):** Casilla independiente al pie del formato para la firma del contratista.
@@ -123,11 +132,11 @@ graph TD
   - Se estampa marca de agua diagonal: *"SOLICITUD RECHAZADA - NO VÁLIDO"*.
   - Se retiene la validez de la firma del contratista.
   - Se despliega el banner de novedades con los bienes pendientes de devolución.
-- **RF-13 (Limpieza de Novedades al Aprobar):** Una vez solventadas las devoluciones y firmadas todas las áreas, el estado pasa a *"Firmado"* / *"Paz y Salvo"*, eliminando cualquier residuo de observaciones de rechazo anteriores.
+- **RF-13 (Limpieza de Novedades al Aprobar):** Una vez solventadas las devoluciones y firmadas todas las áreas, el estado pasa a *Pendiente de Firma del Contratista* y, con su firma, a *Finalizado* («Paz y Salvo»), eliminando cualquier residuo de observaciones de rechazo anteriores.
 
 ### 4.5 Módulo de Generación y Edición del Formato GCCON-F-088
 - **RF-14 (Fidelidad Visual GCCON-F-088):** Cabecera oficial SENA, logo institucional, versión 1, código GCCON-F-088, tabla de clasificación de información (Pública, Pública Clasificada, Pública Reservada).
-- **RF-15 (Modal de Edición de Formato):** Capacidad de ajustar metadatos del certificado (Ciudad Santander, Regional, Cédula, Fechas y Causales de Terminación: Mutuo Acuerdo, Cesión, Terminación Unilateral) con persistencia local y sincronización con el servidor.
+- **RF-15 (Modal de Edición de Formato):** Capacidad de ajustar metadatos del certificado (clasificación de la información, ciudad de Santander, dirección u oficina donde se ejecutó el contrato —por defecto «Centro Agroturístico y jurisdicción»— y causal de terminación: Mutuo Acuerdo, Cesión, Liquidación Anticipada, Terminación Unilateral). Se guardan en el servidor; solo el contratista los edita, en Borrador o Rechazado.
 
 ---
 
@@ -135,7 +144,7 @@ graph TD
 
 - **RNF-01 (Seguridad & OWASP):** Headers de seguridad Helmet, limitación de tasa (Rate Limiting), sanitización de inputs contra NoSQL Injection y XSS.
 - **RNF-02 (Rendimiento):** Tiempo de renderizado de la cuadrícula GCCON-F-088 inferior a 300 ms; generación de vista previa de firma en menos de 100 ms.
-- **RNF-03 (Compatibilidad y Responsividad):** Interfaz optimizada para pantallas de escritorio, portátiles y tablets con resolución mínima de 1024x768.
+- **RNF-03 (Compatibilidad y Responsividad):** Interfaz para escritorio, portátiles, tablets y celulares, probada desde 300 px de ancho (las tablas pasan a tarjetas por debajo de 600 px).
 - **RNF-04 (Impresión y Exportación):** Reglas CSS `@media print` para exportación a PDF en tamaño Carta (Letter) con saltos de página controlados y márgenes institucionales sin cortes indeseados.
 - **RNF-05 (Disponibilidad y Concurrencia):** Arquitectura desacoplada basada en Node.js Express capaz de atender múltiples firmas concurrentes.
 
@@ -153,7 +162,7 @@ flowchart LR
     end
 
     subgraph Backend["Backend (Node.js + Express)"]
-        Routes[API Routes: /auth, /contratos, /usuarios, /dependencias]
+        Routes[API Routes: /auth, /usuarios, /contratos, /dependencias, /firmas, /plantillas, /formatos, /auditoria]
         Middlewares[Auth JWT, RBAC Guard, Error Handler]
         Controllers[Controladores de Negocio]
         Services[Auditoría, Trazabilidad, Cache]
@@ -165,7 +174,7 @@ flowchart LR
         ColContracts[(contratos_gccon_f088)]
         ColDeps[(dependencias_areas)]
         ColSignatures[(trazabilidad_firmas)]
-        ColAudit[(auditoria_eventos)]
+        ColAudit[(historial_auditoria)]
     end
 
     UI --> Stores
@@ -189,13 +198,17 @@ flowchart LR
   "_id": "ObjectId",
   "numero_contrato": "CNT-2026-001",
   "nombre_contratista": "Anderson Alexis Vargas Sanabria",
-  "documento_contratista": "1098765432",
+  "identificacion_contratista": "1098765432",
+  "numero_secop": "CO1.PCCNTR.1234567",
+  "fecha_contrato": "ISODate",
   "correo_contratista": "anderson.vargas@correo.com",
   "telefono": "3101234567",
   "dependencia": "ObjectId(DependenciaArea)",
   "usuario": "ObjectId(Usuario)",
   "supervisor": "ObjectId(Usuario)",
-  "estado": "En revisión | Firmado | Rechazado | Finalizado",
+  "estado": "Borrador | EnProceso | Pendiente de Firmas | Rechazado | Pendiente de Firma del Contratista | Finalizado",
+  "plantilla_tipo": "COMPLETA | SERVICIOS_PROFESIONALES | INSTRUCTORES | PERSONALIZADA",
+  "direccion_oficina": "String | null (null = «Centro Agroturístico y jurisdicción»)",
   "observaciones_supervisor": "String | null",
   "version_formato": 1,
   "createdAt": "ISODate",
@@ -209,12 +222,15 @@ flowchart LR
   "_id": "ObjectId",
   "contrato_id": "ObjectId(Contrato)",
   "area_id": "ObjectId(DependenciaArea)",
-  "usuario_firmante_id": "ObjectId(Usuario)",
-  "fila_formato_id": 1,
-  "estado": "Pendiente | Firmado | Observado",
-  "firma_base64": "data:image/png;base64,...",
+  "nombre_area": "Gestión de TIC",
+  "usuario_id": "ObjectId(Usuario)",
+  "nombre_firmante": "String",
+  "estado": "Pendiente | Aprobado | Rechazado | Cancelado",
+  "firma_imagen": "PNG/JPEG en base64 (obligatoria al aprobar)",
+  "observacion_rechazo": "String (máx. 1000)",
+  "bienes_faltantes": [],
   "fecha_firma": "ISODate",
-  "hash_verificacion": "SHA256"
+  "hash_verificacion": "HMAC-SHA256 (verificable en /api/firmas/verificar/:hash)"
 }
 ```
 
@@ -262,7 +278,8 @@ sequenceDiagram
 - [x] **Fase 2: RBAC y Seguridad** (Aislamiento de solicitudes por contratista, protección de firmas cruzadas).
 - [x] **Fase 3: Gestión Contractual Anual** (Nomenclatura dinámica de contratos por año/vigencia).
 - [x] **Fase 4: Identificación & Datos GCCON-F-088** (Mapeo fidedigno de cédulas, autocompletado en solicitud, modal de edición de metadatos, limpieza de novedades resueltas).
-- [ ] **Fase 5 (Próxima):** Integración con firma digital PKI / Certicamara y almacenamiento de certificados en repositorio institucional S3/Blob Storage.
+- [x] **Fase 5: Flujo institucional completo** (plantillas por tipo de contrato, apoyo de supervisión y no disponible, firma del supervisor y del contratista, PDF con QR, correos, reportes, auditoría, notificaciones, una solicitud por contrato de SECOP).
+- [ ] **Fase 6 (Próxima):** Integración con firma digital PKI / Certicamara y almacenamiento de certificados en repositorio institucional S3/Blob Storage.
 
 ---
 
@@ -272,9 +289,9 @@ sequenceDiagram
 
 **Objetivo:** ejecutar exactamente los 50 casos de prueba de este plan sobre la aplicación publicada, cubriendo autenticación, permisos, trámite GCCON-F-088, administración, documentos y experiencia de usuario.
 
-- **URL base:** `https://pazysalvo-vercel.vercel.app`
-- **URL inicial:** `https://pazysalvo-vercel.vercel.app/login`
-- La pantalla de acceso observada presenta los roles **Administrador**, **Supervisor**, **Contratista** y **Responsable de Área**, los campos **Correo o Documento de Identidad** y **Contraseña**, el botón **Iniciar sesión** y el enlace **¿Olvidó su contraseña?**.
+- **URL base:** `https://sena-paz-y-salvos.vercel.app`
+- **URL inicial:** `https://sena-paz-y-salvos.vercel.app/login`
+- La pantalla de acceso presenta los campos **Correo o número de documento** y **Contraseña**, el botón **Ingresar** y el enlace **¿Olvidó su contraseña?**. No hay selector de rol: el rol sale de la cuenta.
 - Usar únicamente cuentas de prueba y registros sintéticos autorizados por el responsable. No inventar ni adivinar credenciales, no incluir contraseñas en el informe y no usar datos personales reales.
 - Antes de ejecutar, solicitar o configurar en el entorno seguro de TestSprite cuentas de prueba activas para los cuatro roles y, de ser posible, dos contratistas, dos responsables de área con permisos distintos, un supervisor, un administrador, contratos en varios estados y archivos PDF de prueba. Si no se dispone de una precondición o cuenta, marcar el caso como **Bloqueado**, no como aprobado ni fallido, e indicar qué falta.
 - Ejecutar primero los casos de interfaz y validación; ejecutar después los flujos que crean o modifican datos solo en un entorno de pruebas o con registros sintéticos aprobados. No borrar, desactivar ni alterar registros reales. Los casos de restablecimiento de contraseña deben usar una cuenta de prueba y no completar cambios sin autorización.
@@ -288,15 +305,15 @@ sequenceDiagram
 
 | ID | Prueba y pasos | Resultado esperado |
 |---|---|---|
-| TS-01 | Abrir `/login` en una sesión nueva. | Carga la pantalla de inicio de sesión con marca SENA, selección de rol, identificador, contraseña, botón de acceso y enlace de recuperación visibles y utilizables. |
-| TS-02 | Abrir el selector de rol. | Aparecen una sola vez las opciones Administrador, Supervisor, Contratista y Responsable de Área, con sus descripciones legibles. |
-| TS-03 | Sin seleccionar rol ni completar campos, pulsar **Iniciar sesión**. | El formulario impide el envío y señala los campos obligatorios sin autenticar ni abandonar la página. |
-| TS-04 | Seleccionar un rol, dejar vacío **Correo o Documento de Identidad** y enviar. | Se indica que el identificador es obligatorio; no se inicia sesión. |
-| TS-05 | Seleccionar un rol e identificador, dejar vacía la contraseña y enviar. | Se indica que la contraseña es obligatoria; no se inicia sesión. |
-| TS-06 | Enviar credenciales deliberadamente inválidas para una cuenta de prueba y un rol seleccionado. | Se rechaza el acceso con un mensaje comprensible, sin revelar si una cuenta real existe ni mostrar datos internos. |
-| TS-07 | Con una cuenta de prueba válida, iniciar sesión usando su correo y el rol correcto. | El acceso se completa y se muestra la vista autorizada para ese rol; no se exponen credenciales ni errores técnicos. |
-| TS-08 | Con una cuenta de prueba válida cuyo identificador documental esté configurado, iniciar sesión usando ese documento y rol correcto. | El acceso se completa con la misma identidad y permisos que al usar su correo. Si la cuenta no está configurada para ingreso por documento, marcar Bloqueado e indicar la precondición faltante. |
-| TS-09 | Intentar iniciar sesión con cuenta válida y seleccionar un rol distinto del asignado. | Se deniega el acceso o se aplica el rol real de la cuenta; nunca se conceden los permisos del rol seleccionado sin autorización. |
+| TS-01 | Abrir `/login` en una sesión nueva. | Carga la pantalla de inicio de sesión con marca SENA, identificador, contraseña, botón **Ingresar** y enlace de recuperación visibles y utilizables. |
+| TS-02 | Escribir un correo con mayúsculas o espacios alrededor de una cuenta de prueba válida. | El identificador se normaliza y el acceso funciona igual que con el correo en minúsculas. |
+| TS-03 | Sin completar campos, pulsar **Ingresar**. | El formulario impide el envío y señala los campos obligatorios sin autenticar ni abandonar la página. |
+| TS-04 | Dejar vacío **Correo o número de documento** y enviar. | Se indica que el identificador es obligatorio; no se inicia sesión. |
+| TS-05 | Escribir el identificador, dejar vacía la contraseña y enviar. | Se indica que la contraseña es obligatoria; no se inicia sesión. |
+| TS-06 | Enviar credenciales deliberadamente inválidas para una cuenta de prueba. | Se rechaza el acceso con un mensaje comprensible, sin revelar si una cuenta real existe ni mostrar datos internos. |
+| TS-07 | Con una cuenta de prueba válida, iniciar sesión usando su correo. | El acceso se completa y se muestra la vista autorizada para ese rol; no se exponen credenciales ni errores técnicos. |
+| TS-08 | Con una cuenta de prueba válida cuyo identificador documental esté configurado, iniciar sesión usando ese documento. | El acceso se completa con la misma identidad y permisos que al usar su correo. Si la cuenta no está configurada para ingreso por documento, marcar Bloqueado e indicar la precondición faltante. |
+| TS-09 | Con una cuenta válida, abrir por URL directa una vista de otro rol (por ejemplo `/app/auditoria` como contratista). | Se redirige a «Sin permisos»; nunca se conceden permisos de otro rol. |
 | TS-10 | Pulsar el control de visibilidad de contraseña, escribir un valor de prueba y alternarlo dos veces. | La contraseña alterna entre visible y oculta sin borrar ni modificar el valor ingresado. |
 | TS-11 | Abrir **¿Olvidó su contraseña?**. | Navega a la ruta `/recuperar` y presenta el flujo de recuperación sin error de carga. |
 | TS-12 | En recuperación, enviar el formulario vacío y luego un correo con formato inválido. | El sistema solicita un dato válido, valida el formato y no reporta éxito falso ni produce error no controlado. |
@@ -310,9 +327,9 @@ sequenceDiagram
 | TS-15 | Acceder como contratista y abrir su listado de contratos/solicitudes. | Se muestran únicamente registros asociados al contratista autenticado. |
 | TS-16 | Como contratista A, intentar abrir mediante URL directa o navegación un registro sintético perteneciente al contratista B. | El acceso al registro ajeno se deniega o se ocultan sus datos; no se filtra información en pantalla. |
 | TS-17 | Abrir el formulario de nueva solicitud y enviarlo sin completar los campos obligatorios. | Se indican los campos requeridos y no se crea una solicitud incompleta. |
-| TS-18 | Crear una solicitud con datos sintéticos válidos: contrato, identificación, dependencia, objeto y demás datos requeridos. | La solicitud se crea una sola vez, muestra confirmación y aparece en el listado del contratista con sus datos correctos. |
+| TS-18 | Crear una solicitud con datos sintéticos válidos: dependencia, teléfono de 10 dígitos, objeto, número y fecha del contrato en SECOP, fechas y bienes. Luego intentar otra con el mismo número de SECOP. | La primera se crea una sola vez y aparece en el listado; la segunda se rechaza con el aviso de que ese contrato ya tiene una solicitud. |
 | TS-19 | En el formulario, introducir datos con caracteres especiales y texto potencialmente interpretado como HTML en campos de texto. | Los datos se validan/escapan; no se ejecuta contenido activo ni se altera la interfaz. |
-| TS-20 | Adjuntar un archivo de tipo no permitido o un archivo vacío como soporte. | El sistema rechaza el adjunto inválido con mensaje claro y no lo presenta como cargado correctamente. |
+| TS-20 | Adjuntar un archivo de tipo no permitido, un archivo vacío o un PDF de más de 3 MB como soporte. | El sistema rechaza el adjunto inválido con mensaje claro y no lo presenta como cargado correctamente. |
 | TS-21 | Adjuntar un PDF sintético válido dentro de los límites del formulario y guardar la solicitud. | El PDF queda asociado a la solicitud y puede consultarse según los permisos del usuario. |
 | TS-22 | Abrir la firma del contratista, dibujar una firma de prueba, limpiar el lienzo y dibujarla de nuevo. | El trazo se captura, limpiar elimina el trazo anterior y la firma final se guarda en la casilla del contratista. |
 | TS-23 | Abrir una solicitud rechazada para la que exista una novedad sintética. | Se informa el estado rechazado, la observación/novedad y, cuando el formato se visualiza, la marca de agua de rechazo prevista. |
@@ -325,7 +342,7 @@ sequenceDiagram
 | TS-25 | Acceder como responsable de área y abrir su bandeja de pendientes. | Se muestran las solicitudes pendientes que corresponden a su área, con estado e información necesarios para revisarlas. |
 | TS-26 | Abrir una solicitud pendiente y revisar la matriz GCCON-F-088. | La matriz presenta las 14 filas descritas en RF-08 y el estado de cada fila es identificable. |
 | TS-27 | Como responsable de una fila, intentar firmar una fila asignada a otra persona/área. | La acción se bloquea y se informa que no está autorizado para esa casilla; no se altera la firma ni el estado. |
-| TS-28 | Firmar una solicitud sintética en la casilla propia con un trazo de prueba. | Se guarda la firma en la fila autorizada, se identifica el firmante y la fecha/estado de firma se actualizan. |
+| TS-28 | Intentar firmar con el recuadro vacío y luego firmar una solicitud sintética en la casilla propia con un trazo de prueba. | Sin trazo se avisa que debe dibujar, pegar o cargar la firma; con trazo se guarda en la fila autorizada, se identifica el firmante, la fecha/estado se actualizan y el botón «Firmar» deja de aparecerle. |
 | TS-29 | Recargar la solicitud firmada y volver a abrir su matriz. | La firma y el estado persisten; no se duplica la firma por la recarga. |
 | TS-30 | En una solicitud de prueba, registrar una novedad de bien pendiente y enviar/rechazar según las acciones disponibles. | La novedad queda asociada a la solicitud y se refleja el estado de rechazo/observación sin perder el motivo. |
 | TS-31 | Como responsable, intentar acceder a la bandeja o firmar con una cuenta de rol contratista. | La operación se deniega; no se habilitan acciones de firma ni datos restringidos. |
@@ -350,7 +367,7 @@ sequenceDiagram
 | TS-40 | Crear un usuario sintético de prueba con datos válidos y rol seleccionado. | El usuario se crea una sola vez con el rol esperado y aparece en el listado administrativo. |
 | TS-41 | Enviar el formulario de usuario con datos obligatorios vacíos o formato inválido. | La validación impide guardar y señala los campos problemáticos sin crear un registro parcial. |
 | TS-42 | Crear una dependencia sintética si el módulo está disponible y comprobar su aparición en el listado. | La dependencia se crea con los datos indicados y puede seleccionarse en los formularios autorizados. |
-| TS-43 | Iniciar la desactivación de un registro sintético autorizado y revisar el diálogo antes de confirmarlo. | El diálogo identifica explícitamente por nombre a la persona o dependencia; cancelar conserva el registro activo. |
+| TS-43 | Iniciar la desactivación de un registro sintético autorizado y revisar el diálogo antes de confirmarlo; luego, con un contratista sintético inactivo, usar «Eliminar cuenta». | El diálogo identifica explícitamente por nombre a la persona o dependencia; cancelar conserva el registro activo. La eliminación solo procede si el contratista no tiene ninguna solicitud. |
 | TS-44 | Con una cuenta no administradora, intentar abrir un módulo administrativo por URL directa. | El acceso y las acciones administrativas se deniegan, aunque se conozca la ruta. |
 | TS-45 | Intentar asignar a un usuario una fila de firma ya reservada para otra identidad, si el módulo permite gestionar esa asignación. | Se impide una asignación conflictiva o se conserva la política de autorización; no se habilita firma cruzada. |
 
@@ -361,7 +378,7 @@ sequenceDiagram
 | TS-46 | Abrir la vista/edición del formato GCCON-F-088 y comprobar cabecera, logo, código, versión y clasificación de información. | Se presentan los metadatos institucionales descritos en RF-14, sin solapamientos ni datos de otro contrato. |
 | TS-47 | Editar metadatos sintéticos permitidos del formato (ciudad, regional, identificación, fechas y causal), guardar y recargar. | Los cambios válidos persisten y aparecen en el formato correspondiente; los campos inválidos se rechazan claramente. |
 | TS-48 | Imprimir o exportar a PDF un certificado sintético y revisar tamaño Carta, márgenes, saltos y contenido de varias páginas. | El documento es legible, no corta firmas ni filas, respeta el formato Carta y conserva la información del contrato. |
-| TS-49 | Usar la pantalla de acceso y revisar el flujo principal en escritorio (1024×768 o superior) y una ventana estrecha de tablet. | Los campos, acciones y mensajes permanecen visibles y utilizables; no hay desbordamiento que impida completar el flujo. |
+| TS-49 | Usar la pantalla de acceso y revisar el flujo principal en escritorio (1024×768 o superior), tablet (768 px) y celular (375 px). | Los campos, acciones y mensajes permanecen visibles y utilizables; no hay desbordamiento que impida completar el flujo. |
 | TS-50 | Completar un recorrido de extremo a extremo con datos de prueba: contratista crea solicitud, responsables autorizados firman, supervisor finaliza y contratista descarga el certificado. | Cada actor solo ejecuta sus acciones permitidas; los cambios y firmas persisten, los estados avanzan en orden y el certificado final corresponde a la solicitud de prueba. |
 
 ### 10.3 Criterio de salida

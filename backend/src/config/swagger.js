@@ -248,14 +248,14 @@ const paths = {
     }),
     patch: op({
       tag: 'Usuarios', roles: ['Administrador', 'Supervisor'], resumen: 'Editar usuario (envíe solo los campos a cambiar)',
-      descripcion: 'El Supervisor edita los usuarios de su cadena y cualquier Responsable de Área; en los responsables que no creó no puede cambiar el rol, el correo ni la contraseña (403). Cambiar el rol vuelve a validar la jerarquía. Un correo ya registrado responde 400.',
+      descripcion: 'El Supervisor edita los usuarios de su cadena y cualquier Responsable de Área; en los responsables que no creó no puede cambiar el rol, el correo ni la contraseña (403). Cambiar el rol vuelve a validar la jerarquía. Un correo ya registrado o inválido responde 400, igual que una plantilla predeterminada que no existe. Quien se edita a sí mismo sin ser Administrador no puede cambiar su nombre, correo, documento ni dependencias (403).',
       params: [pathId()],
       body: cuerpo(objeto({
         nombre_completo: texto('Nombre completo'),
         correo_institucional: texto('Correo', { format: 'email' }),
         documento: texto('Número de documento: solo números, de 5 a 10 dígitos (no se puede quitar a un contratista)'),
         telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (opcional)', { example: '3001234567' }),
-        cargo: texto('Cargo'),
+        cargo: texto('Cargo', { maxLength: 100 }),
         password: texto('Nueva contraseña (opcional)', { format: 'password' }),
         rol: { type: 'string', enum: ROLES },
         dependencia_id: idMongo('Dependencia'),
@@ -273,7 +273,7 @@ const paths = {
     }),
     delete: op({
       tag: 'Usuarios', roles: ['Administrador'], resumen: 'Eliminar usuario',
-      descripcion: 'No se permite si el usuario tiene trámites asociados; en ese caso desactívelo.',
+      descripcion: 'Solo cuentas sin historial: ninguna solicitud (ni siquiera un borrador), firma, dependencia a cargo ni usuario vinculado. Si lo tiene responde 409 y la cuenta se conserva (desactívela). Un coordinador recién creado se elimina con su dependencia «- Supervisión» si nadie más la usa. En la interfaz, el botón está solo en Contratistas, para los contratistas inactivos.',
       params: [pathId()],
       respuestas: { 200: R.ok('Usuario eliminado', ref('Mensaje')), 404: R[404], 409: R[409] }
     })
@@ -283,7 +283,7 @@ const paths = {
   '/api/contratos': {
     post: op({
       tag: 'Contratos', roles: ['Contratista'], resumen: 'Registrar contrato e inventario (Flujo 2)',
-      descripcion: 'Crea el contrato en Borrador. El número lo asigna el sistema (consecutivo de la vigencia).',
+      descripcion: 'Crea el contrato en Borrador. El número lo asigna el sistema (consecutivo de la vigencia). Un número de SECOP que ya tiene otra solicitud responde 409 (si es del mismo contratista, el mensaje indica cuál continuar).',
       body: cuerpo(ref('NuevoContrato')),
       respuestas: { 201: R.ok('Contrato creado', objeto({ mensaje: texto('Resultado'), contrato: ref('Contrato') })) }
     }),
@@ -327,6 +327,8 @@ const paths = {
         telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (se quitan espacios y guiones)', { maxLength: 30, example: '3001234567' }),
         dependencia: idMongo('Dependencia'),
         objeto_contractual: texto('Objeto contractual', { maxLength: 2000 }),
+        numero_secop: texto('Número del contrato en SECOP II (CO1.PCCNTR.NNNN). Un número solo puede tener una solicitud: si ya la tiene otra responde 409', { example: 'CO1.PCCNTR.1234567' }),
+        fecha_contrato: { type: 'string', format: 'date', description: 'Fecha en que se firmó el contrato' },
         fecha_inicio: { type: 'string', format: 'date' },
         fecha_fin: { type: 'string', format: 'date', description: 'No puede ser anterior a fecha_inicio' }
       }), false),
@@ -341,7 +343,7 @@ const paths = {
   '/api/contratos/{id}/enviar': {
     put: op({
       tag: 'Contratos', roles: ['Contratista'], resumen: 'Enviar a revisión del supervisor',
-      descripcion: 'Pasa el contrato a EnProceso y notifica al supervisor por correo. Requiere al menos un bien y el certificado de inventario en PDF adjunto.',
+      descripcion: 'Pasa el contrato a EnProceso y notifica al supervisor por correo. Requiere al menos un bien, el certificado de inventario en PDF adjunto, objeto contractual, número de SECOP y fecha del contrato, plazo vigente y horario de oficina. Si hay solicitudes duplicadas de antes con el mismo SECOP, solo se envía la más antigua (409).',
       params: [pathId()],
       respuestas: { 200: R.ok('Enviado'), 404: R[404], 409: R[409] }
     })
@@ -368,7 +370,7 @@ const paths = {
       params: [pathId()],
       body: cuerpo(objeto({
         fecha_fin: { type: 'string', format: 'date', example: '2027-01-15' },
-        motivo: texto('Motivo de la ampliación (opcional)', { maxLength: 500 })
+        motivo: texto('Motivo de la ampliación (opcional; más de 500 caracteres responde 400)', { maxLength: 500 })
       }, ['fecha_fin'])),
       respuestas: { 200: R.ok('Plazo ampliado'), 400: R[400], 403: R[403], 404: R[404], 409: R[409] }
     })
@@ -446,7 +448,7 @@ const paths = {
     }),
     put: op({
       tag: 'Plantillas', roles: ['Supervisor', 'Administrador', 'ResponsableArea'], resumen: 'Elegir las áreas que firman (en la revisión del supervisor)',
-      descripcion: 'Las plantillas predefinidas (COMPLETA, SERVICIOS_PROFESIONALES, INSTRUCTORES) no se editan: se envía solo plantilla_tipo (con filas responde 400) y firman sus dependencias con sus responsables. Solo PERSONALIZADA acepta la lista de filas. Solo con la solicitud en revisión (EnProceso), antes de aprobarla; en Borrador, Rechazado, en firmas o finalizada responde 409. Al aprobar, las casillas se abren con esta plantilla.',
+      descripcion: 'Las plantillas predefinidas (COMPLETA, SERVICIOS_PROFESIONALES, INSTRUCTORES) no se editan: se envía solo plantilla_tipo (con filas responde 400) y firman sus dependencias con sus responsables. Solo PERSONALIZADA acepta la lista de filas. Solo con la solicitud en revisión (EnProceso), antes de aprobarla; en Borrador, Rechazado, en firmas o finalizada responde 409. Al aprobar, las casillas se abren con esta plantilla. Las filas deben existir en el formato y sus dependencias y responsables deben ser ids válidos y existentes (si no, 400); las filas que el formato retiró se ignoran.',
       params: [pathId()],
       body: cuerpo(objeto({
         plantilla_tipo: { type: 'string', enum: PLANTILLAS },
@@ -464,7 +466,7 @@ const paths = {
       params: [pathId()],
       body: cuerpo(objeto({
         aprobado: { type: 'boolean' },
-        observaciones_supervisor: texto('Motivo de la devolución (obligatorio si aprobado = false)'),
+        observaciones_supervisor: texto('Motivo de la devolución (obligatorio si aprobado = false; más de 1000 caracteres responde 400)', { maxLength: 1000 }),
         firma_supervisor: firmaPng
       }, ['aprobado'])),
       respuestas: { 200: R.ok('Solicitud evaluada'), 404: R[404], 409: R[409] }
@@ -627,6 +629,8 @@ schemas.NuevoContrato = objeto({
   telefono: texto('Teléfono: 10 dígitos, sin el indicativo +57 (se quitan espacios y guiones)', { maxLength: 30, example: '3001234567' }),
   dependencia: idMongo('Dependencia del contrato'),
   objeto_contractual: texto('Objeto contractual', { maxLength: 2000 }),
+  numero_secop: texto('Número del contrato en SECOP II (CO1.PCCNTR.NNNN). Un número solo puede tener una solicitud: si ya la tiene otra responde 409', { example: 'CO1.PCCNTR.1234567' }),
+  fecha_contrato: { type: 'string', format: 'date', description: 'Fecha en que se firmó el contrato' },
   fecha_inicio: { type: 'string', format: 'date' },
   fecha_fin: { type: 'string', format: 'date', description: 'No puede ser anterior a fecha_inicio' },
   vigencia: { type: 'integer', minimum: 2000, maximum: 2100 },

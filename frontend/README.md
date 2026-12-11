@@ -29,9 +29,13 @@ src/
 │   └── plantillasContrato.js        # tipos de plantilla y filas que aplican en cada uno
 ├── components/
 │   ├── PlantillaContratoDialog.vue  # plantilla y firmantes de un contrato (Plantillas y certificado)
-│   ├── FirmaCanvas.vue              # captura de firma manuscrita
-│   └── ...
-└── views/                           # páginas por rol
+│   ├── FirmaCanvas.vue              # captura de firma manuscrita (dibujar, pegar o cargar)
+│   ├── FirmaPdfPreview.vue          # vista previa de una firma
+│   ├── InventarioBienes.vue         # bienes de la solicitud
+│   ├── BienesFaltantes.vue          # bienes que un área marcó como pendientes al rechazar
+│   ├── RequisitosPassword.vue       # requisitos de la contraseña mientras se escribe
+│   ├── DashboardCard.vue, EstadoPantalla.vue, AuthShell.vue
+└── views/                           # páginas por rol (no hay vistas ni componentes sin uso)
 ```
 
 ## Rutas
@@ -94,6 +98,14 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
 - **Plantillas** (`PlantillasPage.vue`): plantilla predeterminada del coordinador y configuración
   por contrato (usa el mismo `PlantillaContratoDialog`). Los contratos en revisión, los únicos
   cuya plantilla se ajusta, aparecen primero.
+- **Contratistas** (`ContratistasPage.vue`): el Supervisor crea y edita a sus contratistas; el
+  Administrador ve todos y les cambia el supervisor. «Mostrar inactivos» muestra los desactivados;
+  en ellos el Administrador tiene **«Eliminar cuenta»** (icono de papelera, con confirmación), que
+  solo borra la cuenta si no tiene historial (`DELETE /api/usuarios/:id`; si tiene, el servidor
+  responde `409` y sigue desactivada). Teléfono de 10 dígitos y contraseña con carácter especial.
+- **Dependencias** (`DependenciasPage.vue`): crear, renombrar, activar o desactivar y asignar
+  responsables. El código (DEP-01…) es solo el número de fila: no se escribe al crear. La lista se
+  recarga al entrar.
 - **Responsables** (`ResponsablesPage.vue`): el Administrador y el Supervisor crean Responsables de
   Área; el Supervisor edita y desactiva cualquiera, pero el correo, la contraseña y el rol solo de
   los que él creó.
@@ -101,9 +113,13 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   Responsable de Área no tiene dependencia asignada, la bandeja se lo indica en lugar de «Todo al
   día». Quien tiene casillas pendientes de varias dependencias en la misma solicitud elige en el
   diálogo de firma o de rechazo por cuál responde (se envía `dependencia_id`); con una sola, el
-  diálogo la nombra.
+  diálogo la nombra. Aprobar exige la firma: con el recuadro vacío avisa «Dibuje, pegue o cargue su
+  firma antes de firmar» (el servidor también la exige).
 - **Supervisores** (`SupervisoresPage.vue`): asignación del **apoyo de supervisión** de cada
-  coordinador.
+  coordinador. La lista se recarga al entrar.
+- **Mi perfil** (`PerfilPage.vue`): cambiar la contraseña y, el coordinador, elegir su apoyo y marcar
+  periodos de no disponible. Nombre, correo, documento y dependencias solo los cambia el
+  administrador (son los datos con los que se firma).
 - **Reportes** (`ReportesPage.vue`): filtros, gráficas y exportación CSV (separador `;`, BOM y
   protección contra fórmulas de Excel).
 
@@ -134,7 +150,8 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
   órdenes de estados: `PRIORIDAD_ESTADOS` (listas: lo que espera revisión primero) y `ORDEN_TRAMITE`
   (conteos y gráficas, de principio a fin). Use `compararEstados` y `ordenColumnaEstado` en vez de
   listas propias en cada vista.
-- Al hacer clic en una notificación se redirige al recurso correspondiente.
+- Al hacer clic en una notificación que pide una acción (revisar, firmar, corregir) se abre el
+  recurso correspondiente; los avisos solo informativos no redirigen.
 - **Notificaciones** (`stores/useNotificacionesStore.js`): se arman en el navegador a partir de las
   solicitudes (no hay colección en el servidor). El id de cada aviso lleva la vuelta del trámite
   (`cicloAviso`: fecha del envío, del rechazo o de la aprobación del supervisor), así un segundo

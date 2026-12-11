@@ -63,7 +63,7 @@ Otros scripts de operación (los de unión, diagnóstico, roles y documentos lee
 
 ## 1. Requisitos previos
 
-- **Node.js** >= 18 (probado con v22)
+- **Node.js** >= 20 (probado con v22)
 - **MongoDB** corriendo en `mongodb://127.0.0.1:27017`
 - Variables de entorno (`.env`)
 
@@ -204,7 +204,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 
 ## 4. Tabla de endpoints
 
-> La referencia completa (56 operaciones, con roles, cuerpos y respuestas) está en Swagger:
+> La referencia completa (57 operaciones, con roles, cuerpos y respuestas) está en Swagger:
 > `http://localhost:3000/api-docs`. Estas tablas son un resumen.
 
 ### Autenticación y seguridad
@@ -227,7 +227,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | GET | `/api/usuarios/:id` | autenticado | Detalle |
 | PATCH / PUT | `/api/usuarios/:id` | Admin / Supervisor | Actualizar datos, correo, rol (re-validado) o asignar nueva contraseña (obliga a cambiarla). Solo un `ResponsableArea` o `Supervisor` queda a cargo de la dependencia que se le asigna; si pasa a otro rol, deja de estar a cargo y el siguiente responsable queda como principal. El correo se valida igual que al crear; `plantilla_predeterminada` debe existir. Quien se edita a sí mismo (sin ser Admin) no cambia su nombre, correo, documento ni dependencias (403) |
 | PATCH | `/api/usuarios/estado/:id` | Admin / Supervisor | Habilitar/deshabilitar en tiempo real |
-| DELETE | `/api/usuarios/:id` | Admin | Eliminar. Si es un coordinador recién creado, también borra su dependencia «<nombre> - Supervisión» cuando nadie más la usa |
+| DELETE | `/api/usuarios/:id` | Admin | Eliminar una cuenta sin historial (ninguna solicitud, ni siquiera un borrador; ninguna firma, dependencia a cargo ni usuario vinculado): si lo tiene responde `409` y la cuenta se conserva desactivada. Si es un coordinador recién creado, también borra su dependencia «<nombre> - Supervisión» cuando nadie más la usa. Queda en la auditoría (`ELIMINAR_USUARIO`). En la interfaz, solo en Contratistas: botón «Eliminar cuenta» en los contratistas inactivos |
 
 ### Contratos (solicitudes) e inventario
 
@@ -299,7 +299,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | Colección | Modelo | Campos clave |
 |---|---|---|
 | `usuarios` | `Usuario` | `nombre_completo`, `correo_institucional`, `documento` (único), `telefono`, `password_hash`, `rol`, `dependencia_id`, `supervisor_id`, `apoyo_supervision_id`, `plantilla_predeterminada`, `cargo`, `activo`, `intentos_fallidos`, `bloqueado_hasta`, `password_changed_at`, `token_recuperacion`, `token_expiracion`. **`password_hash` y los tokens nunca salen en las respuestas** (transformación `toJSON` del modelo). |
-| `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `nombre_contratista`, `telefono`, `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `fecha_envio` (último envío a revisión), `fecha_firma_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
+| `contratos_gccon_f088` | `Contrato` | `numero_contrato` (consecutivo), `numero_secop` (una solicitud por número), `fecha_contrato`, `objeto_contractual`, `fecha_inicio`, `fecha_fin`, `direccion_oficina` (vacía = «Centro Agroturístico y jurisdicción»), `clasificacion`, `causal_terminacion`, `nombre_contratista`, `telefono` (10 dígitos), `dependencia`, `usuario`, `supervisor`, `estado`, `observaciones_supervisor`, `fecha_envio` (último envío a revisión), `fecha_firma_supervisor`, `ciudad` (San Gil), `regional` (Santander), `plantilla_tipo`, `firma_supervisor`, `firma_contratista`, `version_formato` |
 | `adjuntos_contrato` | `AdjuntoContrato` | `contrato_id`, certificado de Mi Inventario (PDF) |
 | `bienes_entregados` | `BienEntregado` | `contrato_id`, `descripcion`, `codigo_inventario`, `cantidad`, `estado_bien` |
 | `dependencias_areas` | `DependenciaArea` | `nombre_dependencia`, `activo`, `responsable_id`, `responsables_ids`. «Almacén e Inventarios» no es una dependencia: es una fila fija del formato sin casilla de firma |
@@ -357,7 +357,7 @@ que ya tienen su casilla. Apoyo a Novedades ocupa la fila 15 (espacio "OTRO" del
 
 ## 7. Pruebas
 
-Suite automatizada con **Jest + supertest** (459 pruebas en 16 archivos) usando la base local
+Suite automatizada con **Jest + supertest** (482 pruebas en 16 archivos) usando la base local
 `pazysalvo_sena_test` (MongoDB debe estar corriendo):
 
 ```bash
@@ -369,7 +369,9 @@ administrador, flujo lineal completo, firma del supervisor, supervisor con casil
 dependencia (una sola cuenta), certificado de Mi Inventario, rechazos y reenvíos, concurrencia
 de firmas, verificación de códigos, visibilidad por rol (borradores, también los devueltos, solo para
 su contratista), matriz de permisos de todas las rutas por rol (`tests/permisos.test.js`),
-reglas de la solicitud (número consecutivo, teléfono, fechas, horario), apoyo de supervisión,
+reglas de la solicitud (número consecutivo, una solicitud por número de SECOP, teléfono, fechas,
+horario), firma obligatoria al aprobar, validación de la plantilla personalizada y de la edición
+de usuarios y dependencias, eliminación de cuentas sin historial, apoyo de supervisión,
 seguridad (NoSQL, datos privados fuera de las respuestas, texto plano en la plantilla), PDF y
 cobertura de la documentación Swagger (`tests/swagger.test.js`).
 
@@ -381,7 +383,7 @@ Interfaz interactiva OpenAPI disponible en:
 http://localhost:3000/api-docs
 ```
 
-- Definida en `src/config/swagger.js`: documenta las **56 operaciones** con roles, cuerpos,
+- Definida en `src/config/swagger.js`: documenta las **57 operaciones** con roles, cuerpos,
   parámetros y respuestas. Para probar: `POST /api/auth/login`, copiar el `token`, pulsar
   **Authorize** y pegarlo.
 - `tests/swagger.test.js` compara `src/routes` con la documentación: al agregar o cambiar una ruta,
@@ -556,12 +558,38 @@ http://localhost:3000/api-docs
   esta solicitud»; un Responsable de Área sin dependencia ve que no tiene ninguna asignada.
 - **Nueva prueba `tests/permisos.test.js`:** matriz de las rutas protegidas con los cuatro roles.
 
+### Registro de cambios — 10/12/2026
+
+- **Una solicitud por contrato de SECOP:** crear, editar o enviar con un número que ya tiene otra
+  solicitud responde `409` (mismo contratista: indica cuál continuar; otro: no revela de quién es).
+  Si hay duplicados de antes, solo se envía la más antigua.
+- **Firma obligatoria al aprobar una casilla de área:** `POST /api/firmas/procesar` con «Aprobar» y
+  sin `firma_base64` responde `400` (antes se aprobaba sin imagen).
+- **Teléfono de exactamente 10 dígitos** y **contraseñas con carácter especial** (las existentes
+  siguen sirviendo para entrar).
+- **Botón «Firmar»** solo para quien tiene una casilla pendiente (propia o del coordinador al que
+  suple): `mi_casilla_pendiente` en el listado.
+- **Quien responde por varias dependencias** elige por cuál firma o rechaza.
+- **Validaciones de edición:** correo, plantilla predeterminada existente, cargo (máx. 100),
+  responsables con id válido, `activo` booleano en dependencias, filas de la plantilla personalizada;
+  un coordinador no cambia su propio nombre, correo, documento ni dependencias.
+- **Límites que ya no cortan el texto:** devolución del supervisor (1000) y motivo de plazo (500)
+  responden `400` si se pasan.
+- **Eliminar cuentas:** un coordinador recién creado se elimina con su dependencia «- Supervisión»
+  sin uso; el administrador elimina contratistas inactivos sin historial desde Contratistas.
+- **Formato:** la dirección u oficina por defecto vuelve a ser «Centro Agroturístico y jurisdicción».
+- **Notificaciones** que vencen a los 7 días y botón «Eliminar leídas»; inactividad compartida entre
+  pestañas.
+
 ---
 
 ## 11. Verificación
 
 - Sintaxis verificada con `node --check` en todos los archivos.
-- **Suite automatizada**: `npm test` → 459/459 OK (Jest + supertest), 10/12/2026.
+- **Suite automatizada**: `npm test` → 482/482 OK (Jest + supertest), 10/12/2026.
+- **Pruebas manuales** (10/12/2026, base local): flujo por rol en la SPA (envío, aprobación con firma,
+  firma de un responsable de dos dependencias, Reportes, Auditoría, Notificaciones, eliminación de
+  cuentas) y barrido de todas las vistas a 375 px y en tablet.
 - **Pruebas de QA** (09/12/2026, base de pruebas): flujo completo 91/91, matriz de permisos por rol
   sin hallazgos, acceso a datos ajenos y escalada 40/40 bloqueados, 19 tipos de correo revisados.
 - **Escenarios end-to-end** (06/12/2026): 112/112 OK contra la API y la SPA compilada; barrido de
