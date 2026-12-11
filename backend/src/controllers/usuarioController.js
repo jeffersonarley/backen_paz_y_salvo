@@ -366,11 +366,25 @@ exports.obtenerUsuarios = asyncHandler(async (req, res) => {
         ]);
         conteo.forEach((c) => enRevision.set(String(c._id), c.total));
     }
+    // Contratistas con historial (solicitudes o casillas de firma): no se pueden eliminar, así que la
+    // vista no ofrece el botón. Misma regla que DELETE /usuarios/:id para este rol.
+    const conHistorial = new Set();
+    if (idsContratistas.length) {
+        const [conContratos, conFirmas] = await Promise.all([
+            Contrato.distinct('usuario', { usuario: { $in: idsContratistas } }),
+            TrazabilidadFirma.distinct('usuario_id', { usuario_id: { $in: idsContratistas } })
+        ]);
+        [...conContratos, ...conFirmas].forEach((id) => conHistorial.add(String(id)));
+    }
     // Supervisores y responsables: todas las dependencias por las que responden (principal primero)
     const dependencias = await dependenciasPorUsuario(usuarios);
     res.status(200).json(usuarios.map((u) => {
         if (u.rol === 'Contratista') {
-            return { ...u.toObject(), solicitudes_en_revision: enRevision.get(String(u._id)) || 0 };
+            return {
+                ...u.toObject(),
+                solicitudes_en_revision: enRevision.get(String(u._id)) || 0,
+                tiene_historial: conHistorial.has(String(u._id))
+            };
         }
         const suyas = dependencias.get(String(u._id));
         return suyas?.length ? { ...u.toJSON(), dependencias: suyas } : u;

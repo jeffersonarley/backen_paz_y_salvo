@@ -146,6 +146,8 @@
 import { ref, computed } from 'vue'
 
 const ESTADOS = ['Bueno', 'Regular', 'Malo']
+// Textos para bienes sin placa: se pueden repetir (igual que en el backend)
+const SIN_PLACA = /^(n\/?a|s\/?n|sin\s*(placa|c[oó]digo)|no\s*aplica|-+|0+)$/i
 
 const props = defineProps({
   // Lista de bienes: { descripcion, codigo_inventario, cantidad, estado_bien }
@@ -180,6 +182,22 @@ function validarBorrador() {
   }
   if (!Number.isInteger(cantidad) || cantidad < 1) {
     mensaje.value = 'La cantidad debe ser un número entero mayor a 0.'
+    return null
+  }
+  // Misma regla del backend: un código no se repite en la solicitud (sin distinguir mayúsculas),
+  // salvo los textos para bienes sin placa (N/A, S/N, Sin placa…).
+  const clave = codigo.toUpperCase()
+  const repetido =
+    !SIN_PLACA.test(clave) &&
+    bienes.value.some(
+      (b, i) =>
+        i !== editando.value &&
+        String(b.codigo_inventario || '')
+          .trim()
+          .toUpperCase() === clave,
+    )
+  if (repetido) {
+    mensaje.value = `El código ${codigo} ya está en la lista: cada bien debe tener su propio código.`
     return null
   }
   return {
@@ -242,7 +260,7 @@ function confirmarPendiente() {
   return guardarBien()
 }
 
-defineExpose({ confirmarPendiente })
+defineExpose({ confirmarPendiente, mensaje })
 </script>
 
 <style scoped>

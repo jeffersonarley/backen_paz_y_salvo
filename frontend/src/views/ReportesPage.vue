@@ -50,7 +50,17 @@
         </div>
         <template v-if="periodo === 'rango'">
           <div class="col-6 col-sm-3 col-md-2 col-fecha">
-            <q-input v-model="desde" type="date" outlined dense stack-label label="Desde" :max="hasta || hoy" />
+            <q-input
+              v-model="desde"
+              type="date"
+              outlined
+              dense
+              stack-label
+              label="Desde"
+              :max="hasta || hoy"
+              :error="rangoInvertido"
+              error-message="Debe ser anterior o igual a «Hasta»"
+            />
           </div>
           <div class="col-6 col-sm-3 col-md-2 col-fecha">
             <q-input
@@ -344,6 +354,11 @@ function limpiarFiltros() {
   supervisor.value = null
   estadoFiltro.value = null
 }
+
+// Una fecha escrita a mano puede saltarse el mínimo/máximo del calendario
+const rangoInvertido = computed(
+  () => periodo.value === 'rango' && !!desde.value && !!hasta.value && desde.value > hasta.value,
+)
 
 // Límites del periodo como días AAAA-MM-DD de Colombia
 const limites = computed(() => {

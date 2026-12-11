@@ -541,6 +541,7 @@
           <div class="row justify-center">
             <q-date
               v-model="nuevaFechaPlazo"
+              no-unset
               :options="opcionesNuevaFecha"
               minimal
               flat
@@ -739,6 +740,7 @@
                       >
                         <q-date
                           v-model="solicitud.fechaContrato"
+                          no-unset
                           mask="YYYY-MM-DD"
                           :options="opcionesFechaContrato"
                         >
@@ -775,6 +777,7 @@
                       >
                         <q-date
                           v-model="solicitud.fechaInicio"
+                          no-unset
                           mask="YYYY-MM-DD"
                           :options="opcionesFechaInicio"
                         >
@@ -804,6 +807,7 @@
                       <q-popup-proxy ref="popupFin" transition-show="scale" transition-hide="scale">
                         <q-date
                           v-model="solicitud.fechaFin"
+                          no-unset
                           mask="YYYY-MM-DD"
                           :options="opcionesFechaFin"
                         >
@@ -1923,7 +1927,10 @@ async function guardarSolicitud() {
   if (formRef.value && !(await formRef.value.validate(true))) return
   // Un bien escrito sin pulsar "Agregar bien" se agrega; si quedó incompleto, se avisa
   if (inventarioRef.value && !inventarioRef.value.confirmarPendiente()) {
-    $q.notify({ type: 'warning', message: 'Complete el bien que está escribiendo o bórrelo.' })
+    $q.notify({
+      type: 'warning',
+      message: inventarioRef.value.mensaje || 'Complete el bien que está escribiendo o bórrelo.',
+    })
     return
   }
   const conInventario = !errorBienes.value

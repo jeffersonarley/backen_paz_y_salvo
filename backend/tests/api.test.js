@@ -1636,6 +1636,23 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
     expect(await Usuario.findById(suelto._id)).toBeNull();
   });
 
+  test('el listado marca tiene_historial en los contratistas con solicitudes (la vista oculta Eliminar)', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const conSolicitud = await crearUsuario({ nombre_completo: 'Cont Con Historial PRUEBA', correo_institucional: 'cont.conhist@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id, activo: false });
+    const sinNada = await crearUsuario({ nombre_completo: 'Cont Sin Historial PRUEBA', correo_institucional: 'cont.sinhist@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id, activo: false });
+    await Contrato.create({ numero_contrato: 'CNT-HIST-001', nombre_contratista: 'Cont Con Historial PRUEBA', correo_contratista: 'cont.conhist@empresa.edu', dependencia: area._id, usuario: conSolicitud._id, estado: 'Finalizado' });
+
+    const lista = await request(app).get('/api/usuarios?rol=Contratista').set(auth(tokenA));
+    expect(lista.status).toBe(200);
+    const fila = (u) => (lista.body.usuarios || lista.body).find((x) => String(x._id) === String(u._id));
+    expect(fila(conSolicitud).tiene_historial).toBe(true);
+    expect(fila(sinNada).tiene_historial).toBe(false);
+
+    // Coincide con la regla del borrado
+    expect((await request(app).delete(`/api/usuarios/${conSolicitud._id}`).set(auth(tokenA))).status).toBe(409);
+    expect((await request(app).delete(`/api/usuarios/${sinNada._id}`).set(auth(tokenA))).status).toBe(200);
+  });
+
   test('el Administrador cambia el supervisor de un contratista (solo a un supervisor activo)', async () => {
     const hash = await bcrypt.hash(PASS, 8);
     const cont = await crearUsuario({ nombre_completo: 'Cont Reasignado PRUEBA', correo_institucional: 'cont.reasignado@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id });

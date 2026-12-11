@@ -217,6 +217,7 @@
                       >
                         <q-date
                           v-model="form.fechaContrato"
+                          no-unset
                           mask="YYYY-MM-DD"
                           :options="opcionesFechaContrato"
                         >
@@ -254,6 +255,7 @@
                       >
                         <q-date
                           v-model="form.fechaInicio"
+                          no-unset
                           mask="YYYY-MM-DD"
                           :options="opcionesFechaInicio"
                           today-btn
@@ -289,6 +291,7 @@
                       >
                         <q-date
                           v-model="form.fechaFin"
+                          no-unset
                           mask="YYYY-MM-DD"
                           :options="opcionesFechaFin"
                           today-btn
@@ -667,7 +670,9 @@ async function guardarSolicitud() {
   if (inventario.value && !inventario.value.confirmarPendiente()) {
     Notify.create({
       type: 'warning',
-      message: 'Complete el bien que está escribiendo (descripción, código y cantidad) o bórrelo.',
+      message:
+        inventario.value.mensaje ||
+        'Complete el bien que está escribiendo (descripción, código y cantidad) o bórrelo.',
     })
     return
   }

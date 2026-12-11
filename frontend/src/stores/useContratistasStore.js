@@ -37,6 +37,8 @@ export const useContratistasStore = defineStore('contratistas', () => {
           activo: u.activo !== false,
           // Con solicitudes en revisión no se le puede cambiar el supervisor
           solicitudesEnRevision: u.solicitudes_en_revision || 0,
+          // Con solicitudes o firmas la cuenta no se elimina (solo se desactiva)
+          tieneHistorial: u.tiene_historial === true,
           password: '',
         }))
 

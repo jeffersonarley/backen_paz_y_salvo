@@ -169,7 +169,7 @@
             </q-btn>
 
             <q-btn
-              v-if="esAdmin && props.row.activo === false"
+              v-if="esAdmin && props.row.activo === false && !props.row.tieneHistorial"
               flat
               dense
               color="negative"
@@ -178,7 +178,7 @@
               @click="eliminarCuenta(props.row)"
               class="btn-accion btn-accion--alerta"
             >
-              <q-tooltip>Eliminar la cuenta (solo si no tiene historial)</q-tooltip>
+              <q-tooltip>Eliminar la cuenta (no tiene solicitudes ni firmas)</q-tooltip>
             </q-btn>
           </div>
         </q-td>
