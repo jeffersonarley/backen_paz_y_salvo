@@ -297,7 +297,7 @@ describe('firmasController.procesarFirma - rechazo', () => {
     expect(error.message).toMatch(/observación/i);
   });
 
-  test('limita la observación a 1000 caracteres', async () => {
+  test('limita la observación a 500 caracteres', async () => {
     Contrato.findById.mockResolvedValue(contratoPendiente());
     TrazabilidadFirma.findOne.mockResolvedValue({
       _id: 't1',
@@ -308,11 +308,11 @@ describe('firmasController.procesarFirma - rechazo', () => {
 
     const error = await ejecutarEsperandoError(
       controlador.procesarFirma,
-      reqDe(undefined, { contratoId: ID_CONTRATO, accion: 'Rechazar', observacion_rechazo: 'x'.repeat(1001) })
+      reqDe(undefined, { contratoId: ID_CONTRATO, accion: 'Rechazar', observacion_rechazo: 'x'.repeat(501) })
     );
 
     expect(error.statusCode).toBe(400);
-    expect(error.message).toMatch(/1000 caracteres/i);
+    expect(error.message).toMatch(/500 caracteres/i);
   });
 
   test('rechaza el trámite completo, notifica y audita', async () => {

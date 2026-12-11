@@ -75,8 +75,8 @@ exports.evaluarContrato = asyncHandler(async (req, res) => {
             throw new AppError('Debe indicar una observación para devolver la solicitud al contratista.', 400);
         }
         // Igual que el rechazo de un área: antes se cortaba en silencio y se perdía el final del texto
-        if (observaciones.length > 1000) {
-            throw new AppError('La observación no puede superar 1000 caracteres.', 400);
+        if (observaciones.length > 500) {
+            throw new AppError('La observación no puede superar 500 caracteres.', 400);
         }
 
         // Transición atómica: solo si el contrato sigue en un estado rechazable

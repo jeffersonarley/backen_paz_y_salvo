@@ -1382,8 +1382,8 @@ function ponerTextoAutoRechazo(nuevo) {
   textoObservacionesRechazo.value = nuevo + agregado
 }
 
-// El servidor acepta observaciones de hasta 1000 caracteres
-const MAX_OBSERVACION = 1000
+// El servidor acepta observaciones de hasta 500 caracteres
+const MAX_OBSERVACION = 500
 
 // Texto con los bienes marcados que cabe en el límite junto con lo que el responsable agregó:
 // primero «descripción (código)»; si no cabe, solo los códigos; si aún no cabe, los que quepan

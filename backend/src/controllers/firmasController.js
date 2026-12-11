@@ -235,8 +235,8 @@ exports.procesarFirma = asyncHandler(async (req, res) => {
         if (!observacion) {
             throw new AppError('Debe indicar una observación al rechazar.', 400);
         }
-        if (observacion.length > 1000) {
-            throw new AppError('La observación no puede superar 1000 caracteres.', 400);
+        if (observacion.length > 500) {
+            throw new AppError('La observación no puede superar 500 caracteres.', 400);
         }
 
         // Bienes marcados como pendientes de devolver: deben ser de esta solicitud. Se guarda una

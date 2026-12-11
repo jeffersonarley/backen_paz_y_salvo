@@ -1678,8 +1678,8 @@ function devolverSolicitud(fila) {
       // Sin texto el botón queda deshabilitado: la pista explica por qué
       hint: 'Obligatorio. El contratista verá este motivo.',
       counter: true,
-      maxlength: 1000,
-      isValid: (v) => !!v && v.trim().length > 0 && v.length <= 1000,
+      maxlength: 500,
+      isValid: (v) => !!v && v.trim().length > 0 && v.length <= 500,
     },
     cancel: { label: 'Cancelar', flat: true },
     ok: { label: 'Devolver', color: 'negative', unelevated: true },

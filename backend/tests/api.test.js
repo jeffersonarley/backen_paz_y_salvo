@@ -670,14 +670,14 @@ describe('Flujo de firmas: rechazo, IDOR, concurrencia y verificación', () => {
     expect(new Date(enLista.fecha_envio).getTime()).toBe(segundo.getTime());
   });
 
-  test('la observación al devolver admite máximo 1000 caracteres (no se corta en silencio)', async () => {
+  test('la observación al devolver admite máximo 500 caracteres (no se corta en silencio)', async () => {
     const id = await crearContrato('CT-OBS-1');
     expect((await enviar(id)).status).toBe(200);
-    const larga = await evaluar(id, false, { observaciones_supervisor: 'O'.repeat(1001) });
+    const larga = await evaluar(id, false, { observaciones_supervisor: 'O'.repeat(501) });
     expect(larga.status).toBe(400);
-    expect(larga.body.mensaje).toBe('La observación no puede superar 1000 caracteres.');
+    expect(larga.body.mensaje).toBe('La observación no puede superar 500 caracteres.');
     expect((await Contrato.findById(id)).estado).toBe('EnProceso');
-    expect((await evaluar(id, false, { observaciones_supervisor: 'O'.repeat(1000) })).status).toBe(200);
+    expect((await evaluar(id, false, { observaciones_supervisor: 'O'.repeat(500) })).status).toBe(200);
   });
 
   test('textos demasiado largos al editar responden con un mensaje en español', async () => {

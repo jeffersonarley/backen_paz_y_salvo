@@ -466,7 +466,7 @@ const paths = {
       params: [pathId()],
       body: cuerpo(objeto({
         aprobado: { type: 'boolean' },
-        observaciones_supervisor: texto('Motivo de la devolución (obligatorio si aprobado = false; más de 1000 caracteres responde 400)', { maxLength: 1000 }),
+        observaciones_supervisor: texto('Motivo de la devolución (obligatorio si aprobado = false; más de 500 caracteres responde 400)', { maxLength: 500 }),
         firma_supervisor: firmaPng
       }, ['aprobado'])),
       respuestas: { 200: R.ok('Solicitud evaluada'), 404: R[404], 409: R[409] }

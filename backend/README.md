@@ -243,7 +243,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | PUT | `/api/contratos/:id/formato` | Contratista dueño | Clasificación, ciudad, dirección u oficina donde se ejecutó el contrato (máx. 100 caracteres; vacía vuelve a «Centro Agroturístico y jurisdicción») y causal del encabezado, en `Borrador` o `Rechazado`. Si algo está mal, la supervisión devuelve la solicitud con la observación |
 | POST / GET / DELETE | `/api/contratos/:id/adjunto` | Contratista (GET: con acceso al contrato) | Certificado de Mi Inventario (PDF, máx. 3 MB: Vercel corta los cuerpos de más de 4,5 MB y el base64 crece un tercio; ante un `413` el frontend muestra el límite) |
 | GET / PUT | `/api/contratos/:id/plantilla` | GET: con acceso; PUT: Supervisor (o su apoyo) / Admin | Plantilla y firmantes. GET acepta `?tipo=` (vista previa de otra plantilla). PUT solo en `EnProceso` (revisión del supervisor, antes de aprobar); al aprobar queda fija. Solo la `PERSONALIZADA` acepta `filas`: las predefinidas responden `400` si se envían y descartan los ajustes guardados. Los nombres escritos a mano se guardan como texto plano. Los firmantes elegidos deben ser Responsables de Área o Supervisores activos (si no, `400`). `filas` debe ser una lista de filas del formato: una fila inexistente, una dependencia o un firmante con id inválido o inexistente responden `400`; las filas que el formato retiró se ignoran |
-| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` (obligatoria, máx. 1000 caracteres) |
+| PUT | `/api/contratos/evaluar/:id` | Supervisor del contrato o su apoyo | Aprobar con `firma_supervisor` o devolver con `observaciones_supervisor` (obligatoria, máx. 500 caracteres) |
 | PUT | `/api/contratos/:id/plazo` | Supervisor del contrato, su apoyo o Admin | Ampliar la fecha de terminación de un trámite en curso (día hábil posterior a la actual, máx. un mes desde hoy). `motivo` opcional, texto de máx. 500 caracteres (si no, `400`) |
 | PUT | `/api/contratos/:id/firma-contratista` | Contratista | Firma final; cierra el trámite (`Finalizado`) y envía el PDF por correo |
 | GET | `/api/contratos/:id/pdf` | Contratista dueño / Supervisor (o su apoyo) / Admin | Descargar PDF (solo `Finalizado`) |
@@ -265,7 +265,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con `firma_base64` obligatoria: sin imagen responde `400`) o rechazar (con observación de máx. 1000 caracteres y, si el motivo son bienes, `bienes_faltantes`: ids de bienes de esa solicitud) |
+| POST | `/api/firmas/procesar` | ResponsableArea / Supervisor con casilla | Aprobar (con `firma_base64` obligatoria: sin imagen responde `400`) o rechazar (con observación de máx. 500 caracteres y, si el motivo son bienes, `bienes_faltantes`: ids de bienes de esa solicitud) |
 | POST | `/api/firmas/adicional` | otro responsable de la misma dependencia | Firma opcional en una casilla ya aprobada, con su propio código de verificación |
 | GET | `/api/firmas/pendientes` | ResponsableArea / Supervisor / Admin | Casillas pendientes |
 | GET | `/api/firmas/historial` | ResponsableArea / Supervisor / Admin | Historial gestionado |
@@ -303,7 +303,7 @@ El contrato guarda quién firmó (`firmante_supervisor`) y la auditoría registr
 | `adjuntos_contrato` | `AdjuntoContrato` | `contrato_id`, certificado de Mi Inventario (PDF) |
 | `bienes_entregados` | `BienEntregado` | `contrato_id`, `descripcion`, `codigo_inventario`, `cantidad`, `estado_bien` |
 | `dependencias_areas` | `DependenciaArea` | `nombre_dependencia`, `activo`, `responsable_id`, `responsables_ids`. «Almacén e Inventarios» no es una dependencia: es una fila fija del formato sin casilla de firma |
-| `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `nombre_area` (se conserva si se elimina la dependencia), `usuario_id`, `nombre_firmante`, `estado`, `observacion_rechazo` (máx. 1000 caracteres), `bienes_faltantes[]` (copia de descripción y código de los bienes que el área marcó como pendientes al rechazar), `hash_verificacion`, `fecha_firma`, `firmas_adicionales[]` |
+| `trazabilidad_firmas` | `TrazabilidadFirma` | `contrato_id`, `area_id`, `nombre_area` (se conserva si se elimina la dependencia), `usuario_id`, `nombre_firmante`, `estado`, `observacion_rechazo` (máx. 500 caracteres), `bienes_faltantes[]` (copia de descripción y código de los bienes que el área marcó como pendientes al rechazar), `hash_verificacion`, `fecha_firma`, `firmas_adicionales[]` |
 | `formato_config` | `FormatoConfig` | `codigo_formato`, `numero_version`, `fecha_vigencia`, `texto_encabezado`, `campos_obligatorios` |
 | `historial_auditoria` | `HistorialAuditoria` | `usuario_id`, `accion`, `entidad_afectada`, `detalles` |
 

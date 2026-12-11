@@ -146,7 +146,7 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   existían duplicados de antes, solo la solicitud más antigua de ese número se puede enviar.
 - **Firmas:** aprobar, tanto el supervisor como cada área, exige dibujar, pegar o cargar la firma;
   sin imagen de la firma la casilla no se aprueba.
-- **Rechazo de un área:** la observación es obligatoria (máx. 1000 caracteres). Si el motivo son
+- **Rechazo de un área:** la observación es obligatoria (máx. 500 caracteres). Si el motivo son
   bienes, el área marca cuáles faltan: el contratista los ve en su panel, en «Corregir» y en el correo,
   y quedan en la auditoría.
 - **Ampliar plazo:** el coordinador, su apoyo o el administrador eligen un día hábil posterior a la
@@ -154,7 +154,7 @@ pantalla y en el PDF. La firma se verifica con su código como cualquier otra.
   el botón aparece deshabilitado y explica por qué. El motivo es opcional, de máximo 500 caracteres.
 - **Plantilla personalizada:** solo se guardan filas del formato GCCON-F-088 con dependencias y
   responsables válidos; las filas que el formato ya retiró se ignoran.
-- **Devolución del supervisor:** el motivo es obligatorio (máx. 1000 caracteres; si es más largo se
+- **Devolución del supervisor:** el motivo es obligatorio (máx. 500 caracteres; si es más largo se
   rechaza en lugar de cortarse).
 - **Botón «Firmar» en Solicitudes:** solo aparece si el usuario tiene una casilla pendiente en esa
   solicitud (propia o del coordinador al que suple). Quien ya firmó deja de verlo.
