@@ -61,7 +61,7 @@ cuando solo cambia su `codigo` (Atrás/Adelante entre dos certificados).
     pregunta antes de salir («Seguir editando» / «Salir sin guardar»); al cerrar sesión no pregunta.
 - **Certificado GCCON-F-088** (`CertificadoPdfPage.vue`):
   - *Editar Formato*: clasificación de la información, ciudad, dirección u oficina donde se ejecutó
-    el contrato (por defecto «Centro Agroturístico», máx. 100 caracteres) y causal de
+    el contrato (por defecto «Centro Agroturístico y jurisdicción», máx. 100 caracteres) y causal de
     terminación. Ciudad y regional son San Gil / Santander por defecto. Solo el contratista lo usa,
     en Borrador o Rechazado; si algo está mal, la supervisión devuelve la solicitud. Las zonas
     clicables del formato abren la edición solo a quien puede editar.

@@ -246,8 +246,11 @@
             <div class="celda-etiqueta celda-contrato-lbl">NÚMERO Y FECHA DE CONTRATO:</div>
             <div class="celda-valor celda-contrato-val">
               <template v-if="datosSolicitud.numeroContrato && datosSolicitud.fechaContrato">
-                <span class="text-weight-bold">{{ datosSolicitud.numeroContrato }}</span>
-                del {{ datosSolicitud.fechaContrato }}
+                <!-- Un solo elemento: la celda es flex y se comería el espacio antes de «del» -->
+                <span
+                  ><span class="text-weight-bold">{{ datosSolicitud.numeroContrato }}</span> del
+                  {{ datosSolicitud.fechaContrato }}</span
+                >
               </template>
               <template v-else-if="datosSolicitud.numeroContrato">
                 <span class="text-weight-bold">{{ datosSolicitud.numeroContrato }}</span>
@@ -868,7 +871,7 @@ import { fechaISOColombia, fechaLargaColombia, fechaDMY } from '../utils/fechas.
 import { documentoConPuntos } from '../utils/validaciones.js'
 
 // Oficina donde se ejecuta el contrato (igual que en el servidor: backend/src/utils/datosFormato.js)
-const OFICINA_EJECUCION = 'Centro Agroturístico'
+const OFICINA_EJECUCION = 'Centro Agroturístico y jurisdicción'
 
 const $q = useQuasar()
 const router = useRouter()

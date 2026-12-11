@@ -24,8 +24,8 @@ const sinTildes = (texto) => String(texto || '')
 // Devuelve el nombre oficial de la ciudad (con tildes) o null si no está en la lista
 const ciudadValida = (ciudad) => CIUDADES_SANTANDER.find((c) => sinTildes(c) === sinTildes(ciudad)) || null;
 
-// Oficina donde se ejecuta el contrato, por defecto (el contratista puede escribir otra)
-const OFICINA_EJECUCION = 'Centro Agroturístico';
+// Oficina donde se ejecuta el contrato, por defecto: el centro de formación y su jurisdicción (el contratista puede escribir otra)
+const OFICINA_EJECUCION = 'Centro Agroturístico y jurisdicción';
 
 // Número del contrato en SECOP II, p. ej. CO1.PCCNTR.9937174
 const NUMERO_SECOP = /^CO1\.PCCNTR\.\d{4,12}$/;

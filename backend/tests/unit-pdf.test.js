@@ -78,8 +78,7 @@ describe('generarPdf (T10)', () => {
     const texto = extraerTexto(pdf);
     expect(texto).toContain('CO1.PCCNTR.9937174 del 11/09/2026');
     expect(texto).toContain('1.005.229.628');
-    expect(texto).toContain('Centro Agroturístico');
-    expect(texto).not.toContain('jurisdicción');
+    expect(texto).toContain('Centro Agroturístico y jurisdicción');
   });
 
   test('la dirección u oficina que escribe el contratista reemplaza la del centro, aunque sea larga', async () => {
