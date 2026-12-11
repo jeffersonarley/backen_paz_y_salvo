@@ -314,6 +314,18 @@ describe('Recuperación y cambio de contraseña (Flujo 5, RF-015)', () => {
     await Usuario.deleteOne({ _id: u._id });
   });
 
+  test('el mismo enlace enviado dos veces a la vez restablece una sola vez', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const u = await crearUsuario({ nombre_completo: 'Recupera Doble PRUEBA', correo_institucional: 'recupera.doble@institucion.edu.co', password_hash: hash, rol: 'ResponsableArea' });
+    const tokenClaro = 'd'.repeat(64);
+    await Usuario.updateOne({ _id: u._id }, { token_recuperacion: hashToken(tokenClaro), token_expiracion: new Date(Date.now() + 60000) });
+    const rs = await Promise.all(['DobleUno123!', 'DobleDos123!'].map((p) => request(app).post('/api/auth/restablecer').send({ token: tokenClaro, nueva_password: p })));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 400]);
+    const ganadora = rs[0].status === 200 ? 'DobleUno123!' : 'DobleDos123!';
+    expect(await bcrypt.compare(ganadora, (await Usuario.findById(u._id)).password_hash)).toBe(true);
+    await Usuario.deleteOne({ _id: u._id });
+  });
+
   test('se puede recuperar con el número de documento, igual que en el login', async () => {
     const hash = await bcrypt.hash(PASS, 8);
     const u = await crearUsuario({ nombre_completo: 'Documento PRUEBA', correo_institucional: 'documento.prueba@institucion.edu.co', documento: '1095777666', password_hash: hash, rol: 'Contratista' });
@@ -1636,6 +1648,15 @@ describe('Edición y desactivación de usuarios persistidas en el servidor', () 
     expect(await Usuario.findById(suelto._id)).toBeNull();
   });
 
+  test('eliminar la misma cuenta dos veces a la vez: una responde 200, la otra 404, y queda un solo registro', async () => {
+    const hash = await bcrypt.hash(PASS, 8);
+    const doble = await crearUsuario({ nombre_completo: 'Cuenta Doble Clic PRUEBA', correo_institucional: 'cuenta.doble@empresa.edu', password_hash: hash, rol: 'Contratista' });
+    const rs = await Promise.all([1, 2].map(() => request(app).delete(`/api/usuarios/${doble._id}`).set(auth(tokenA))));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, 404]);
+    expect(await Usuario.findById(doble._id)).toBeNull();
+    expect(await HistorialAuditoria.countDocuments({ accion: 'ELIMINAR_USUARIO', 'detalles.usuario_eliminado': doble._id })).toBe(1);
+  });
+
   test('el listado marca tiene_historial en los contratistas con solicitudes (la vista oculta Eliminar)', async () => {
     const hash = await bcrypt.hash(PASS, 8);
     const conSolicitud = await crearUsuario({ nombre_completo: 'Cont Con Historial PRUEBA', correo_institucional: 'cont.conhist@empresa.edu', password_hash: hash, rol: 'Contratista', supervisor_id: supervisor._id, activo: false });
@@ -2254,6 +2275,21 @@ describe('Reglas de la solicitud: número consecutivo, teléfono, fechas y horar
     const segunda = await crear({ vigencia: 2037, numero_secop: 'CO1.PCCNTR.5550002' });
     expect((await request(app).put(`/api/contratos/${segunda.body.contrato._id}`).set(auth(tokenC)).send({ numero_secop: 'CO1.PCCNTR.5550001' })).status).toBe(409);
     expect((await request(app).put(`/api/contratos/${primera.body.contrato._id}`).set(auth(tokenC)).send({ numero_secop: 'CO1.PCCNTR.5550001' })).status).toBe(200);
+  });
+
+  test('cuatro solicitudes simultáneas con el mismo contrato de SECOP: solo una se crea', async () => {
+    await Contrato.init();
+    const rs = await Promise.all([1, 2, 3, 4].map(() => crear({ vigencia: 2038, numero_secop: 'CO1.PCCNTR.5560001' })));
+    expect(rs.map((r) => r.status).sort()).toEqual([201, 409, 409, 409]);
+    expect(await Contrato.countDocuments({ numero_secop: 'CO1.PCCNTR.5560001' })).toBe(1);
+    const creada = rs.find((r) => r.status === 201).body.contrato.numero_contrato;
+    for (const r of rs.filter((x) => x.status === 409)) expect(r.body.mensaje).toMatch(new RegExp(creada));
+
+    // Al pasar dos borradores al mismo número a la vez, solo uno lo toma
+    const [a, b] = await Promise.all([crear({ vigencia: 2038, numero_secop: 'CO1.PCCNTR.5560002' }), crear({ vigencia: 2038, numero_secop: 'CO1.PCCNTR.5560003' })]);
+    const cambios = await Promise.all([a, b].map((r) => request(app).put(`/api/contratos/${r.body.contrato._id}`).set(auth(tokenC)).send({ numero_secop: 'CO1.PCCNTR.5560004' })));
+    expect(cambios.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await Contrato.countDocuments({ numero_secop: 'CO1.PCCNTR.5560004' })).toBe(1);
   });
 
   test('ciudad y regional quedan San Gil / Santander por defecto', async () => {

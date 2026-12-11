@@ -467,7 +467,11 @@ exports.eliminarUsuario = asyncHandler(async (req, res) => {
         throw new AppError(`Este usuario tiene historial (solicitudes, firmas, dependencias a cargo o usuarios vinculados) y no se puede eliminar. ${sugerencia}`, 409);
     }
 
-    await Usuario.findByIdAndDelete(id);
+    // Dos clics a la vez: solo la petición que de verdad borra sigue (y deja un único registro).
+    const borrado = await Usuario.findByIdAndDelete(id);
+    if (!borrado) {
+        throw new AppError('Usuario no encontrado.', 404);
+    }
     if (dependenciasPropiasSinUso.length) {
         await DependenciaArea.deleteMany({ _id: { $in: dependenciasPropiasSinUso } });
     }

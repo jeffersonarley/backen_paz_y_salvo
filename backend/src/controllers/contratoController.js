@@ -51,6 +51,14 @@ async function exigirSecopLibre(numeroSecop, usuarioId, excluirId = null, { solo
     throw new AppError(`El contrato ${numeroSecop} ya tiene una solicitud de paz y salvo registrada. Revise el número del contrato en SECOP.`, 409);
 }
 
+// Choque del índice único de secop_unico (dos solicitudes con el mismo contrato a la vez): se
+// responde con el mismo 409 claro de exigirSecopLibre en lugar del «Registro duplicado» genérico.
+const esChoqueSecop = (err) => err?.code === 11000 && /secop_unico/.test(String(err.message));
+async function responderChoqueSecop(numeroSecop, usuarioId, excluirId) {
+    await exigirSecopLibre(numeroSecop, usuarioId, excluirId);
+    throw new AppError(`El contrato ${numeroSecop} ya tiene una solicitud de paz y salvo registrada. Revise el número del contrato en SECOP.`, 409);
+}
+
 // Datos del formato que elige el contratista; el resto sale de su cuenta o del trámite
 const CAMPOS_FORMATO_EDITABLES = ['clasificacion', 'ciudad', 'causal_terminacion', 'direccion_oficina'];
 const NOMBRES_CAMPOS_FORMATO = {
@@ -309,6 +317,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
         const nuevoContrato = new Contrato({
             numero_contrato: numeroContrato,
             ...datosContrato,
+            secop_unico: datosContrato.numero_secop || undefined,
             nombre_contratista: cuentaContratista?.nombre_completo || req.usuario.nombre || req.usuario.nombre_completo || 'Contratista',
             identificacion_contratista: cuentaContratista?.documento || null,
             regional: REGIONAL,
@@ -378,6 +387,7 @@ exports.crearContrato = asyncHandler(async (req, res) => {
         } catch (err) {
             // Varias solicitudes creadas a la vez pueden tomar el mismo consecutivo: se reintenta con
             // una pequeña espera aleatoria para que no vuelvan a chocar entre ellas
+            if (esChoqueSecop(err)) await responderChoqueSecop(datosContrato.numero_secop, usuarioId);
             const choqueConsecutivo = !numeroManual && err.code === 11000 && /numero_contrato/.test(String(err.message)) && intento < 15;
             if (!choqueConsecutivo) throw err;
             await new Promise((r) => setTimeout(r, Math.floor(Math.random() * 40 * intento)));
@@ -645,10 +655,13 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
     // El número de contrato lo asigna el sistema al crear la solicitud y no se modifica
     const { telefono, dependencia, objeto_contractual, fecha_inicio, fecha_fin } = req.body;
     const datosContrato = datosDelContrato(req.body);
-    if (datosContrato.numero_secop && datosContrato.numero_secop !== contrato.numero_secop) {
+    const cambiaSecop = datosContrato.numero_secop !== undefined && datosContrato.numero_secop !== contrato.numero_secop;
+    if (cambiaSecop && datosContrato.numero_secop) {
         await exigirSecopLibre(datosContrato.numero_secop, usuarioId, contrato._id);
     }
     Object.assign(contrato, datosContrato);
+    // Solo si el número cambia: una duplicada antigua que se edita sin cambiarlo no choca con su pareja
+    if (cambiaSecop) contrato.secop_unico = datosContrato.numero_secop || undefined;
     if (telefono !== undefined) contrato.telefono = normalizarTelefono(telefono);
     if (dependencia !== undefined) {
         const dependenciaArea = await resolverDependencia(dependencia, contrato.dependencia);
@@ -701,6 +714,7 @@ exports.actualizarContrato = asyncHandler(async (req, res) => {
     } catch (error) {
         await deshacer();
         if (error.name === 'DocumentNotFoundError') throw cambioDeEstado();
+        if (esChoqueSecop(error)) await responderChoqueSecop(datosContrato.numero_secop, usuarioId, contrato._id);
         throw error;
     }
     if (bienesNuevos) {

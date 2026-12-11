@@ -44,7 +44,9 @@ const normalizarNumeroSecop = (valor) => {
 const normalizarFechaContrato = (valor, hoy) => {
     if (valor === null || valor === undefined || String(valor).trim() === '') return null;
     const dia = String(valor).slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || Number.isNaN(new Date(`${dia}T00:00:00Z`).getTime())) {
+    const fecha = new Date(`${dia}T12:00:00Z`);
+    // Un día que no existe (30 de febrero) no se corre al mes siguiente
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== dia) {
         throw new Error('La fecha del contrato no es válida.');
     }
     if (dia < '2000-01-01') throw new Error('La fecha del contrato no es válida.');

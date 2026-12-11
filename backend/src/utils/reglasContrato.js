@@ -23,6 +23,13 @@ const aDia = (valor) => {
 
 const { esFinDeSemana, esFestivo, esDiaHabil } = require('./festivos');
 
+// 'YYYY-MM-DD' que existe en el calendario: «2026-02-30» no se corre al 2 de marzo
+const esDiaReal = (dia) => {
+    if (typeof dia !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) return false;
+    const fecha = new Date(`${dia}T12:00:00Z`);
+    return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === dia;
+};
+
 // Teléfono: exactamente 10 dígitos (celular o fijo de Colombia, sin el indicativo +57). Al
 // escribirlo se permiten espacios y guiones, que se quitan.
 const normalizarTelefono = (telefono) => {
@@ -74,6 +81,12 @@ const rangoTerminacion = (inicio) => {
 const validarFechasContrato = ({ inicio, fin, validarInicioFutura = true, validarFinFutura = true, validarDuracion = true }, ahora = new Date()) => {
     const diaInicio = aDia(inicio);
     const diaFin = aDia(fin);
+    if (inicio && !esDiaReal(diaInicio)) {
+        throw new AppError('La fecha de inicio no es válida.', 400);
+    }
+    if (fin && !esDiaReal(diaFin)) {
+        throw new AppError('La fecha de terminación no es válida.', 400);
+    }
     if (diaInicio && !esDiaHabil(diaInicio)) {
         throw new AppError(esFestivo(diaInicio)
             ? 'La fecha de inicio cae en un día festivo. Elija un día hábil.'

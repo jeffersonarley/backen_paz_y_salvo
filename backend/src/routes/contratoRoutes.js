@@ -57,7 +57,7 @@ const validarContrato = [
   body('bienes').isArray({ min: 1, max: 200 }).withMessage('Debe incluir entre 1 y 200 bienes.'),
   body('bienes.*.descripcion').isString().withMessage('La descripción de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener descripción.').isLength({ max: 500 }).withMessage('La descripción de un bien es demasiado larga.'),
   body('bienes.*.codigo_inventario').isString().withMessage('El código de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener código de inventario.').isLength({ max: 100 }).withMessage('El código de inventario es demasiado largo.'),
-  body('bienes.*.cantidad').optional().isInt({ min: 1, max: 100000 }).withMessage('La cantidad de cada bien debe ser un entero mayor a 0.'),
+  body('bienes.*.cantidad').optional().isInt({ min: 1, max: 100000 }).withMessage('La cantidad de cada bien debe ser un entero entre 1 y 100.000.'),
   body('bienes.*.estado_bien').optional().isIn(['Bueno', 'Regular', 'Malo']).withMessage('El estado de cada bien debe ser Bueno, Regular o Malo.'),
   sinCodigosRepetidos,
   validarCampos
@@ -75,7 +75,7 @@ const validarActualizacion = [
   body('bienes').optional().isArray({ min: 1, max: 200 }).withMessage('Debe incluir entre 1 y 200 bienes.'),
   body('bienes.*.descripcion').optional().isString().withMessage('La descripción de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener descripción.').isLength({ max: 500 }).withMessage('La descripción de un bien es demasiado larga.'),
   body('bienes.*.codigo_inventario').optional().isString().withMessage('El código de cada bien debe ser texto.').bail().trim().notEmpty().withMessage('Cada bien debe tener código de inventario.').isLength({ max: 100 }).withMessage('El código de inventario es demasiado largo.'),
-  body('bienes.*.cantidad').optional().isInt({ min: 1, max: 100000 }).withMessage('La cantidad de cada bien debe ser un entero mayor a 0.'),
+  body('bienes.*.cantidad').optional().isInt({ min: 1, max: 100000 }).withMessage('La cantidad de cada bien debe ser un entero entre 1 y 100.000.'),
   body('bienes.*.estado_bien').optional().isIn(['Bueno', 'Regular', 'Malo']).withMessage('El estado de cada bien debe ser Bueno, Regular o Malo.'),
   sinCodigosRepetidos,
   validarCampos

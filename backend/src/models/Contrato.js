@@ -78,6 +78,14 @@ const contratoSchema = new mongoose.Schema({
         trim: true,
         default: null
     },
+    // Copia de numero_secop con índice único: impide que dos solicitudes creadas a la vez tomen el
+    // mismo contrato. Solo la tienen las solicitudes creadas o editadas desde esta regla, así el
+    // índice se crea aunque existan duplicadas antiguas (esas siguen la regla de exigirSecopLibre).
+    secop_unico: {
+        type: String,
+        default: undefined,
+        select: false
+    },
     fecha_contrato: {
         type: Date,
         default: null
@@ -184,5 +192,9 @@ const contratoSchema = new mongoose.Schema({
 
 contratoSchema.index({ usuario: 1, createdAt: -1 });
 contratoSchema.index({ supervisor: 1, estado: 1 });
+contratoSchema.index(
+    { secop_unico: 1 },
+    { unique: true, partialFilterExpression: { secop_unico: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Contrato', contratoSchema);

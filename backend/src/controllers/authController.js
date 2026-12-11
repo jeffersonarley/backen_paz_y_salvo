@@ -220,15 +220,27 @@ exports.restablecer = asyncHandler(async (req, res) => {
         throw new AppError('La contraseña nueva debe ser diferente de la anterior.', 400);
     }
 
-    usuario.password_hash = await hashPassword(nueva_password);
-    usuario.password_changed_at = new Date();
-    usuario.token_recuperacion = null;
-    usuario.token_expiracion = null;
-    usuario.intentos_fallidos = 0;
-    usuario.bloqueado_hasta = null;
-    await usuario.save();
+    // El enlace es de un solo uso: se consume de forma atómica (con el mismo token aún guardado),
+    // así dos envíos a la vez no restablecen dos veces
+    const restablecido = await Usuario.findOneAndUpdate(
+        { _id: usuario._id, token_recuperacion: hashToken(token), token_expiracion: { $gt: new Date() } },
+        {
+            $set: {
+                password_hash: await hashPassword(nueva_password),
+                password_changed_at: new Date(),
+                token_recuperacion: null,
+                token_expiracion: null,
+                intentos_fallidos: 0,
+                bloqueado_hasta: null
+            }
+        },
+        { returnDocument: 'after' }
+    );
+    if (!restablecido) {
+        throw new AppError('El enlace es inválido o ha expirado.', 400);
+    }
 
-    await avisarCambioPassword(usuario, 'con el enlace de recuperación');
+    await avisarCambioPassword(restablecido, 'con el enlace de recuperación');
 
     // El correo se devuelve para dejarlo escrito en el inicio de sesión (quien tiene el
     // enlace ya demostró ser el dueño de la cuenta)

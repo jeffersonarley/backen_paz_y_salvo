@@ -33,6 +33,18 @@ describe('Fechas del contrato', () => {
     expect(esFinDeSemana('2026-12-07')).toBe(false);
   });
 
+  test('un día que no existe se rechaza en vez de correrse al mes siguiente', () => {
+    expect(() => validarFechasContrato({ inicio: '2027-02-31', validarDuracion: false }, ahora)).toThrow('La fecha de inicio no es válida.');
+    expect(() => validarFechasContrato({ fin: '2026-12-32' }, ahora)).toThrow('La fecha de terminación no es válida.');
+    expect(() => validarFechasContrato({ fin: 'mañana' }, ahora)).toThrow('La fecha de terminación no es válida.');
+    // Fechas guardadas (Date) y con hora siguen sirviendo
+    expect(() => validarFechasContrato({ fin: new Date('2026-12-07T00:00:00Z') }, ahora)).not.toThrow();
+    expect(() => validarFechasContrato({ fin: '2026-12-07T00:00:00.000Z' }, ahora)).not.toThrow();
+    const { normalizarFechaContrato } = require('../src/utils/datosFormato');
+    expect(() => normalizarFechaContrato('2026-02-30', '2026-12-04')).toThrow('La fecha del contrato no es válida.');
+    expect(normalizarFechaContrato('2024-02-29', '2026-12-04')).toBe('2024-02-29');
+  });
+
   test('reglas de inicio y terminación', () => {
     expect(() => validarFechasContrato({ fin: '2026-12-04' }, ahora)).not.toThrow();
     expect(() => validarFechasContrato({ fin: '2026-12-03' }, ahora)).toThrow(/pasado/);
